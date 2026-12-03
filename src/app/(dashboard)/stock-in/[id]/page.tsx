@@ -1,0 +1,117 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requirePagePermission } from "@/lib/auth-guards";
+import { hasPermission } from "@/lib/permissions";
+import { prisma } from "@/lib/prisma";
+import { getCurrency } from "@/lib/settings";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { formatPieces } from "@/lib/ledger";
+import { canSeeCostOf, canSeeEntry } from "@/lib/entries/access";
+import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
+import { PageHeader } from "@/components/page-header";
+import { Card, DetailRow, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
+import { WorkflowPanel } from "@/components/entries/workflow-panel";
+
+export default async function StockInDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const session = await requirePagePermission("catalog:view");
+  const viewer = { id: session.user.id, role: session.user.role };
+  const { id } = await params;
+
+  const doc = await prisma.stockIn.findUnique({
+    where: { id },
+    include: {
+      supplier: true,
+      items: { orderBy: { id: "asc" }, include: { variant: { select: { sku: true, product: { select: { name: true } } } } } },
+      createdBy: { select: { name: true } },
+      approvedBy: { select: { name: true } },
+      cancelledBy: { select: { name: true } },
+    },
+  });
+  if (!doc || !canSeeEntry(viewer, doc)) notFound();
+  const currency = await getCurrency();
+  const showCost = canSeeCostOf(viewer, doc);
+  const isAdmin = hasPermission(session.user.role, "entries:approve");
+
+  return (
+    <div className="max-w-5xl space-y-5">
+      <PageHeader
+        title={doc.documentNo ? `Stock in ${doc.documentNo}` : "Stock in (not yet approved)"}
+        description={`${doc.supplier.name} · ${formatDate(doc.entryDate)}`}
+        actions={<StatusBadge status={doc.status} />}
+      />
+
+      <WorkflowPanel
+        type="STOCK_IN"
+        id={doc.id}
+        status={doc.status}
+        canApprove={isAdmin}
+        canCancel={hasPermission(session.user.role, "entries:edit_approved")}
+        editHref={doc.createdById === session.user.id ? `/stock-in/new?edit=${doc.id}` : undefined}
+        rejectReason={doc.rejectReason}
+        cancelReason={doc.cancelReason}
+      />
+
+      <Table
+        head={
+          <tr>
+            <th className={th}>Product</th>
+            <th className={th}>Batch</th>
+            <th className={th}>Entered</th>
+            <th className={`${th} text-right`}>Pieces</th>
+            {showCost && <th className={`${th} text-right`}>Cost / box</th>}
+            {showCost && <th className={`${th} text-right`}>Line total</th>}
+            {showCost && hasPermission(session.user.role, "catalog:view_cost") && <th className={`${th} text-right`}>Landed / pc</th>}
+          </tr>
+        }
+      >
+        {doc.items.map((i) => (
+          <tr key={i.id}>
+            <td className={td}>
+              <span className="font-mono text-xs font-semibold">{i.variant.sku}</span>
+              <span className="block text-xs text-slate-500">{i.variant.product.name}</span>
+            </td>
+            <td className={td}>{i.batch || "—"}</td>
+            <td className={td}>
+              {i.entryQuantity.toString()} {i.entryUnit.toLowerCase()}
+            </td>
+            <td className={tdNum}>{formatPieces(i.quantity, i)}</td>
+            {showCost && <td className={tdNum}>{formatCurrency(i.boxPrice, currency)}</td>}
+            {showCost && <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>}
+            {showCost && hasPermission(session.user.role, "catalog:view_cost") && (
+              <td className={tdNum}>{i.landedUnitCost ? i.landedUnitCost.toFixed(4) : "on approval"}</td>
+            )}
+          </tr>
+        ))}
+      </Table>
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <Card title="Payment">
+          <dl>
+            <DetailRow label="Supplier">
+              <Link href={`/suppliers/${doc.supplierId}`} className="text-indigo-700 hover:underline">
+                {doc.supplier.name}
+              </Link>
+            </DetailRow>
+            {doc.supplierRef && <DetailRow label="Supplier invoice">{doc.supplierRef}</DetailRow>}
+            {showCost && (
+              <>
+                <DetailRow label="Goods total">{formatCurrency(doc.subtotal, currency)}</DetailRow>
+                <DetailRow label="Transport / unloading">{formatCurrency(doc.transportCost, currency)}</DetailRow>
+                <DetailRow label={`Paid now (${PAYMENT_METHOD_LABEL[doc.paymentMethod]})`}>{formatCurrency(doc.paidAmount, currency)}</DetailRow>
+                <DetailRow label="Added to payable">{formatCurrency(doc.subtotal.minus(doc.paidAmount), currency)}</DetailRow>
+              </>
+            )}
+          </dl>
+        </Card>
+        <Card title="History">
+          <dl>
+            <DetailRow label="Entered by">{doc.createdBy.name} · {formatDateTime(doc.createdAt)}</DetailRow>
+            {doc.approvedBy && doc.approvedAt && <DetailRow label="Approved by">{doc.approvedBy.name} · {formatDateTime(doc.approvedAt)}</DetailRow>}
+            {doc.cancelledBy && doc.cancelledAt && <DetailRow label="Cancelled by">{doc.cancelledBy.name} · {formatDateTime(doc.cancelledAt)}</DetailRow>}
+            {doc.note && <DetailRow label="Note">{doc.note}</DetailRow>}
+          </dl>
+        </Card>
+      </div>
+    </div>
+  );
+}

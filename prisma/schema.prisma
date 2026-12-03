@@ -1,0 +1,850 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// ============================================================
+// PHASE 1 SCHEMA
+// Scope: Users & Roles, Product Catalog (Category -> Product ->
+// Variant with unit conversion), Price History, Catalog Change
+// Requests, Business Settings, and Audit Log.
+// Soft delete only (isActive + deletedAt); never hard-delete.
+// ============================================================
+
+enum Role {
+  ADMIN
+  MANAGER
+  SHAREHOLDER
+}
+
+enum ChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Lifecycle of every business entry (stock in, sale, return, adjustment, expense, payment,
+// partner transaction). Only APPROVED entries affect stock, balances, dashboard and reports.
+// Status changes go through src/lib/entries/engine.ts only.
+enum EntryStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum StockMovementType {
+  STOCK_IN
+  SALE
+  RETURN_GOOD
+  RETURN_DAMAGED
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum StockBucket {
+  SELLABLE
+  DAMAGED
+}
+
+enum SyncJobStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  name                String
+  email               String    @unique
+  username            String?   @unique
+  phone               String?
+  passwordHash        String    @map("password_hash")
+  role                Role      @default(MANAGER)
+  isActive            Boolean   @default(true) @map("is_active")
+  mustChangePassword  Boolean   @default(true) @map("must_change_password")
+  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime? @map("locked_until")
+  // Bumped on password change/reset, disable, delete and role change: every JWT issued with an
+  // older value is rejected by the server guards, so those changes sign the user out everywhere.
+  sessionVersion      Int       @default(0) @map("session_version")
+  lastLogin           DateTime? @map("last_login")
+  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  auditLogs                AuditLog[]
+  priceChanges             PriceHistory[]
+  requestedChanges         ChangeRequest[]      @relation("ChangeRequestedBy")
+  decidedChanges           ChangeRequest[]      @relation("ChangeDecidedBy")
+  stockMovements           StockMovement[]
+  periodsLocked            PeriodLock[]         @relation("PeriodLockedBy")
+  periodsReopened          PeriodLock[]         @relation("PeriodReopenedBy")
+  suppliersCreated         Supplier[]           @relation("SupplierCreatedBy")
+  customersCreated         Customer[]           @relation("CustomerCreatedBy")
+  partner                  Partner?             @relation("PartnerUser")
+  stockInCreated           StockIn[]            @relation("StockInCreatedBy")
+  stockInApproved          StockIn[]            @relation("StockInApprovedBy")
+  stockInCancelled         StockIn[]            @relation("StockInCancelledBy")
+  saleCreated              Sale[]               @relation("SaleCreatedBy")
+  saleApproved             Sale[]               @relation("SaleApprovedBy")
+  saleCancelled            Sale[]               @relation("SaleCancelledBy")
+  saleReturnCreated        SaleReturn[]         @relation("SaleReturnCreatedBy")
+  saleReturnApproved       SaleReturn[]         @relation("SaleReturnApprovedBy")
+  saleReturnCancelled      SaleReturn[]         @relation("SaleReturnCancelledBy")
+  stockAdjustmentCreated   StockAdjustment[]    @relation("StockAdjustmentCreatedBy")
+  stockAdjustmentApproved  StockAdjustment[]    @relation("StockAdjustmentApprovedBy")
+  stockAdjustmentCancelled StockAdjustment[]    @relation("StockAdjustmentCancelledBy")
+  expenseCreated           Expense[]            @relation("ExpenseCreatedBy")
+  expenseApproved          Expense[]            @relation("ExpenseApprovedBy")
+  expenseCancelled         Expense[]            @relation("ExpenseCancelledBy")
+  paymentCreated           Payment[]            @relation("PaymentCreatedBy")
+  paymentApproved          Payment[]            @relation("PaymentApprovedBy")
+  paymentCancelled         Payment[]            @relation("PaymentCancelledBy")
+  partnerTxnCreated        PartnerTransaction[] @relation("PartnerTxnCreatedBy")
+  partnerTxnApproved       PartnerTransaction[] @relation("PartnerTxnApprovedBy")
+  partnerTxnCancelled      PartnerTransaction[] @relation("PartnerTxnCancelledBy")
+
+  @@index([role])
+  @@index([isActive, deletedAt])
+  @@map("users")
+}
+
+model Category {
+  id               String    @id @default(cuid())
+  name             String    @unique
+  slug             String    @unique
+  description      String?
+  fieldDefinitions Json      @default("[]") @map("field_definitions")
+  isActive         Boolean   @default(true) @map("is_active")
+  deletedAt        DateTime? @map("deleted_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  products Product[]
+
+  @@index([isActive, deletedAt])
+  @@map("categories")
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  categoryId  String    @map("category_id")
+  code        String    @unique
+  name        String
+  image       String?
+  description String?
+  isActive    Boolean   @default(true) @map("is_active")
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  category Category  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variants Variant[]
+
+  @@index([categoryId])
+  @@index([isActive, deletedAt])
+  // Trigram indexes for Stock Lookup "contains" search (pg_trgm, created in migration 20261203020000).
+  @@index([code(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_code_trgm_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_name_trgm_idx")
+  @@map("products")
+}
+
+model Variant {
+  id            String    @id @default(cuid())
+  productId     String    @map("product_id")
+  sku           String    @unique
+  attributes    Json      @default("{}")
+  // Ledger unit: stock_movements quantities are whole PIECES (docs/BUILD_PLAN.md).
+  baseUnit      String    @default("PIECE") @map("base_unit")
+  // Whole number of pieces in one box (CHECK constraint in migration 20261203030000).
+  unitsPerBox   Decimal   @default(1) @map("units_per_box") @db.Decimal(14, 4)
+  sqftPerBox    Decimal   @default(1) @map("sqft_per_box") @db.Decimal(14, 4)
+  // Prices are per BOX.
+  purchasePrice Decimal   @map("purchase_price") @db.Decimal(14, 2)
+  sellingPrice  Decimal   @map("selling_price") @db.Decimal(14, 2)
+  // Threshold in BOXES (compared as pieces < level x unitsPerBox).
+  lowStockLevel Decimal   @default(10) @map("low_stock_level") @db.Decimal(14, 4)
+  isActive      Boolean   @default(true) @map("is_active")
+  deletedAt     DateTime? @map("deleted_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  product         Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  priceHistory    PriceHistory[]
+  stockMovements  StockMovement[]
+  stockInItems    StockInItem[]
+  saleItems       SaleItem[]
+  returnItems     SaleReturnItem[]
+  adjustmentItems StockAdjustmentItem[]
+
+  @@index([productId])
+  @@index([isActive, deletedAt])
+  @@index([sku(ops: raw("gin_trgm_ops"))], type: Gin, map: "variants_sku_trgm_idx")
+  @@map("variants")
+}
+
+model PriceHistory {
+  id            String   @id @default(cuid())
+  variantId     String   @map("variant_id")
+  purchasePrice Decimal  @map("purchase_price") @db.Decimal(14, 2)
+  sellingPrice  Decimal  @map("selling_price") @db.Decimal(14, 2)
+  effectiveFrom DateTime @default(now()) @map("effective_from")
+  changedById   String   @map("changed_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  variant   Variant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  changedBy User    @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([variantId, effectiveFrom])
+  @@index([changedById])
+  @@map("price_history")
+}
+
+model ChangeRequest {
+  id             String              @id @default(cuid())
+  entity         String
+  entityId       String?             @map("entity_id")
+  requestedById  String              @map("requested_by")
+  proposedChange Json                @map("proposed_change")
+  reason         String
+  status         ChangeRequestStatus @default(PENDING)
+  decidedById    String?             @map("decided_by")
+  decidedAt      DateTime?           @map("decided_at")
+  decisionNote   String?             @map("decision_note")
+  createdAt      DateTime            @default(now()) @map("created_at")
+
+  requestedBy User  @relation("ChangeRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy   User? @relation("ChangeDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([entity, entityId])
+  @@index([status, createdAt])
+  @@map("change_requests")
+}
+
+model Setting {
+  id            String   @id @default("default")
+  businessName  String   @default("SPC Dealership") @map("business_name")
+  address       String?
+  phone         String?
+  invoicePrefix String   @default("SPC") @map("invoice_prefix")
+  currency      String   @default("BDT")
+  language      String   @default("en")
+  taxEnabled    Boolean  @default(false) @map("tax_enabled")
+  taxRate       Decimal  @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  // IANA zone that defines business days/months (reports, filters, month closing, invoice year).
+  // Not editable in the UI: changing it after go-live would move entries between months.
+  timezone      String   @default("Asia/Dhaka")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@index([ip, action, createdAt])
+  @@map("audit_logs")
+}
+
+// ============================================================
+// PHASE 2 FOUNDATIONS
+// Shared building blocks every Phase 2-4 module uses: the stock
+// ledger, period locks, document number counters, and the Google
+// Sheets sync queue.
+// ============================================================
+
+// Append-only stock ledger. A database trigger (see the migration) rejects UPDATE, DELETE and
+// TRUNCATE, so stock can only change by adding rows. Write through src/lib/stock-ledger.ts.
+model StockMovement {
+  id           String            @id @default(cuid())
+  variantId    String            @map("variant_id")
+  // Batch/lot number; "" when the stock is not batch-tracked (avoids NULL grouping pitfalls).
+  batch        String            @default("")
+  type         StockMovementType
+  bucket       StockBucket
+  // Signed quantity in whole PIECES: + adds stock, - removes it. Never zero (CHECK constraints).
+  quantity     Decimal           @db.Decimal(14, 4)
+  // Cost per piece carried by this movement (weighted average cost is derived from these).
+  unitCost     Decimal           @default(0) @map("unit_cost") @db.Decimal(14, 4)
+  // The entry that caused the movement, e.g. ("Sale", saleId).
+  sourceType   String            @map("source_type")
+  sourceId     String            @map("source_id")
+  // For REVERSAL rows: the movement being reversed. Unique, so a movement can be reversed once.
+  reversalOfId String?           @unique @map("reversal_of_id")
+  movementDate DateTime          @map("movement_date")
+  createdById  String            @map("created_by")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  variant    Variant        @relation(fields: [variantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy  User           @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf StockMovement? @relation("MovementReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy StockMovement? @relation("MovementReversal")
+
+  @@index([variantId, batch, bucket])
+  @@index([sourceType, sourceId])
+  @@index([movementDate])
+  @@map("stock_movements")
+}
+
+// One row per business month ("YYYY-MM") that has been closed. While isLocked is true nothing
+// dated in that month can be created, edited, approved, rejected or cancelled.
+model PeriodLock {
+  id           String    @id @default(cuid())
+  month        String    @unique
+  isLocked     Boolean   @default(true) @map("is_locked")
+  lockedById   String    @map("locked_by")
+  lockedAt     DateTime  @map("locked_at")
+  reopenedById String?   @map("reopened_by")
+  reopenedAt   DateTime? @map("reopened_at")
+  reopenReason String?   @map("reopen_reason")
+  // Closing figures (sales, stock value, expenses, profit) saved for reporting.
+  snapshot     Json?
+
+  lockedBy   User  @relation("PeriodLockedBy", fields: [lockedById], references: [id], onDelete: Restrict)
+  reopenedBy User? @relation("PeriodReopenedBy", fields: [reopenedById], references: [id], onDelete: Restrict)
+
+  @@map("period_locks")
+}
+
+// Gap-free counters for document numbers, e.g. key "INVOICE:2026" -> SPC-2026-000123.
+// Incremented inside the approval transaction (src/lib/document-numbers.ts).
+model DocumentSequence {
+  key        String   @id
+  lastNumber Int      @default(0) @map("last_number")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("document_sequences")
+}
+
+// Queue for the one-way Google Sheets backup (worker built in Phase 4). Jobs are enqueued in the
+// same transaction as the approval/cancellation; (entity, entityId, action) is unique so retries
+// never create duplicate rows.
+model SyncJob {
+  id        String        @id @default(cuid())
+  entity    String
+  entityId  String        @map("entity_id")
+  action    String
+  tab       String
+  status    SyncJobStatus @default(PENDING)
+  attempts  Int           @default(0)
+  lastError String?       @map("last_error")
+  createdAt DateTime      @default(now()) @map("created_at")
+  doneAt    DateTime?     @map("done_at")
+
+  @@unique([entity, entityId, action])
+  @@index([status, createdAt])
+  @@map("sync_jobs")
+}
+
+// ============================================================
+// PHASES 2-4: BUSINESS ENTRIES
+// Every entry table shares the approval fields (status, entry_date, created/approved/cancelled
+// by, reasons). Status changes only through src/lib/entries/engine.ts. Balances are never
+// stored: they are computed from APPROVED rows (src/lib/balances.ts).
+// Line quantities are whole PIECES; prices are per box with exact per-piece values kept.
+// ============================================================
+
+enum PaymentMethod {
+  CASH
+  BANK
+  MOBILE
+}
+
+enum PaymentType {
+  CUSTOMER_IN
+  SUPPLIER_OUT
+}
+
+enum EntryUnit {
+  BOX
+  PIECE
+  SQFT
+}
+
+enum ReturnCondition {
+  GOOD
+  DAMAGED
+}
+
+enum RefundType {
+  REDUCE_DUE
+  CASH_REFUND
+  CREDIT_NOTE
+}
+
+enum PartnerTransactionType {
+  CAPITAL_IN
+  WITHDRAWAL
+  DIVIDEND
+}
+
+model Supplier {
+  id             String    @id @default(cuid())
+  name           String
+  phone          String?
+  address        String?
+  // Balance carried over from before the system (positive = they owe us / we owe them).
+  openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  note           String?
+  isActive       Boolean   @default(true) @map("is_active")
+  deletedAt      DateTime? @map("deleted_at")
+  createdById    String    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  createdBy User      @relation("SupplierCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  stockIns  StockIn[]
+  payments  Payment[]
+
+  @@index([name])
+  @@index([isActive, deletedAt])
+  @@map("suppliers")
+}
+
+model Customer {
+  id             String    @id @default(cuid())
+  name           String
+  phone          String?
+  address        String?
+  // Balance carried over from before the system (positive = they owe us / we owe them).
+  openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  note           String?
+  isActive       Boolean   @default(true) @map("is_active")
+  deletedAt      DateTime? @map("deleted_at")
+  createdById    String    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  createdBy User         @relation("CustomerCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  sales     Sale[]
+  returns   SaleReturn[]
+  payments  Payment[]
+
+  @@index([name])
+  @@index([isActive, deletedAt])
+  @@map("customers")
+}
+
+// Purchase from the factory. total = goods value owed to the supplier; transport is paid
+// separately and added to the landed cost of the lines (split by line value).
+model StockIn {
+  id            String        @id @default(cuid())
+  // Assigned on approval (gap-free), e.g. SPC-2026-000012.
+  documentNo    String?       @unique @map("document_no")
+  supplierId    String        @map("supplier_id")
+  supplierRef   String?       @map("supplier_ref")
+  subtotal      Decimal       @db.Decimal(14, 2)
+  transportCost Decimal       @default(0) @map("transport_cost") @db.Decimal(14, 2)
+  // Paid to the supplier with this purchase (the rest becomes payable).
+  paidAmount    Decimal       @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  paymentMethod PaymentMethod @default(CASH) @map("payment_method")
+
+  status        EntryStatus @default(PENDING)
+  // Business date (Asia/Dhaka); decides the accounting month.
+  entryDate     DateTime    @map("entry_date")
+  note          String?
+  createdById   String      @map("created_by")
+  approvedById  String?     @map("approved_by")
+  approvedAt    DateTime?   @map("approved_at")
+  rejectReason  String?     @map("reject_reason")
+  cancelledById String?     @map("cancelled_by")
+  cancelledAt   DateTime?   @map("cancelled_at")
+  cancelReason  String?     @map("cancel_reason")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  createdBy   User  @relation("StockInCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User? @relation("StockInApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("StockInCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  supplier Supplier      @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items    StockInItem[]
+
+  @@index([status, entryDate])
+  @@index([createdById])
+  @@index([supplierId])
+  @@map("stock_ins")
+}
+
+model StockInItem {
+  id             String    @id @default(cuid())
+  stockInId      String    @map("stock_in_id")
+  variantId      String    @map("variant_id")
+  batch          String    @default("")
+  // What the user typed (e.g. 12 BOX) and the whole pieces it converts to.
+  entryUnit      EntryUnit @map("entry_unit")
+  entryQuantity  Decimal   @map("entry_quantity") @db.Decimal(14, 4)
+  quantity       Decimal   @db.Decimal(14, 4)
+  // Variant conversion at the time of entry, so old documents never change.
+  unitsPerBox    Decimal   @map("units_per_box") @db.Decimal(14, 4)
+  sqftPerBox     Decimal   @map("sqft_per_box") @db.Decimal(14, 4)
+  boxPrice       Decimal   @map("box_price") @db.Decimal(14, 2)
+  lineTotal      Decimal   @map("line_total") @db.Decimal(14, 2)
+  // (line total + share of transport) / pieces, set on approval.
+  landedUnitCost Decimal?  @map("landed_unit_cost") @db.Decimal(14, 4)
+
+  stockIn StockIn @relation(fields: [stockInId], references: [id], onDelete: Cascade)
+  variant Variant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([stockInId])
+  @@index([variantId])
+  @@map("stock_in_items")
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  // Invoice number, assigned on approval (gap-free). Cancelled invoices keep it.
+  invoiceNo     String?       @unique @map("invoice_no")
+  customerId    String        @map("customer_id")
+  subtotal      Decimal       @db.Decimal(14, 2)
+  discount      Decimal       @default(0) @db.Decimal(14, 2)
+  total         Decimal       @db.Decimal(14, 2)
+  // Received at the time of sale; the rest is the customer's due.
+  paidAmount    Decimal       @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  paymentMethod PaymentMethod @default(CASH) @map("payment_method")
+
+  status        EntryStatus @default(PENDING)
+  // Business date (Asia/Dhaka); decides the accounting month.
+  entryDate     DateTime    @map("entry_date")
+  note          String?
+  createdById   String      @map("created_by")
+  approvedById  String?     @map("approved_by")
+  approvedAt    DateTime?   @map("approved_at")
+  rejectReason  String?     @map("reject_reason")
+  cancelledById String?     @map("cancelled_by")
+  cancelledAt   DateTime?   @map("cancelled_at")
+  cancelReason  String?     @map("cancel_reason")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  createdBy   User  @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User? @relation("SaleApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("SaleCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items    SaleItem[]
+  returns  SaleReturn[]
+  payments Payment[]
+
+  @@index([status, entryDate])
+  @@index([createdById])
+  @@index([customerId])
+  @@map("sales")
+}
+
+model SaleItem {
+  id            String    @id @default(cuid())
+  saleId        String    @map("sale_id")
+  variantId     String    @map("variant_id")
+  batch         String    @default("")
+  entryUnit     EntryUnit @map("entry_unit")
+  entryQuantity Decimal   @map("entry_quantity") @db.Decimal(14, 4)
+  quantity      Decimal   @db.Decimal(14, 4)
+  unitsPerBox   Decimal   @map("units_per_box") @db.Decimal(14, 4)
+  sqftPerBox    Decimal   @map("sqft_per_box") @db.Decimal(14, 4)
+  // Catalog selling price when entered, so the Admin sees any price change at approval.
+  listBoxPrice  Decimal   @map("list_box_price") @db.Decimal(14, 2)
+  boxPrice      Decimal   @map("box_price") @db.Decimal(14, 2)
+  discount      Decimal   @default(0) @db.Decimal(14, 2)
+  lineTotal     Decimal   @map("line_total") @db.Decimal(14, 2)
+  // Weighted average cost per piece at approval (System Design 5.2).
+  costAtSale    Decimal?  @map("cost_at_sale") @db.Decimal(14, 4)
+
+  sale        Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  variant     Variant          @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  returnItems SaleReturnItem[]
+
+  @@index([saleId])
+  @@index([variantId])
+  @@map("sale_items")
+}
+
+model SaleReturn {
+  id            String        @id @default(cuid())
+  documentNo    String?       @unique @map("document_no")
+  saleId        String        @map("sale_id")
+  customerId    String        @map("customer_id")
+  reason        String
+  refundType    RefundType    @map("refund_type")
+  // Value credited for the returned goods (at the sale's net prices).
+  total         Decimal       @db.Decimal(14, 2)
+  // Cash paid back (CASH_REFUND only).
+  refundAmount  Decimal       @default(0) @map("refund_amount") @db.Decimal(14, 2)
+  paymentMethod PaymentMethod @default(CASH) @map("payment_method")
+
+  status        EntryStatus @default(PENDING)
+  // Business date (Asia/Dhaka); decides the accounting month.
+  entryDate     DateTime    @map("entry_date")
+  note          String?
+  createdById   String      @map("created_by")
+  approvedById  String?     @map("approved_by")
+  approvedAt    DateTime?   @map("approved_at")
+  rejectReason  String?     @map("reject_reason")
+  cancelledById String?     @map("cancelled_by")
+  cancelledAt   DateTime?   @map("cancelled_at")
+  cancelReason  String?     @map("cancel_reason")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  createdBy   User  @relation("SaleReturnCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User? @relation("SaleReturnApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("SaleReturnCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  sale     Sale             @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  customer Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items    SaleReturnItem[]
+
+  @@index([status, entryDate])
+  @@index([createdById])
+  @@index([saleId])
+  @@index([customerId])
+  @@map("sale_returns")
+}
+
+model SaleReturnItem {
+  id         String          @id @default(cuid())
+  returnId   String          @map("return_id")
+  saleItemId String          @map("sale_item_id")
+  variantId  String          @map("variant_id")
+  batch      String          @default("")
+  condition  ReturnCondition
+  quantity   Decimal         @db.Decimal(14, 4)
+  lineTotal  Decimal         @map("line_total") @db.Decimal(14, 2)
+  // Cost per piece added back to stock: the sale line's cost (set on approval).
+  unitCost   Decimal?        @map("unit_cost") @db.Decimal(14, 4)
+
+  saleReturn SaleReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  saleItem   SaleItem   @relation(fields: [saleItemId], references: [id], onDelete: Restrict)
+  variant    Variant    @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([returnId])
+  @@index([saleItemId])
+  @@map("sale_return_items")
+}
+
+// Breakage, count differences and corrections. Never overwrites stock: + or - ledger rows.
+model StockAdjustment {
+  id         String  @id @default(cuid())
+  documentNo String? @unique @map("document_no")
+  reason     String
+
+  status        EntryStatus @default(PENDING)
+  // Business date (Asia/Dhaka); decides the accounting month.
+  entryDate     DateTime    @map("entry_date")
+  note          String?
+  createdById   String      @map("created_by")
+  approvedById  String?     @map("approved_by")
+  approvedAt    DateTime?   @map("approved_at")
+  rejectReason  String?     @map("reject_reason")
+  cancelledById String?     @map("cancelled_by")
+  cancelledAt   DateTime?   @map("cancelled_at")
+  cancelReason  String?     @map("cancel_reason")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  createdBy   User  @relation("StockAdjustmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User? @relation("StockAdjustmentApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("StockAdjustmentCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  items StockAdjustmentItem[]
+
+  @@index([status, entryDate])
+  @@index([createdById])
+  @@map("stock_adjustments")
+}
+
+model StockAdjustmentItem {
+  id            String      @id @default(cuid())
+  adjustmentId  String      @map("adjustment_id")
+  variantId     String      @map("variant_id")
+  batch         String      @default("")
+  bucket        StockBucket
+  entryUnit     EntryUnit   @map("entry_unit")
+  entryQuantity Decimal     @map("entry_quantity") @db.Decimal(14, 4)
+  // Signed whole pieces: + adds stock, - removes it.
+  quantity      Decimal     @db.Decimal(14, 4)
+  unitsPerBox   Decimal     @map("units_per_box") @db.Decimal(14, 4)
+  // Cost per piece: average cost on approval (optional typed cost for + lines).
+  unitCost      Decimal?    @map("unit_cost") @db.Decimal(14, 4)
+
+  adjustment StockAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  variant    Variant         @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([adjustmentId])
+  @@index([variantId])
+  @@map("stock_adjustment_items")
+}
+
+model ExpenseCategory {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  isActive  Boolean   @default(true) @map("is_active")
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  expenses Expense[]
+
+  @@map("expense_categories")
+}
+
+model Expense {
+  id         String        @id @default(cuid())
+  categoryId String        @map("category_id")
+  amount     Decimal       @db.Decimal(14, 2)
+  method     PaymentMethod @default(CASH)
+  // Who paid (cash box, bank, or a partner's name).
+  paidBy     String?       @map("paid_by")
+  payee      String?
+  receiptUrl String?       @map("receipt_url")
+
+  status        EntryStatus @default(PENDING)
+  // Business date (Asia/Dhaka); decides the accounting month.
+  entryDate     DateTime    @map("entry_date")
+  note          String?
+  createdById   String      @map("created_by")
+  approvedById  String?     @map("approved_by")
+  approvedAt    DateTime?   @map("approved_at")
+  rejectReason  String?     @map("reject_reason")
+  cancelledById String?     @map("cancelled_by")
+  cancelledAt   DateTime?   @map("cancelled_at")
+  cancelReason  String?     @map("cancel_reason")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  createdBy   User  @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User? @relation("ExpenseApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("ExpenseCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  category ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([status, entryDate])
+  @@index([createdById])
+  @@index([categoryId])
+  @@map("expenses")
+}
+
+// Money received from customers (due collection) or paid to suppliers.
+model Payment {
+  id         String        @id @default(cuid())
+  type       PaymentType
+  customerId String?       @map("customer_id")
+  supplierId String?       @map("supplier_id")
+  // Optional invoice the collection is for.
+  saleId     String?       @map("sale_id")
+  amount     Decimal       @db.Decimal(14, 2)
+  method     PaymentMethod @default(CASH)
+  reference  String?
+
+  status        EntryStatus @default(PENDING)
+  // Business date (Asia/Dhaka); decides the accounting month.
+  entryDate     DateTime    @map("entry_date")
+  note          String?
+  createdById   String      @map("created_by")
+  approvedById  String?     @map("approved_by")
+  approvedAt    DateTime?   @map("approved_at")
+  rejectReason  String?     @map("reject_reason")
+  cancelledById String?     @map("cancelled_by")
+  cancelledAt   DateTime?   @map("cancelled_at")
+  cancelReason  String?     @map("cancel_reason")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  createdBy   User  @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User? @relation("PaymentApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("PaymentCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  sale     Sale?     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  @@index([status, entryDate])
+  @@index([createdById])
+  @@index([customerId])
+  @@index([supplierId])
+  @@map("payments")
+}
+
+model Partner {
+  id             String    @id @default(cuid())
+  name           String
+  // Optional link to the partner's Shareholder login.
+  userId         String?   @unique @map("user_id")
+  sharePercent   Decimal   @map("share_percent") @db.Decimal(5, 2)
+  // Capital invested before the system (later capital is a CAPITAL_IN transaction).
+  openingCapital Decimal   @default(0) @map("opening_capital") @db.Decimal(14, 2)
+  isActive       Boolean   @default(true) @map("is_active")
+  deletedAt      DateTime? @map("deleted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  user         User?                @relation("PartnerUser", fields: [userId], references: [id], onDelete: Restrict)
+  transactions PartnerTransaction[]
+
+  @@map("partners")
+}
+
+model PartnerTransaction {
+  id        String                 @id @default(cuid())
+  partnerId String                 @map("partner_id")
+  type      PartnerTransactionType
+  amount    Decimal                @db.Decimal(14, 2)
+  method    PaymentMethod          @default(CASH)
+
+  status        EntryStatus @default(PENDING)
+  // Business date (Asia/Dhaka); decides the accounting month.
+  entryDate     DateTime    @map("entry_date")
+  note          String?
+  createdById   String      @map("created_by")
+  approvedById  String?     @map("approved_by")
+  approvedAt    DateTime?   @map("approved_at")
+  rejectReason  String?     @map("reject_reason")
+  cancelledById String?     @map("cancelled_by")
+  cancelledAt   DateTime?   @map("cancelled_at")
+  cancelReason  String?     @map("cancel_reason")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  createdBy   User  @relation("PartnerTxnCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User? @relation("PartnerTxnApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("PartnerTxnCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  partner Partner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+
+  @@index([status, entryDate])
+  @@index([createdById])
+  @@index([partnerId])
+  @@map("partner_transactions")
+}
+
+// Google Sheets backup settings (System Design 18). One row, id "default".
+model SyncSetting {
+  id            String    @id @default("default")
+  spreadsheetId String?   @map("spreadsheet_id")
+  isEnabled     Boolean   @default(false) @map("is_enabled")
+  lastRunAt     DateTime? @map("last_run_at")
+  /// Lease held by the sync run in progress (cron and manual runs must not overlap).
+  runLockUntil  DateTime? @map("run_lock_until")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@map("sync_settings")
+}

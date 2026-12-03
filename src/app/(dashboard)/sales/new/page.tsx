@@ -1,0 +1,52 @@
+import { requirePagePermission } from "@/lib/auth-guards";
+import { hasPermission } from "@/lib/permissions";
+import { prisma } from "@/lib/prisma";
+import { getCurrency } from "@/lib/settings";
+import { todayKey } from "@/lib/entries/list-query";
+import { assertEditable, dateKeyOf, linesFromItems } from "@/lib/entries/prefill";
+import { PageHeader } from "@/components/page-header";
+import { SaleForm, type SaleFormValues } from "../sale-form";
+
+export default async function NewSalePage({ searchParams }: { searchParams: Promise<{ edit?: string; customerId?: string }> }) {
+  const session = await requirePagePermission("entries:create");
+  const { edit, customerId } = await searchParams;
+
+  const [customers, currency] = await Promise.all([
+    prisma.customer.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
+    getCurrency(),
+  ]);
+
+  let initial: SaleFormValues = {
+    date: await todayKey(),
+    customerId: customerId ?? "",
+    paidAmount: "",
+    paymentMethod: "CASH",
+    note: "",
+    lines: [],
+  };
+  if (edit) {
+    const sale = await prisma.sale.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } } } });
+    assertEditable(sale, session.user.id, `/sales/${edit}`);
+    initial = {
+      date: await dateKeyOf(sale.entryDate),
+      customerId: sale.customerId,
+      paidAmount: sale.paidAmount.isZero() ? "" : sale.paidAmount.toFixed(2),
+      paymentMethod: sale.paymentMethod,
+      note: sale.note ?? "",
+      lines: await linesFromItems(sale.items, hasPermission(session.user.role, "catalog:view_cost")),
+    };
+  }
+
+  return (
+    <div className="max-w-5xl">
+      <PageHeader title={edit ? "Fix and resubmit sale" : "New sale"} description="Price is per box and defaults to the catalog selling price." />
+      <SaleForm
+        initial={initial}
+        customers={customers.map((c) => ({ value: c.id, label: c.name, hint: c.phone ?? undefined }))}
+        currency={currency}
+        editId={edit}
+        isAdmin={session.user.role === "ADMIN"}
+      />
+    </div>
+  );
+}

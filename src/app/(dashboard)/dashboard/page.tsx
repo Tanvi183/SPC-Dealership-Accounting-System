@@ -1,0 +1,195 @@
+import Link from "next/link";
+import { AlertTriangle, Banknote, ClipboardCheck, Package, ReceiptText, TrendingUp, Truck, Users, Wallet } from "lucide-react";
+import { requirePagePermission } from "@/lib/auth-guards";
+import { hasPermission } from "@/lib/permissions";
+import { prisma } from "@/lib/prisma";
+import { getCurrency } from "@/lib/settings";
+import { formatCurrency, formatDate } from "@/lib/format";
+import { ZERO, dec, sum } from "@/lib/money";
+import { safeFormatPieces, safeIsLowStock } from "@/lib/ledger";
+import { cashBalances, customerBalances, profitAndLoss, stockValues, supplierBalances } from "@/lib/finance";
+import { readReportRange } from "@/lib/report-range";
+import { salesExpenseTrend } from "@/lib/dashboard-data";
+import { countPendingEntries } from "@/lib/entries/pending";
+import { PageHeader } from "@/components/page-header";
+import { StatCard } from "@/components/stat-card";
+import { RangePicker } from "@/components/entries/range-picker";
+import { Card, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
+import { TrendChart } from "@/components/dashboard/trend-chart";
+import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
+
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const session = await requirePagePermission("dashboard:view");
+  const role = session.user.role;
+  const canCost = hasPermission(role, "catalog:view_cost");
+  const isAdmin = role === "ADMIN";
+  const range = await readReportRange(await searchParams, "month");
+  const r = range.range;
+  const inRange = r ? { entryDate: { gte: r.start, lt: r.endExclusive } } : {};
+
+  const [currency, salesAgg, expenseAgg, pl, cBal, sBal, cash, values, variants, trend, recent, pendingAll, pendingMine, changeRequests] =
+    await Promise.all([
+      getCurrency(),
+      prisma.sale.aggregate({ where: { status: "APPROVED", ...inRange }, _sum: { total: true, paidAmount: true }, _count: true }),
+      prisma.expense.aggregate({ where: { status: "APPROVED", ...inRange }, _sum: { amount: true } }),
+      canCost ? profitAndLoss(r) : Promise.resolve(null),
+      customerBalances(),
+      canCost ? supplierBalances() : Promise.resolve(null),
+      canCost ? cashBalances() : Promise.resolve(null),
+      stockValues(),
+      prisma.variant.findMany({
+        where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
+        select: { id: true, sku: true, unitsPerBox: true, sqftPerBox: true, lowStockLevel: true, product: { select: { name: true } } },
+      }),
+      salesExpenseTrend(r),
+      prisma.sale.findMany({
+        where: isAdmin || role === "SHAREHOLDER" ? { status: { in: ["APPROVED", "PENDING"] } } : { createdById: session.user.id },
+        orderBy: { createdAt: "desc" },
+        take: 8,
+        include: { customer: { select: { name: true } } },
+      }),
+      isAdmin ? countPendingEntries() : Promise.resolve(0),
+      role === "MANAGER" ? countPendingEntries(session.user.id) : Promise.resolve(0),
+      isAdmin ? prisma.changeRequest.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
+    ]);
+
+  const totalDue = sum([...cBal.values()].map((b) => (b.due.gt(0) ? b.due : ZERO)));
+  const owingCustomers = [...cBal.values()].filter((b) => b.due.gt(0)).length;
+  const totalPayable = sBal ? sum([...sBal.values()].map((b) => (b.payable.gt(0) ? b.payable : ZERO))) : ZERO;
+  const sellable = new Map(values.filter((v) => v.bucket === "SELLABLE").map((v) => [v.variantId, v]));
+  const stockValue = sum(values.filter((v) => v.bucket === "SELLABLE").map((v) => v.value));
+  const damagedValue = sum(values.filter((v) => v.bucket === "DAMAGED").map((v) => v.value));
+  const low = variants
+    .map((v) => ({ ...v, qty: sellable.get(v.id)?.quantity ?? ZERO }))
+    .filter((v) => safeIsLowStock(v.qty, v.lowStockLevel, v))
+    .sort((a, b) => a.qty.cmp(b.qty));
+  const salesTotal = dec(salesAgg._sum.total ?? 0);
+  const expensesTotal = dec(expenseAgg._sum.amount ?? 0);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Dashboard" description={`Welcome back, ${session.user.name}. Figures count approved entries only.`} />
+      <RangePicker action="/dashboard" value={range} />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Sales" value={formatCurrency(salesTotal, currency)} hint={`${salesAgg._count} invoices`} icon={<ReceiptText className="h-5 w-5" />} tone="indigo" href="/sales?status=APPROVED" />
+        {pl && (
+          <StatCard
+            label="Net profit"
+            value={formatCurrency(pl.netProfit, currency)}
+            hint={`Gross ${formatCurrency(pl.grossProfit, currency)}`}
+            icon={<TrendingUp className="h-5 w-5" />}
+            tone={pl.netProfit.isNegative() ? "amber" : "emerald"}
+            href="/reports"
+          />
+        )}
+        <StatCard label="Expenses" value={formatCurrency(expensesTotal, currency)} hint="Approved in period" icon={<Wallet className="h-5 w-5" />} tone="amber" href="/expenses?status=APPROVED" />
+        <StatCard label="Customer dues" value={formatCurrency(totalDue, currency)} hint={`${owingCustomers} customers owe`} icon={<Users className="h-5 w-5" />} tone="sky" href="/customers?show=owing" />
+        {sBal && (
+          <StatCard label="Supplier payables" value={formatCurrency(totalPayable, currency)} hint="What we owe suppliers" icon={<Truck className="h-5 w-5" />} href="/suppliers?show=owing" />
+        )}
+        {canCost && (
+          <StatCard
+            label="Stock value"
+            value={formatCurrency(stockValue, currency)}
+            hint={damagedValue.gt(0) ? `+ ${formatCurrency(damagedValue, currency)} damaged` : "Sellable, at average cost"}
+            icon={<Package className="h-5 w-5" />}
+            href="/stock"
+          />
+        )}
+        <StatCard
+          label="Low stock"
+          value={String(low.length)}
+          hint="At or below low level"
+          icon={<AlertTriangle className="h-5 w-5" />}
+          tone={low.length ? "amber" : "slate"}
+          href="/stock?filter=low"
+        />
+        {(isAdmin || role === "MANAGER") && (
+          <StatCard
+            label={isAdmin ? "Waiting for approval" : "My pending entries"}
+            value={String(isAdmin ? pendingAll + changeRequests : pendingMine)}
+            hint={isAdmin ? `${pendingAll} entries · ${changeRequests} catalog requests` : "Sent to the Admin"}
+            icon={<ClipboardCheck className="h-5 w-5" />}
+            tone={(isAdmin ? pendingAll + changeRequests : pendingMine) ? "amber" : "slate"}
+            href="/approvals"
+          />
+        )}
+      </div>
+
+      {cash && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          {(["CASH", "BANK", "MOBILE"] as const).map((m) => (
+            <StatCard
+              key={m}
+              label={`${PAYMENT_METHOD_LABEL[m]} balance`}
+              value={formatCurrency(cash[m].balance, currency)}
+              hint={`In ${formatCurrency(cash[m].inflow, currency)} · out ${formatCurrency(cash[m].outflow, currency)}`}
+              icon={<Banknote className="h-5 w-5" />}
+              tone={cash[m].balance.isNegative() ? "amber" : "slate"}
+            />
+          ))}
+        </div>
+      )}
+
+      <Card title="Sales and expenses">
+        <TrendChart data={trend} currency={currency} />
+      </Card>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card title={isAdmin || role === "SHAREHOLDER" ? "Recent sales" : "My recent sales"}>
+          <Table
+            head={
+              <tr>
+                <th className={th}>Date</th>
+                <th className={th}>Customer</th>
+                <th className={`${th} text-right`}>Total</th>
+                <th className={th}>Status</th>
+              </tr>
+            }
+            empty="No sales yet."
+          >
+            {recent.map((s) => (
+              <tr key={s.id}>
+                <td className={td}>
+                  <Link href={`/sales/${s.id}`} className="text-indigo-700 hover:underline">
+                    {formatDate(s.entryDate)}
+                  </Link>
+                </td>
+                <td className={td}>{s.customer.name}</td>
+                <td className={tdNum}>{formatCurrency(s.total, currency)}</td>
+                <td className={td}>
+                  <StatusBadge status={s.status} />
+                </td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+        <Card title="Low stock">
+          <Table
+            head={
+              <tr>
+                <th className={th}>SKU</th>
+                <th className={th}>Product</th>
+                <th className={`${th} text-right`}>Sellable</th>
+              </tr>
+            }
+            empty="Nothing is low on stock."
+          >
+            {low.slice(0, 10).map((v) => (
+              <tr key={v.id}>
+                <td className={td}>
+                  <Link href={`/stock/${v.id}`} className="font-mono text-xs font-semibold text-indigo-700 hover:underline">
+                    {v.sku}
+                  </Link>
+                </td>
+                <td className={td}>{v.product.name}</td>
+                <td className={`${tdNum} ${v.qty.lte(0) ? "text-red-700" : "text-amber-700"}`}>{safeFormatPieces(v.qty, v)}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,368 @@
+import type { EntryStatus, Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { assertPermission, getInitialEntryStatus } from "@/lib/permissions";
+import { EntryWorkflowError, isUserFacingError } from "@/lib/errors";
+import { assertPeriodOpen } from "@/lib/period-lock";
+import { toBusinessDateKey } from "@/lib/business-time";
+import { getBusinessTimeZone } from "@/lib/settings";
+import { enqueueSyncJob } from "@/lib/sync-queue";
+import { getEntryHandler } from "./registry";
+import type {
+  EntryActor,
+  EntryContext,
+  EntryHandler,
+  EntrySnapshot,
+  EntryType,
+  Tx,
+} from "./types";
+
+/**
+ * The single approval workflow for every business entry (System Design Section 3).
+ *
+ *            create ──► PENDING ──approve──► APPROVED ──cancel──► CANCELLED
+ *   (admin: auto-approve)   │                               (reversing entries)
+ *                           └──reject──► REJECTED ──resubmit──► PENDING
+ *
+ * Each step runs in ONE database transaction that also:
+ *  - re-checks the actor's permission (server actions verify the session first),
+ *  - checks the entry's month is not closed (shared period lock, see period-lock.ts),
+ *  - changes status with a conditional update, so two admins cannot both approve,
+ *  - runs the module's side effects (stock movements, balances, invoice number),
+ *  - writes the audit log, and queues the Google Sheets sync job.
+ * Everything succeeds or nothing does. Modules must never change entry status themselves.
+ */
+
+type Runner = Pick<typeof prisma, "$transaction">;
+
+const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
+
+const MIN_REASON_LENGTH = 3;
+
+function requireReason(reason: string | undefined, what: string): string {
+  const trimmed = (reason ?? "").trim();
+  if (trimmed.length < MIN_REASON_LENGTH) {
+    throw new EntryWorkflowError(`A written ${what} (at least ${MIN_REASON_LENGTH} characters) is required.`);
+  }
+  return trimmed;
+}
+
+async function makeContext(tx: Tx, actor: EntryActor): Promise<EntryContext> {
+  return { tx, actor, now: new Date(), timeZone: await getBusinessTimeZone(tx) };
+}
+
+async function loadOrThrow(handler: EntryHandler, tx: Tx, id: string): Promise<EntrySnapshot> {
+  const entry = await handler.load(tx, id);
+  if (!entry) {
+    throw new EntryWorkflowError(`${handler.entity} not found.`);
+  }
+  return entry;
+}
+
+function assertStatus(handler: EntryHandler, entry: EntrySnapshot, expected: EntryStatus): void {
+  if (entry.status !== expected) {
+    throw new EntryWorkflowError(
+      `This ${handler.entity.toLowerCase()} is ${entry.status.toLowerCase()}, not ${expected.toLowerCase()}.`
+    );
+  }
+}
+
+async function claim(
+  handler: EntryHandler,
+  ctx: EntryContext,
+  id: string,
+  from: EntryStatus,
+  to: Parameters<EntryHandler["transition"]>[3]
+): Promise<void> {
+  const count = await handler.transition(ctx.tx, id, [from], to);
+  if (count !== 1) {
+    throw new EntryWorkflowError(
+      `This ${handler.entity.toLowerCase()} was changed by someone else just now. Refresh and try again.`
+    );
+  }
+}
+
+async function audit(
+  ctx: EntryContext,
+  handler: EntryHandler,
+  entryId: string,
+  action: string,
+  before: Prisma.InputJsonValue | undefined,
+  after: Prisma.InputJsonValue
+): Promise<void> {
+  await ctx.tx.auditLog.create({
+    data: {
+      userId: ctx.actor.id,
+      action,
+      entity: handler.entity,
+      entityId: entryId,
+      before,
+      after,
+      ip: ctx.actor.ip ?? null,
+    },
+  });
+}
+
+async function approveWithinTx(
+  ctx: EntryContext,
+  handler: EntryHandler,
+  id: string,
+  options: { note?: string; autoApproved?: boolean; edit?: EditHook }
+): Promise<void> {
+  let entry = await loadOrThrow(handler, ctx.tx, id);
+  assertStatus(handler, entry, "PENDING");
+  await assertPeriodOpen(ctx.tx, entry.entryDate, ctx.timeZone);
+
+  if (options.edit) {
+    // Admin "edit before approving" (Section 3): the change is applied and logged first.
+    const changes = await options.edit(ctx, entry);
+    entry = await loadOrThrow(handler, ctx.tx, id);
+    assertStatus(handler, entry, "PENDING");
+    await assertPeriodOpen(ctx.tx, entry.entryDate, ctx.timeZone); // the date may have changed
+    assertNotFutureDated(ctx, entry.entryDate);
+    await audit(ctx, handler, id, "ENTRY_EDITED_BEFORE_APPROVAL", undefined, {
+      type: handler.type,
+      changes: changes ?? null,
+    });
+  }
+
+  await claim(handler, ctx, id, "PENDING", {
+    status: "APPROVED",
+    approvedById: ctx.actor.id,
+    approvedAt: ctx.now,
+    rejectReason: null,
+  });
+
+  const effects = handler.onApprove ? await handler.onApprove(ctx, entry) : undefined;
+
+  await audit(ctx, handler, id, "ENTRY_APPROVED", { status: "PENDING" }, {
+    type: handler.type,
+    status: "APPROVED",
+    autoApproved: Boolean(options.autoApproved),
+    note: options.note?.trim() || null,
+    effects: effects ?? null,
+  });
+
+  if (handler.syncTab) {
+    await enqueueSyncJob(ctx.tx, { entity: handler.entity, entityId: id, action: "APPROVED", tab: handler.syncTab });
+  }
+}
+
+/** Module callback that changes an entry's own fields; returns a JSON description for the audit log. */
+export type EditHook = (ctx: EntryContext, entry: EntrySnapshot) => Promise<Prisma.InputJsonValue | void>;
+
+/**
+ * Entries record what already happened: a date after today (in the business time zone) is refused,
+ * so nothing lands in a future month that could not yet be checked or closed.
+ */
+function assertNotFutureDated(ctx: EntryContext, entryDate: Date): void {
+  if (toBusinessDateKey(entryDate, ctx.timeZone) > toBusinessDateKey(ctx.now, ctx.timeZone)) {
+    throw new EntryWorkflowError("The entry date cannot be in the future.");
+  }
+}
+
+/**
+ * Creates an entry. The module's `create` callback must insert the row with status PENDING and
+ * createdById = actor.id, and return its id. Admin entries are then approved in the same
+ * transaction through exactly the same path as a manual approval.
+ */
+export async function createEntry(
+  actor: EntryActor,
+  type: EntryType,
+  input: {
+    entryDate: Date;
+    create: (ctx: EntryContext) => Promise<string>;
+  },
+  db: Runner = prisma
+): Promise<{ id: string; status: "PENDING" | "APPROVED" }> {
+  assertPermission(actor.role, "entries:create");
+  const handler = getEntryHandler(type);
+  const autoApprove = getInitialEntryStatus(actor.role) === "APPROVED";
+
+  return db.$transaction(async (tx) => {
+    const ctx = await makeContext(tx, actor);
+    await assertPeriodOpen(tx, input.entryDate, ctx.timeZone);
+
+    const id = await input.create(ctx);
+    const entry = await loadOrThrow(handler, tx, id);
+    if (entry.status !== "PENDING" || entry.createdById !== actor.id) {
+      throw new Error(`${handler.type} create() must insert a PENDING row owned by the actor`);
+    }
+    // Defensive: the stored date decides the month, not the date the caller claimed.
+    await assertPeriodOpen(tx, entry.entryDate, ctx.timeZone);
+    assertNotFutureDated(ctx, entry.entryDate);
+
+    await audit(ctx, handler, id, "ENTRY_CREATED", undefined, {
+      type: handler.type,
+      status: "PENDING",
+      entryDate: entry.entryDate.toISOString(),
+    });
+
+    if (autoApprove) {
+      await approveWithinTx(ctx, handler, id, { autoApproved: true });
+      return { id, status: "APPROVED" as const };
+    }
+    return { id, status: "PENDING" as const };
+  }, TX_OPTIONS);
+}
+
+/** Admin approval of a PENDING entry, optionally editing it first (the edit is logged). */
+export async function approveEntry(
+  actor: EntryActor,
+  type: EntryType,
+  id: string,
+  options: { note?: string; edit?: EditHook } = {},
+  db: Runner = prisma
+): Promise<void> {
+  assertPermission(actor.role, "entries:approve");
+  const handler = getEntryHandler(type);
+  await db.$transaction(async (tx) => {
+    const ctx = await makeContext(tx, actor);
+    await approveWithinTx(ctx, handler, id, options);
+  }, TX_OPTIONS);
+}
+
+/**
+ * Approves several entries. Each runs in its own transaction, so one failure (for example not
+ * enough stock) does not undo the others; failures are reported per entry.
+ */
+export async function approveEntries(
+  actor: EntryActor,
+  type: EntryType,
+  ids: string[],
+  options: { note?: string } = {},
+  db: Runner = prisma
+): Promise<{ approved: string[]; failed: Array<{ id: string; error: string }> }> {
+  assertPermission(actor.role, "entries:approve");
+  const approved: string[] = [];
+  const failed: Array<{ id: string; error: string }> = [];
+  for (const id of [...new Set(ids)]) {
+    try {
+      await approveEntry(actor, type, id, options, db);
+      approved.push(id);
+    } catch (error) {
+      if (isUserFacingError(error)) {
+        failed.push({ id, error: error.message });
+      } else {
+        console.error("Batch approval failed", id, error);
+        failed.push({ id, error: "Approval failed." });
+      }
+    }
+  }
+  return { approved, failed };
+}
+
+/** Admin rejection of a PENDING entry. The reason is mandatory and shown to the manager. */
+export async function rejectEntry(
+  actor: EntryActor,
+  type: EntryType,
+  id: string,
+  reason: string,
+  db: Runner = prisma
+): Promise<void> {
+  assertPermission(actor.role, "entries:approve");
+  const handler = getEntryHandler(type);
+  const trimmed = requireReason(reason, "rejection reason");
+
+  await db.$transaction(async (tx) => {
+    const ctx = await makeContext(tx, actor);
+    const entry = await loadOrThrow(handler, tx, id);
+    assertStatus(handler, entry, "PENDING");
+    await assertPeriodOpen(tx, entry.entryDate, ctx.timeZone);
+
+    await claim(handler, ctx, id, "PENDING", { status: "REJECTED", rejectReason: trimmed });
+    await audit(ctx, handler, id, "ENTRY_REJECTED", { status: "PENDING" }, {
+      type: handler.type,
+      status: "REJECTED",
+      reason: trimmed,
+    });
+  }, TX_OPTIONS);
+}
+
+/**
+ * The creator edits their own REJECTED entry and sends it back for review. The previous
+ * rejection reason is kept in the audit log.
+ */
+export async function resubmitEntry(
+  actor: EntryActor,
+  type: EntryType,
+  id: string,
+  edit: EditHook,
+  db: Runner = prisma
+): Promise<void> {
+  assertPermission(actor.role, "entries:create");
+  const handler = getEntryHandler(type);
+
+  await db.$transaction(async (tx) => {
+    const ctx = await makeContext(tx, actor);
+    const before = await loadOrThrow(handler, tx, id);
+    if (before.createdById !== actor.id) {
+      throw new EntryWorkflowError("Only the person who created this entry can edit and resubmit it.");
+    }
+    assertStatus(handler, before, "REJECTED");
+    await assertPeriodOpen(tx, before.entryDate, ctx.timeZone);
+
+    const changes = await edit(ctx, before);
+    const after = await loadOrThrow(handler, tx, id);
+    assertStatus(handler, after, "REJECTED");
+    await assertPeriodOpen(tx, after.entryDate, ctx.timeZone);
+    assertNotFutureDated(ctx, after.entryDate);
+
+    await claim(handler, ctx, id, "REJECTED", {
+      status: "PENDING",
+      rejectReason: null,
+      approvedById: null,
+      approvedAt: null,
+    });
+    await audit(ctx, handler, id, "ENTRY_RESUBMITTED", { status: "REJECTED" }, {
+      type: handler.type,
+      status: "PENDING",
+      changes: changes ?? null,
+    });
+  }, TX_OPTIONS);
+}
+
+/**
+ * Admin cancellation of an APPROVED entry (System Design 3 & 9): the record stays, its effects
+ * are reversed by counter-entries (handler.onCancel), and a reason is mandatory.
+ */
+export async function cancelEntry(
+  actor: EntryActor,
+  type: EntryType,
+  id: string,
+  reason: string,
+  db: Runner = prisma
+): Promise<void> {
+  assertPermission(actor.role, "entries:edit_approved");
+  const handler = getEntryHandler(type);
+  const trimmed = requireReason(reason, "cancellation reason");
+  if (!handler.onCancel) {
+    throw new EntryWorkflowError(`${handler.entity} entries cannot be cancelled.`);
+  }
+
+  await db.$transaction(async (tx) => {
+    const ctx = await makeContext(tx, actor);
+    const entry = await loadOrThrow(handler, tx, id);
+    assertStatus(handler, entry, "APPROVED");
+    // Cancelling changes the figures of the entry's own month, so that month must be open.
+    await assertPeriodOpen(tx, entry.entryDate, ctx.timeZone);
+
+    await claim(handler, ctx, id, "APPROVED", {
+      status: "CANCELLED",
+      cancelledById: actor.id,
+      cancelledAt: ctx.now,
+      cancelReason: trimmed,
+    });
+    const effects = await handler.onCancel!(ctx, entry);
+
+    await audit(ctx, handler, id, "ENTRY_CANCELLED", { status: "APPROVED" }, {
+      type: handler.type,
+      status: "CANCELLED",
+      reason: trimmed,
+      effects: effects ?? null,
+    });
+
+    if (handler.syncTab) {
+      await enqueueSyncJob(tx, { entity: handler.entity, entityId: id, action: "CANCELLED", tab: handler.syncTab });
+    }
+  }, TX_OPTIONS);
+}
