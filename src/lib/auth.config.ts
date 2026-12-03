@@ -9,6 +9,9 @@ const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes of inactivity
  */
 export const authConfig: NextAuthConfig = {
   trustHost: true,
+  // Pinned: otherwise Auth.js takes the path of AUTH_URL (e.g. ".../login") as its base path and
+  // answers every /api/auth/* request with "Bad request.", which makes sign-in impossible.
+  basePath: "/api/auth",
   pages: {
     signIn: "/login",
   },
