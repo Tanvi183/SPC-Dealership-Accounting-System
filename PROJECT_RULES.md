@@ -17,3 +17,5 @@
 - **Period lock:** any write dated in a month must call `assertPeriodOpen` in its transaction (the engine already does). Close/reopen months with `lockPeriod` / `reopenPeriod`.
 - **Document numbers:** assign invoice and other numbers with `nextDocumentNumber` inside the approval transaction only.
 - **Errors for users:** throw `UserFacingError` (or a subclass) for broken business rules so the message reaches the user.
+
+//new
