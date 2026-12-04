@@ -122,7 +122,11 @@ function useSubmit(onSubmit: SubmitFn, prepare?: (fd: FormData) => void) {
 // Category
 // ---------------------------------------------------------------------------------------------
 
-export const DEFAULT_CATEGORY_FIELDS: EditableCategoryField[] = [{ key: "colour", label: "Colour", type: "text", required: true }];
+export const DEFAULT_CATEGORY_FIELDS: EditableCategoryField[] = [
+  { key: "colour", label: "Colour", type: "text", required: true },
+  { key: "thickness_mm", label: "Thickness (mm)", type: "text", required: true },
+  { key: "size", label: "Size", type: "text", required: true },
+];
 
 export function CategoryModal({
   category,
