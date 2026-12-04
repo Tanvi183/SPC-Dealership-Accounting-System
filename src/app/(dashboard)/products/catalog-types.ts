@@ -20,6 +20,8 @@ export interface CatalogVariantNode {
   sellingPrice: number;
   /** Alert level, in boxes. */
   lowStockLevel: number;
+  /** Sellable pieces on hand (approved ledger). */
+  stock: number;
   attributes: Record<string, string>;
   priceHistory: VariantPriceHistoryRow[];
 }

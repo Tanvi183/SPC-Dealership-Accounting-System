@@ -6,6 +6,8 @@ import {
   Archive,
   ChevronDown,
   ChevronRight,
+  AlertTriangle,
+  Boxes,
   Eye,
   FileEdit,
   History,
@@ -86,7 +88,8 @@ export function CatalogClient({
 
   const [categoryId, setCategoryId] = useState<string>(ALL);
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  // The first product starts open so the page is never an empty-looking list.
+  const [open, setOpen] = useState<Set<string>>(() => new Set(categories[0]?.products[0] ? [categories[0].products[0].id] : []));
   const [unit, setUnit] = useState<PriceUnit>("BOX");
   const [modal, setModal] = useState<ModalState>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -185,9 +188,11 @@ export function CatalogClient({
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
+    <div className="space-y-5">
+      <SummaryStrip categories={categories} />
+      <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
       {/* ---------------- Categories ---------------- */}
-      <aside className="space-y-3">
+      <aside className="space-y-3 lg:sticky lg:top-20 lg:self-start">
         <div className="rounded-xl border border-slate-200 bg-white p-2 shadow-2xs">
           <p className="px-2 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Categories</p>
           <nav className="flex gap-1 overflow-x-auto lg:flex-col">
@@ -449,6 +454,7 @@ export function CatalogClient({
           </ul>
         </ModalShell>
       )}
+      </div>
     </div>
   );
 }
@@ -456,6 +462,33 @@ export function CatalogClient({
 // ---------------------------------------------------------------------------------------------
 // Pieces
 // ---------------------------------------------------------------------------------------------
+
+function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {
+  const products = categories.flatMap((c) => c.products);
+  const variants = products.flatMap((p) => p.variants);
+  const stock = variants.reduce((a, v) => a + v.stock, 0);
+  const low = variants.filter((v) => v.stock > 0 && v.stock <= v.lowStockLevel).length;
+  const out = variants.filter((v) => v.stock <= 0).length;
+  const items: Array<{ icon: React.ComponentType<{ className?: string }>; label: string; value: string; warn?: boolean }> = [
+    { icon: Layers, label: "Categories", value: String(categories.length) },
+    { icon: Package, label: "Products", value: String(products.length) },
+    { icon: Boxes, label: "Colours / variants", value: String(variants.length) },
+    { icon: Boxes, label: "Total stock", value: `${stock.toLocaleString("en-US")} pcs` },
+    { icon: AlertTriangle, label: "Low or out of stock", value: `${low + out} colour${low + out === 1 ? "" : "s"}`, warn: low + out > 0 },
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      {items.map((i) => (
+        <div key={i.label} className={`rounded-xl border px-4 py-3 shadow-2xs ${i.warn ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-white"}`}>
+          <dt className={`flex items-center gap-1.5 text-xs font-medium ${i.warn ? "text-amber-700" : "text-slate-500"}`}>
+            <i.icon className="h-3.5 w-3.5" /> {i.label}
+          </dt>
+          <dd className={`mt-1 text-xl font-semibold tabular-nums ${i.warn ? "text-amber-800" : "text-slate-900"}`}>{i.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function CategoryButton({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
   return (
@@ -550,6 +583,8 @@ function ProductRow({
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const colours = product.variants.map((v) => Object.values(v.attributes)[0]).filter(Boolean);
+  const stock = product.variants.reduce((a, v) => a + v.stock, 0);
+  const low = product.variants.some((v) => v.stock <= v.lowStockLevel);
   const Chevron = isOpen ? ChevronDown : ChevronRight;
 
   return (
@@ -576,7 +611,13 @@ function ProductRow({
         </span>
       </span>
       {product.variants.length > 0 && (
-        <span className="shrink-0 text-right">
+        <span className="hidden shrink-0 text-right sm:block sm:w-32">
+          <span className={`block text-sm font-semibold tabular-nums ${low ? "text-amber-600" : "text-slate-900"}`}>{stock.toLocaleString("en-US")} pcs</span>
+          <span className="block text-[11px] text-slate-400">in stock{low ? " · low" : ""}</span>
+        </span>
+      )}
+      {product.variants.length > 0 && (
+        <span className="w-40 shrink-0 text-right">
           <span className="block text-sm font-semibold tabular-nums text-slate-900">
             {formatCurrency(min, currency)}
             {max !== min && <> – {formatCurrency(max, currency)}</>}
@@ -622,6 +663,7 @@ function VariantTable({
                 {f.label}
               </th>
             ))}
+            <th className="px-3 py-2 text-right font-medium">In stock</th>
             <th className="px-3 py-2 text-right font-medium">Pcs / box</th>
             <th className="px-3 py-2 text-right font-medium">Selling / {per}</th>
             {canViewCost && <th className="px-3 py-2 text-right font-medium">Cost / {per}</th>}
@@ -638,6 +680,14 @@ function VariantTable({
                   {v.attributes[f.key] || <span className="text-slate-300">—</span>}
                 </td>
               ))}
+              <td className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${v.stock <= 0 ? "text-red-600" : v.stock <= v.lowStockLevel ? "text-amber-600" : "text-slate-900"}`}>
+                {v.stock.toLocaleString("en-US")} pcs
+                {v.stock <= 0 ? (
+                  <span className="ml-1.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">Out</span>
+                ) : v.stock <= v.lowStockLevel ? (
+                  <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Low</span>
+                ) : null}
+              </td>
               <td className="px-3 py-2 text-right tabular-nums text-slate-700">{v.unitsPerBox}</td>
               <td className="px-3 py-2 text-right font-semibold tabular-nums text-slate-900">
                 {formatCurrency(priceIn(unit, v.sellingPrice, v.unitsPerBox), currency)}
