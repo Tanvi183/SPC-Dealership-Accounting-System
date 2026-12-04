@@ -163,7 +163,7 @@ export default async function ProductsPage() {
         title="Products"
         description={
           canManage
-            ? "1. Pick a category  2. Pick a product  3. Manage its colours, prices and stock. Add, edit or archive at each step."
+            ? "Pick a category on the left, then click a product to see and manage its colours."
             : canRequestChange
               ? "Browse products and prices. Changes you suggest go to the Admin for approval."
               : "Browse products, variants and current prices."
