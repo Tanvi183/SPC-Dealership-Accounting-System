@@ -1174,6 +1174,79 @@ export async function restoreCatalogEntityAction(
   }
 }
 
+/**
+ * Permanently deletes an ARCHIVED category, product or variant (with everything under it).
+ * Only allowed while nothing was ever recorded against it: stock movements, stock-in, sale,
+ * return and adjustment lines all reference variants with ON DELETE RESTRICT, so the database
+ * refuses the delete and the transaction rolls back. Items with history stay archived.
+ */
+export async function deleteArchivedCatalogEntityAction(
+  entity: "Category" | "Product" | "Variant",
+  id: string
+): Promise<CatalogActionResult> {
+  try {
+    const session = await requirePermission("catalog:manage");
+    const ip = await getRequestIp();
+    const archived = { OR: [{ isActive: false }, { deletedAt: { not: null } }] };
+
+    let label = "";
+    let variantIds: string[] = [];
+    let productIds: string[] = [];
+
+    if (entity === "Category") {
+      const c = await prisma.category.findFirst({ where: { id, ...archived }, select: { name: true } });
+      if (!c) return { ok: false, error: "Archived category not found. Archive it first." };
+      label = c.name;
+      productIds = (await prisma.product.findMany({ where: { categoryId: id }, select: { id: true } })).map((p) => p.id);
+      variantIds = (await prisma.variant.findMany({ where: { productId: { in: productIds } }, select: { id: true } })).map((v) => v.id);
+    } else if (entity === "Product") {
+      const p = await prisma.product.findFirst({ where: { id, ...archived }, select: { code: true, name: true } });
+      if (!p) return { ok: false, error: "Archived product not found. Archive it first." };
+      label = `${p.code} ${p.name}`;
+      productIds = [id];
+      variantIds = (await prisma.variant.findMany({ where: { productId: id }, select: { id: true } })).map((v) => v.id);
+    } else {
+      const v = await prisma.variant.findFirst({ where: { id, ...archived }, select: { sku: true } });
+      if (!v) return { ok: false, error: "Archived variant not found. Archive it first." };
+      label = v.sku;
+      variantIds = [id];
+    }
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.priceHistory.deleteMany({ where: { variantId: { in: variantIds } } });
+        await tx.variant.deleteMany({ where: { id: { in: variantIds } } });
+        if (entity !== "Variant") await tx.product.deleteMany({ where: { id: { in: productIds } } });
+        if (entity === "Category") await tx.category.delete({ where: { id } });
+        await tx.auditLog.create({
+          data: {
+            userId: session.user.id,
+            action: `${entity.toUpperCase()}_DELETED`,
+            entity,
+            entityId: id,
+            before: { label, products: productIds.length, variants: variantIds.length },
+            after: { deleted: true },
+            ip,
+          },
+        });
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2003") {
+        return {
+          ok: false,
+          error: `"${label}" cannot be deleted because it has stock or sales history. It stays archived (hidden everywhere), which keeps your records correct.`,
+        };
+      }
+      throw error;
+    }
+
+    revalidateCatalog("/dashboard");
+    return { ok: true };
+  } catch (error) {
+    return handleCatalogError(error, `Failed to delete ${entity.toLowerCase()}.`);
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Manager change requests
 // ---------------------------------------------------------------------------------------------
