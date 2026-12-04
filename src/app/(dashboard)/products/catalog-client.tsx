@@ -19,11 +19,13 @@ import {
   Search,
   Settings2,
   Tag,
+  Trash2,
 } from "lucide-react";
 import {
   createCategoryAction,
   createProductAction,
   createVariantAction,
+  deleteArchivedCatalogEntityAction,
   requestCatalogChangeAction,
   restoreCatalogEntityAction,
   softDeleteCatalogEntityAction,
@@ -93,6 +95,8 @@ export function CatalogClient({
   const [unit, setUnit] = useState<PriceUnit>("BOX");
   const [modal, setModal] = useState<ModalState>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
 
   const selectedCategory = categories.find((c) => c.id === categoryId) ?? null;
   const categoryOf = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -183,8 +187,16 @@ export function CatalogClient({
     );
 
   async function restore(item: ArchivedCatalogItem) {
+    setArchiveError(null);
     const err = await submitWith(() => restoreCatalogEntityAction(item.entity, item.id), `${item.entity} "${item.label}" restored.`);
-    if (err) setNotice(err);
+    if (err) setArchiveError(err);
+  }
+
+  async function deleteForever(item: ArchivedCatalogItem) {
+    setArchiveError(null);
+    setConfirmDelete(null);
+    const err = await submitWith(() => deleteArchivedCatalogEntityAction(item.entity, item.id), `${item.entity} "${item.label}" deleted permanently.`);
+    if (err) setArchiveError(err);
   }
 
   return (
@@ -433,7 +445,17 @@ export function CatalogClient({
         />
       )}
       {modal?.kind === "archived" && canManage && (
-        <ModalShell title="Archived items" subtitle="Restoring a category or product also restores what was archived with it." onClose={() => setModal(null)} wide>
+        <ModalShell
+          title="Archived items"
+          subtitle="Restore brings an item back. Delete removes it for good, and only works if it was never used in stock or sales."
+          onClose={() => {
+            setModal(null);
+            setConfirmDelete(null);
+            setArchiveError(null);
+          }}
+          wide
+        >
+          {archiveError && <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{archiveError}</p>}
           <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
             {archivedItems.map((item) => (
               <li key={`${item.entity}-${item.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
@@ -442,13 +464,44 @@ export function CatalogClient({
                   <span className="font-medium text-slate-900">{item.label}</span>
                   {item.deletedAt && <span className="ml-2 text-xs text-slate-500">{formatDateTime(item.deletedAt)}</span>}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => restore(item)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" /> Restore
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {confirmDelete === `${item.entity}-${item.id}` ? (
+                    <>
+                      <span className="text-xs text-red-700">Delete for good?</span>
+                      <button
+                        type="button"
+                        onClick={() => deleteForever(item)}
+                        className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700"
+                      >
+                        Yes, delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(null)}
+                        className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => restore(item)}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Restore
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(`${item.entity}-${item.id}`)}
+                        className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </button>
+                    </>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

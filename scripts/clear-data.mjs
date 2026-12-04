@@ -48,7 +48,12 @@ if (!apply) {
 }
 
 await prisma.$transaction(async (tx) => {
+  // stock_movements is append-only (triggers reject UPDATE/DELETE/TRUNCATE). For this deliberate full
+  // wipe, switch those triggers off and back on inside the same transaction, so they are active again
+  // when it commits (and untouched if anything fails).
+  await tx.$executeRawUnsafe(`ALTER TABLE "stock_movements" DISABLE TRIGGER USER`);
   await tx.$executeRawUnsafe(`TRUNCATE TABLE ${clear.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY`);
+  await tx.$executeRawUnsafe(`ALTER TABLE "stock_movements" ENABLE TRIGGER USER`);
   await tx.$executeRawUnsafe(`DELETE FROM users WHERE role <> 'ADMIN'`);
 });
 console.log("Done. Everything was cleared except the admin user(s) and settings.");
