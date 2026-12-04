@@ -33,7 +33,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
   const isAdmin = hasPermission(session.user.role, "entries:approve");
 
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="w-full space-y-5">
       <PageHeader
         title={doc.documentNo ? `Stock in ${doc.documentNo}` : "Stock in (not yet approved)"}
         description={`${doc.supplier.name} · ${formatDate(doc.entryDate)}`}

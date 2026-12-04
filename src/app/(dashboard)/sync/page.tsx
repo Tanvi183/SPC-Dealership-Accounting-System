@@ -17,7 +17,7 @@ export default async function SyncPage() {
   const ready = cfg.hasCredentials && Boolean(cfg.spreadsheetId);
 
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="w-full space-y-5">
       <PageHeader
         title="Google Sheets Backup"
         description="One-way copy of every approved and cancelled entry to a Google Sheet. The database is always the source of truth."

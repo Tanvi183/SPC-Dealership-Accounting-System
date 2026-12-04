@@ -40,7 +40,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
   const showCost = hasPermission(session.user.role, "catalog:view_cost");
 
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="w-full space-y-5">
       <PageHeader
         title={ret.documentNo ? `Return ${ret.documentNo}` : "Return (not yet approved)"}
         description={`${ret.customer.name} · ${formatDate(ret.entryDate)}`}

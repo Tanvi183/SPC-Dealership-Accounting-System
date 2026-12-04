@@ -39,7 +39,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const priceChanged = sale.items.some((i) => !i.boxPrice.equals(i.listBoxPrice) || !i.discount.isZero());
 
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="w-full space-y-5">
       <PageHeader
         title={sale.invoiceNo ? `Invoice ${sale.invoiceNo}` : "Sale (not yet approved)"}
         description={`${sale.customer.name} · ${formatDate(sale.entryDate)}`}

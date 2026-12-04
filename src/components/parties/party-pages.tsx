@@ -137,7 +137,7 @@ export async function PartyDetailPage({ kind, params }: { kind: Kind; params: Pr
   const archived = Boolean(party.deletedAt);
 
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="w-full space-y-5">
       <PageHeader
         title={party.name}
         description={`${kind === "customer" ? "Customer" : "Supplier"}${archived ? " · archived" : ""}`}

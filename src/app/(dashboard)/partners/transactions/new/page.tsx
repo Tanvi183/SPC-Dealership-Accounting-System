@@ -27,7 +27,7 @@ export default async function NewPartnerTxPage({ searchParams }: { searchParams:
     };
   }
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-6xl">
       <PageHeader title="Partner capital / withdrawal / dividend" />
       {partners.length === 0 ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Add a partner on the Partners page first.</p>

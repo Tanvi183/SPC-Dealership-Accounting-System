@@ -270,7 +270,7 @@ export function DashboardShell({
           onOpenNav={() => setMobileOpen(true)}
         />
 
-        <main id="main" className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8 print:max-w-none print:p-0">
+        <main id="main" className="mx-auto w-full max-w-[1800px] flex-1 p-4 sm:p-6 lg:p-8 print:max-w-none print:p-0">
           {children}
         </main>
       </div>

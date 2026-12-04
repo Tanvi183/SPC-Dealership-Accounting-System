@@ -25,7 +25,7 @@ export default async function ExpenseDetailPage({ params }: { params: Promise<{ 
   if (!doc || !canSeeEntry({ id: session.user.id, role: session.user.role }, doc)) notFound();
   const currency = await getCurrency();
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="max-w-6xl space-y-5">
       <PageHeader
         title={`Expense · ${doc.category.name}`}
         description={`${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}
