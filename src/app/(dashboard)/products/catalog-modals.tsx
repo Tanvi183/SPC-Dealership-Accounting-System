@@ -265,6 +265,8 @@ export function VariantModal({
   const lastInCategory = category.products.flatMap((p) => p.variants).at(-1);
   const seed = variant ?? template ?? lastInCategory;
   const [perBox, setPerBox] = useState<number>(seed?.unitsPerBox ?? 12);
+  // Stored as 1 when not measured, so 1 is shown as blank.
+  const [sqft, setSqft] = useState<string>(seed && seed.sqftPerBox !== 1 ? String(seed.sqftPerBox) : "");
   const [selling, setSelling] = useState<string>(variant || template ? String((variant ?? template)!.sellingPrice) : "");
   const [attrs, setAttrs] = useState<Record<string, string>>(() => {
     if (variant) return { ...variant.attributes };
@@ -318,7 +320,7 @@ export function VariantModal({
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="SKU (unique code) *" hint={creating ? "Filled in from the product code and first detail; edit if you like." : "e.g. design code + colour code"}>
             <input
               name="sku"
@@ -340,6 +342,18 @@ export function VariantModal({
               required
               value={perBox || ""}
               onChange={(e) => setPerBox(Number(e.target.value) || 0)}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Coverage (sq ft per box)" hint="How many sq ft one box covers. Leave blank if not measured.">
+            <input
+              name="sqftPerBox"
+              type="number"
+              step="0.01"
+              min="0"
+              value={sqft}
+              onChange={(e) => setSqft(e.target.value)}
+              placeholder="e.g. 23.5"
               className={inputCls}
             />
           </Field>
@@ -383,6 +397,11 @@ export function VariantModal({
 
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
           Stock is counted in pieces. 1 box = <strong>{perBox || "?"} pcs</strong>
+          {Number(sqft) > 0 && perBox > 0 && (
+            <>
+              {" "}· 1 box covers <strong>{sqft} sq ft</strong> ({(Number(sqft) / perBox).toFixed(3)} sq ft per piece)
+            </>
+          )}
           {showPrices && sellingNum > 0 && perBox > 0 && (
             <>
               {" "}· selling {formatCurrency(sellingNum, currency)}/pc = <strong>{formatCurrency(sellingNum * perBox, currency)}/box</strong>

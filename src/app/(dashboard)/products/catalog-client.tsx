@@ -764,7 +764,10 @@ function VariantTable({
                   <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Low</span>
                 ) : null}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums text-slate-700">{v.unitsPerBox}</td>
+              <td className="px-3 py-2 text-right tabular-nums text-slate-700">
+                {v.unitsPerBox}
+                {v.sqftPerBox !== 1 && <span className="block text-[10px] text-slate-400">{v.sqftPerBox} sq ft</span>}
+              </td>
               <td className="px-3 py-2 text-right font-semibold tabular-nums text-slate-900">
                 {formatCurrency(priceIn(unit, v.sellingPrice, v.unitsPerBox), currency)}
               </td>
