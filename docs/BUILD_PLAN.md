@@ -8,7 +8,7 @@ How the rest of the system will be built on the Phase 1 + Phase 2 foundations. R
 | Topic | Decision | Why |
 |---|---|---|
 | Stock unit | Ledger quantities are **whole pieces**. Boxes and sq ft are display/entry conversions only. `units_per_box` must be a whole number. | `stock_movements` is append-only; fractional boxes drift (7 × 1/7 box = 1.0003). |
-| Prices | Variant purchase/selling prices stay **per box**. Line prices are stored per piece (4 dp) plus an exact money line total (2 dp). | Matches how the dealer quotes prices; per-piece storage keeps mixed-unit lines exact. |
+| Prices | Everything is **per piece**: variant purchase/selling prices, stock-in cost, sale price, adjustment cost. Line total = price x pieces, rounded once to money. Pieces per box is reference only. Migration `20261204010000_prices_per_piece` converted old box prices (÷ pieces per box, 2 dp). | Stock is counted in pieces, so pricing matches it. |
 | Sq ft entry | A sq ft quantity is converted to pieces **rounded up** (you cannot sell part of a plank). The rounded quantity is shown before saving. | Flooring practice. |
 | Low-stock level | Stored in **boxes** (a threshold, not a ledger figure); compared as `pieces < level × units_per_box`. | Keeps the catalog UI unchanged. |
 | Cost visibility | Purchase price, unit cost, stock value and profit: **Admin + Shareholder only**, stripped on the server for Managers (`catalog:view_cost`). | Business choice. |

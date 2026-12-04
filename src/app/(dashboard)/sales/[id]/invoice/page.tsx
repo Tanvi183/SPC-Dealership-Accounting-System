@@ -59,7 +59,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <th className="py-2">#</th>
             <th className="py-2">Item</th>
             <th className="py-2 text-right">Quantity</th>
-            <th className="py-2 text-right">Rate / box</th>
+            <th className="py-2 text-right">Rate / pc</th>
             <th className="py-2 text-right">Discount</th>
             <th className="py-2 text-right">Amount</th>
           </tr>
@@ -73,7 +73,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 {i.batch && <span className="block text-xs text-slate-500">Batch {i.batch}</span>}
               </td>
               <td className="py-2 text-right">{formatPieces(i.quantity)}</td>
-              <td className="py-2 text-right">{formatCurrency(i.boxPrice, currency)}</td>
+              <td className="py-2 text-right">{formatCurrency(i.unitPrice, currency)}</td>
               <td className="py-2 text-right">{i.discount.isZero() ? "—" : formatCurrency(i.discount, currency)}</td>
               <td className="py-2 text-right">{formatCurrency(i.lineTotal, currency)}</td>
             </tr>

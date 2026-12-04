@@ -1961,7 +1961,7 @@ export async function decideCatalogChangeRequestAction(
   requestId: string,
   decision: "APPROVED" | "REJECTED",
   decisionNote: string,
-  /** Admin-entered purchase price per box, required when a Manager left it blank on a new variant. */
+  /** Admin-entered purchase price per piece, required when a Manager left it blank on a new variant. */
   overrides: { purchasePrice?: string } = {}
 ): Promise<CatalogActionResult> {
   try {
@@ -2003,7 +2003,7 @@ export async function decideCatalogChangeRequestAction(
           const price = (overrides.purchasePrice ?? "").trim();
           if (!/^d+(.d{1,2})?$/.test(price) || Number(price) <= 0) {
             throw new BusinessRuleError(
-              "The Manager did not give a purchase price for this new variant. Enter the purchase price per box to approve it."
+              "The Manager did not give a purchase price for this new variant. Enter the purchase price per piece to approve it."
             );
           }
           proposed.purchasePrice = price;

@@ -499,7 +499,7 @@ model StockInItem {
   // Variant conversion at the time of entry, so old documents never change.
   unitsPerBox    Decimal   @map("units_per_box") @db.Decimal(14, 4)
   sqftPerBox     Decimal   @map("sqft_per_box") @db.Decimal(14, 4)
-  boxPrice       Decimal   @map("box_price") @db.Decimal(14, 2)
+  unitPrice       Decimal   @map("unit_price") @db.Decimal(14, 2)
   lineTotal      Decimal   @map("line_total") @db.Decimal(14, 2)
   // (line total + share of transport) / pieces, set on approval.
   landedUnitCost Decimal?  @map("landed_unit_cost") @db.Decimal(14, 4)
@@ -564,8 +564,8 @@ model SaleItem {
   unitsPerBox   Decimal   @map("units_per_box") @db.Decimal(14, 4)
   sqftPerBox    Decimal   @map("sqft_per_box") @db.Decimal(14, 4)
   // Catalog selling price when entered, so the Admin sees any price change at approval.
-  listBoxPrice  Decimal   @map("list_box_price") @db.Decimal(14, 2)
-  boxPrice      Decimal   @map("box_price") @db.Decimal(14, 2)
+  listUnitPrice  Decimal   @map("list_unit_price") @db.Decimal(14, 2)
+  unitPrice      Decimal   @map("unit_price") @db.Decimal(14, 2)
   discount      Decimal   @default(0) @db.Decimal(14, 2)
   lineTotal     Decimal   @map("line_total") @db.Decimal(14, 2)
   // Weighted average cost per piece at approval (System Design 5.2).

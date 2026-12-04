@@ -28,7 +28,7 @@ export interface StockLookupResult {
   /** Pieces in one box. */
   unitsPerBox: string;
   sqftPerBox: string;
-  /** Selling price per box. */
+  /** Selling price per piece. */
   sellingPrice: string;
   /** Sellable whole pieces. Damaged stock is not counted. */
   available: string;

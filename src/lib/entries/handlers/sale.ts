@@ -39,7 +39,7 @@ export const saleHandler = standardHandler({
         item.variantId,
         valuation.averageUnitCost ??
           // Nothing on hand: the ledger below will refuse the sale anyway; keep a sane value.
-          roundUnitCost(item.variant.purchasePrice.div(item.variant.unitsPerBox))
+          roundUnitCost(item.variant.purchasePrice)
       );
     }
     for (const item of sale.items) {

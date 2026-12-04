@@ -86,7 +86,7 @@ function ResultCard({
           <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">
             {formatCurrency(item.sellingPrice, currency)}
           </dd>
-          <dd className="text-xs text-slate-500">per box</dd>
+          <dd className="text-xs text-slate-500">per piece</dd>
         </div>
       </dl>
 

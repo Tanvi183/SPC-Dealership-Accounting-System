@@ -18,8 +18,10 @@ export interface CatalogVariantNode {
   /** null when the viewer may not see cost prices (stripped on the server). */
   purchasePrice: number | null;
   sellingPrice: number;
-  /** Alert level, in boxes. */
+  /** Alert level, in pieces. */
   lowStockLevel: number;
+  /** Sellable pieces on hand. */
+  stock: number;
   attributes: Record<string, string>;
   priceHistory: VariantPriceHistoryRow[];
 }
@@ -50,9 +52,3 @@ export interface ArchivedCatalogItem {
 }
 
 export type CatalogEntity = ArchivedCatalogItem["entity"];
-export type PriceUnit = "BOX" | "PIECE";
-
-/** Box price shown per box or per piece (display only; stored maths is Decimal on the server). */
-export function priceIn(unit: PriceUnit, boxPrice: number, unitsPerBox: number): number {
-  return unit === "PIECE" && unitsPerBox > 0 ? boxPrice / unitsPerBox : boxPrice;
-}

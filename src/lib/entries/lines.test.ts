@@ -19,8 +19,9 @@ describe("resolveQuantity", () => {
 });
 
 describe("line values", () => {
-  it("prices pieces at the per-box price", () => {
-    expect(lineValue("1000", "6", "4").toString()).toBe("1500");
+  it("prices pieces at the per-piece price", () => {
+    expect(lineValue("100", "23").toFixed(2)).toBe("2300.00");
+    expect(lineValue("70.83", "3").toFixed(2)).toBe("212.49");
   });
 
   it("allocates transport by value and the costs add back up", () => {

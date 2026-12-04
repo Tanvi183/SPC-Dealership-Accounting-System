@@ -58,7 +58,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
             <th className={th}>Batch</th>
             <th className={th}>Entered</th>
             <th className={`${th} text-right`}>Pieces</th>
-            {showCost && <th className={`${th} text-right`}>Cost / box</th>}
+            {showCost && <th className={`${th} text-right`}>Cost / pc</th>}
             {showCost && <th className={`${th} text-right`}>Line total</th>}
             {showCost && hasPermission(session.user.role, "catalog:view_cost") && <th className={`${th} text-right`}>Landed / pc</th>}
           </tr>
@@ -75,7 +75,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
               {i.entryQuantity.toString()} {i.entryUnit.toLowerCase()}
             </td>
             <td className={tdNum}>{formatPieces(i.quantity)}</td>
-            {showCost && <td className={tdNum}>{formatCurrency(i.boxPrice, currency)}</td>}
+            {showCost && <td className={tdNum}>{formatCurrency(i.unitPrice, currency)}</td>}
             {showCost && <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>}
             {showCost && hasPermission(session.user.role, "catalog:view_cost") && (
               <td className={tdNum}>{i.landedUnitCost ? i.landedUnitCost.toFixed(4) : "on approval"}</td>

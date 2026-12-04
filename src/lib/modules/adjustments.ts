@@ -33,8 +33,8 @@ export const adjustmentSchema = z.object({
         direction: z.enum(["ADD", "REMOVE"]),
         unit: entryUnitSchema,
         quantity: quantitySchema,
-        /** Optional cost per box for added stock (blank = average cost). */
-        boxCost: z
+        /** Optional cost per piece for added stock (blank = average cost). */
+        unitCost: z
           .union([z.string(), z.number(), z.undefined(), z.null()])
           .transform((v) => (v === undefined || v === null || String(v).trim() === "" ? undefined : String(v)))
           .pipe(moneyAmountSchema.optional()),
@@ -63,7 +63,7 @@ export async function saveAdjustment(actor: EntryActor, input: unknown, existing
         entryQuantity: q.entryQuantity,
         quantity: l.direction === "ADD" ? q.quantity : q.quantity.negated(),
         unitsPerBox: q.unitsPerBox,
-        unitCost: l.direction === "ADD" && l.boxCost ? roundUnitCost(l.boxCost.div(q.unitsPerBox)) : null,
+        unitCost: l.direction === "ADD" && l.unitCost ? roundUnitCost(l.unitCost) : null,
         cfg: q,
         label: `${v.sku}${l.batch ? ` (batch ${l.batch})` : ""} ${l.bucket.toLowerCase()}`,
       };

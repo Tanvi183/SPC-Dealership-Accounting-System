@@ -13,7 +13,7 @@ export async function linesFromItems(
     entryUnit: EntryUnit;
     entryQuantity: Prisma.Decimal;
     quantity?: Prisma.Decimal;
-    boxPrice?: Prisma.Decimal;
+    unitPrice?: Prisma.Decimal;
     discount?: Prisma.Decimal;
     bucket?: StockBucket;
     unitCost?: Prisma.Decimal | null;
@@ -29,11 +29,11 @@ export async function linesFromItems(
     // Older entries may have been typed in boxes; they reopen as the plain piece count.
     unit: "PIECE",
     quantity: (i.quantity ? i.quantity.abs() : i.entryQuantity).toString(),
-    boxPrice: i.boxPrice?.toFixed(2) ?? "",
+    unitPrice: i.unitPrice?.toFixed(2) ?? "",
     discount: i.discount && !i.discount.isZero() ? i.discount.toFixed(2) : "",
     bucket: i.bucket ?? "SELLABLE",
     direction: i.quantity && i.quantity.isNegative() ? "REMOVE" : "ADD",
-    boxCost: i.unitCost && i.unitsPerBox ? i.unitCost.times(i.unitsPerBox).toFixed(2) : "",
+    unitCost: i.unitCost ? i.unitCost.toFixed(2) : "",
   }));
 }
 

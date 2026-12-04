@@ -111,11 +111,6 @@ export function hasValidUnitsPerBox(config: Pick<UnitConversionConfig, "unitsPer
   return perBox.gte(1) && perBox.isInteger();
 }
 
-/** Price per piece from a per-box price, 4 dp (line totals are rounded to money separately). */
-export function pricePerPiece(boxPrice: DecimalLike, config: UnitConversionConfig): Decimal {
-  return roundUnitCost(dec(boxPrice).div(piecesPerBox(config)));
-}
-
 /** True when sellable pieces are at or below the variant's low-stock level (also in pieces). */
 export function isLowStock(pieces: DecimalLike, lowStockLevel: DecimalLike): boolean {
   return dec(pieces).lte(dec(lowStockLevel));
