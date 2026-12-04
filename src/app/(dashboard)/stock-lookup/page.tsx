@@ -15,7 +15,7 @@ export default async function StockLookupPage() {
   }
 
   return (
-    <div className="w-full">
+    <div className="mx-auto max-w-4xl">
       <PageHeader
         title="Stock Lookup"
         description="Type a product code, SKU or name to see what is in stock right now."

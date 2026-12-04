@@ -17,7 +17,7 @@ import {
 } from "@/lib/entries/lines";
 import { entryDateFromKey, loadActiveVariants, resolveLineQuantity, saveEntry } from "./common";
 
-/** Stock In form (System Design 4.3). Quantities in box/piece/sq ft, purchase price per piece. */
+/** Stock In form (System Design 4.3). Quantities in box/piece/sq ft, purchase price per box. */
 export const stockInSchema = z.object({
   date: entryDateSchema,
   supplierId: z.string().trim().min(1, "Choose a supplier"),
@@ -33,7 +33,7 @@ export const stockInSchema = z.object({
         batch: batchSchema,
         unit: entryUnitSchema,
         quantity: quantitySchema,
-        unitPrice: moneyAmountSchema,
+        boxPrice: moneyAmountSchema,
       })
     )
     .min(1, "Add at least one item")
@@ -58,8 +58,8 @@ export async function saveStockIn(actor: EntryActor, input: unknown, existingId?
         variantId: v.id,
         batch: l.batch,
         ...q,
-        unitPrice: l.unitPrice,
-        lineTotal: lineValue(l.unitPrice, q.quantity),
+        boxPrice: l.boxPrice,
+        lineTotal: lineValue(l.boxPrice, q.quantity, q.unitsPerBox),
         label: `${v.sku}${l.batch ? ` (batch ${l.batch})` : ""}`,
       };
     });

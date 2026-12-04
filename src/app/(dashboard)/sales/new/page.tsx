@@ -38,8 +38,8 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
   }
 
   return (
-    <div className="w-full">
-      <PageHeader title={edit ? "Fix and resubmit sale" : "New sale"} description="Price is per piece and defaults to the catalog selling price." />
+    <div className="max-w-5xl">
+      <PageHeader title={edit ? "Fix and resubmit sale" : "New sale"} description="Price is per box and defaults to the catalog selling price." />
       <SaleForm
         initial={initial}
         customers={customers.map((c) => ({ value: c.id, label: c.name, hint: c.phone ?? undefined }))}

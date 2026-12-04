@@ -178,11 +178,11 @@ export interface LineState {
   batch: string;
   unit: Unit;
   quantity: string;
-  unitPrice: string;
+  boxPrice: string;
   discount: string;
   bucket: "SELLABLE" | "DAMAGED";
   direction: "ADD" | "REMOVE";
-  unitCost: string;
+  boxCost: string;
 }
 
 let lineSeq = 0;
@@ -194,24 +194,24 @@ export function newLine(partial: Partial<LineState> = {}): LineState {
     batch: "",
     unit: "PIECE",
     quantity: "",
-    unitPrice: "",
+    boxPrice: "",
     discount: "",
     bucket: "SELLABLE",
     direction: "REMOVE",
-    unitCost: "",
+    boxCost: "",
     ...partial,
   };
 }
 
 export type LineMode = "stock-in" | "sale" | "adjustment";
 
-/** Value preview of a line: price x pieces - discount. */
+/** Value preview of a line: price x pieces / pieces-per-box - discount. */
 export function lineAmount(line: LineState): number | null {
   if (!line.variant) return null;
   const { pieces } = previewPieces(line.quantity);
-  const price = Number(line.unitPrice);
+  const price = Number(line.boxPrice);
   if (pieces === undefined || !Number.isFinite(price)) return null;
-  const gross = Math.round(price * pieces * 100) / 100;
+  const gross = Math.round(((price * pieces) / line.variant.unitsPerBox) * 100) / 100;
   return gross - (Number(line.discount) || 0);
 }
 
@@ -234,7 +234,7 @@ export function LineEditor({
     update(key, {
       variant: v,
       batch: mode === "sale" ? firstBatch : mode === "stock-in" ? "" : "",
-      unitPrice: mode === "sale" ? v.sellingPrice : mode === "stock-in" ? (v.purchasePrice ?? "") : "",
+      boxPrice: mode === "sale" ? v.sellingPrice : mode === "stock-in" ? (v.purchasePrice ?? "") : "",
     });
   }
 
@@ -340,10 +340,10 @@ export function LineEditor({
 
                 {(mode === "sale" || mode === "stock-in") && (
                   <Field
-                    label={`${mode === "sale" ? "Price" : "Cost"} per piece (${currency})`}
-                    hint={mode === "sale" && line.unitPrice !== v.sellingPrice ? `List price ${v.sellingPrice}` : undefined}
+                    label={`${mode === "sale" ? "Price" : "Cost"} per box (${currency})`}
+                    hint={mode === "sale" && line.boxPrice !== v.sellingPrice ? `List price ${v.sellingPrice}` : undefined}
                   >
-                    <input inputMode="decimal" value={line.unitPrice} onChange={(e) => update(line.key, { unitPrice: e.target.value })} className={inputCls} />
+                    <input inputMode="decimal" value={line.boxPrice} onChange={(e) => update(line.key, { boxPrice: e.target.value })} className={inputCls} />
                   </Field>
                 )}
                 {mode === "sale" && (
@@ -353,10 +353,10 @@ export function LineEditor({
                 )}
                 {mode === "adjustment" && line.direction === "ADD" && (
                   <Field
-                    label={`${line.bucket === "DAMAGED" ? "Salvage value" : "Cost"} per piece (${currency})`}
+                    label={`${line.bucket === "DAMAGED" ? "Salvage value" : "Cost"} per box (${currency})`}
                     hint={line.bucket === "DAMAGED" ? "Optional; blank = no value (written off)" : "Optional; blank = average cost"}
                   >
-                    <input inputMode="decimal" value={line.unitCost} onChange={(e) => update(line.key, { unitCost: e.target.value })} className={inputCls} />
+                    <input inputMode="decimal" value={line.boxCost} onChange={(e) => update(line.key, { boxCost: e.target.value })} className={inputCls} />
                   </Field>
                 )}
               </div>
@@ -408,8 +408,8 @@ export function serializeLines(mode: LineMode, lines: LineState[]) {
     batch: l.batch,
     unit: l.unit,
     quantity: l.quantity,
-    ...(mode !== "adjustment" ? { unitPrice: l.unitPrice } : {}),
+    ...(mode !== "adjustment" ? { boxPrice: l.boxPrice } : {}),
     ...(mode === "sale" ? { discount: l.discount } : {}),
-    ...(mode === "adjustment" ? { bucket: l.bucket, direction: l.direction, unitCost: l.direction === "ADD" ? l.unitCost : "" } : {}),
+    ...(mode === "adjustment" ? { bucket: l.bucket, direction: l.direction, boxCost: l.direction === "ADD" ? l.boxCost : "" } : {}),
   }));
 }

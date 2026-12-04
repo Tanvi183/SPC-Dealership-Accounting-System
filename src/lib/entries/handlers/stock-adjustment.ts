@@ -39,7 +39,7 @@ export const stockAdjustmentHandler = standardHandler({
       } else {
         cost =
           (await getStockValuation(ctx.tx, item.variantId, "SELLABLE")).averageUnitCost ??
-          roundUnitCost(item.variant.purchasePrice);
+          roundUnitCost(item.variant.purchasePrice.div(item.variant.unitsPerBox));
       }
       costs.push(cost);
       await ctx.tx.stockAdjustmentItem.update({ where: { id: item.id }, data: { unitCost: cost } });

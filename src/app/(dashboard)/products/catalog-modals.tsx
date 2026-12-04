@@ -46,7 +46,7 @@ export function ModalShell({
       aria-modal="true"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className={`w-full ${wide ? "max-w-4xl" : "max-w-xl"} rounded-2xl border border-slate-200 bg-white shadow-xl`}>
+      <div className={`w-full ${wide ? "max-w-2xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white shadow-xl`}>
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">{title}</h3>
@@ -257,6 +257,7 @@ export function VariantModal({
   const [perBox, setPerBox] = useState<number>(variant?.unitsPerBox ?? 12);
   const [selling, setSelling] = useState<string>(variant ? String(variant.sellingPrice) : "");
   const { busy, error, handle } = useSubmit(onSubmit);
+  const sellingNum = Number(selling);
 
   const title = creating
     ? request
@@ -314,7 +315,7 @@ export function VariantModal({
 
         {showPrices && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={`Selling price per piece (${currency}) *`}>
+            <Field label={`Selling price per box (${currency}) *`}>
               <input
                 name="sellingPrice"
                 type="number"
@@ -328,7 +329,7 @@ export function VariantModal({
             </Field>
             {(canViewCost || (creating && request)) && (
               <Field
-                label={`Purchase price per piece (${currency})${creating && request ? "" : " *"}`}
+                label={`Purchase price per box (${currency})${creating && request ? "" : " *"}`}
                 hint={creating && request ? "Optional; the Admin can fill it in." : undefined}
               >
                 <input
@@ -347,6 +348,11 @@ export function VariantModal({
 
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
           Stock is counted in pieces. 1 box = <strong>{perBox || "?"} pcs</strong>
+          {showPrices && sellingNum > 0 && perBox > 0 && (
+            <>
+              {" "}· selling {formatCurrency(sellingNum, currency)}/box = <strong>{formatCurrency(sellingNum / perBox, currency)}/pc</strong>
+            </>
+          )}
         </p>
 
         {request && <ReasonField what="variant change" />}
@@ -374,12 +380,12 @@ export function PriceModal({
 }) {
   const { busy, error, handle } = useSubmit(onSubmit);
   return (
-    <ModalShell title="Change price" subtitle={`${variant.sku} · per piece`} onClose={onClose}>
+    <ModalShell title="Change price" subtitle={`${variant.sku} · per box`} onClose={onClose}>
       <form onSubmit={handle} className="space-y-4">
-        <Field label={`Purchase price per piece (${currency}) *`}>
+        <Field label={`Purchase price per box (${currency}) *`}>
           <input name="purchasePrice" type="number" step="0.01" min="0" required defaultValue={variant.purchasePrice ?? ""} className={inputCls} />
         </Field>
-        <Field label={`Selling price per piece (${currency}) *`}>
+        <Field label={`Selling price per box (${currency}) *`}>
           <input name="sellingPrice" type="number" step="0.01" min="0.01" required defaultValue={variant.sellingPrice} className={inputCls} />
         </Field>
         <p className="rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
@@ -404,7 +410,7 @@ export function HistoryModal({
   onClose: () => void;
 }) {
   return (
-    <ModalShell title="Price history" subtitle={`${variant.sku} · per piece · last 10 changes`} onClose={onClose} wide>
+    <ModalShell title="Price history" subtitle={`${variant.sku} · per box · last 10 changes`} onClose={onClose} wide>
       {variant.priceHistory.length === 0 ? (
         <p className="py-4 text-center text-sm text-slate-500">No price changes yet.</p>
       ) : (

@@ -32,7 +32,7 @@ export default async function AdjustmentDetailPage({ params }: { params: Promise
   const showCost = hasPermission(session.user.role, "catalog:view_cost");
 
   return (
-    <div className="w-full space-y-5">
+    <div className="max-w-5xl space-y-5">
       <PageHeader
         title={doc.documentNo ? `Adjustment ${doc.documentNo}` : "Adjustment (not yet approved)"}
         description={`${formatDate(doc.entryDate)} · ${doc.reason}`}

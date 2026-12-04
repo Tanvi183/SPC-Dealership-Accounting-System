@@ -19,7 +19,7 @@ import {
 import { availableByBatch, entryDateFromKey, loadActiveVariants, resolveLineQuantity, saveEntry } from "./common";
 
 /**
- * Sale form (System Design 4.4). Price defaults to the catalog selling price per piece and may be
+ * Sale form (System Design 4.4). Price defaults to the catalog selling price per box and may be
  * changed (the Admin sees list vs charged price at approval). Discount is an amount per line.
  * Stock is checked now against approved stock per batch, and again at approval by the ledger.
  */
@@ -36,7 +36,7 @@ export const saleSchema = z.object({
         batch: batchSchema,
         unit: entryUnitSchema,
         quantity: quantitySchema,
-        unitPrice: moneyAmountSchema,
+        boxPrice: moneyAmountSchema,
         discount: optionalMoneySchema,
       })
     )
@@ -58,14 +58,14 @@ export async function saveSale(actor: EntryActor, input: unknown, existingId?: s
     const items = data.lines.map((l) => {
       const v = variants.get(l.variantId)!;
       const q = resolveLineQuantity(v, l.unit, l.quantity);
-      const gross = lineValue(l.unitPrice, q.quantity);
+      const gross = lineValue(l.boxPrice, q.quantity, q.unitsPerBox);
       if (l.discount.gt(gross)) throw new UserFacingError(`${v.sku}: discount is more than the line amount.`);
       return {
         variantId: v.id,
         batch: l.batch,
         ...q,
-        listUnitPrice: v.sellingPrice,
-        unitPrice: l.unitPrice,
+        listBoxPrice: v.sellingPrice,
+        boxPrice: l.boxPrice,
         discount: l.discount,
         gross,
         lineTotal: roundMoney(gross.minus(l.discount)),

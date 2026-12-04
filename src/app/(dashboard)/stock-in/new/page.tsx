@@ -45,10 +45,10 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
   }
 
   return (
-    <div className="w-full">
+    <div className="max-w-5xl">
       <PageHeader
         title={edit ? "Fix and resubmit stock in" : "New stock in"}
-        description="Quantities and cost are per piece."
+        description="Quantities in boxes or pieces (stored as whole pieces). Cost is per box."
       />
       {suppliers.length === 0 ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

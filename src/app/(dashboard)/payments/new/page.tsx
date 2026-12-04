@@ -73,7 +73,7 @@ export default async function NewPaymentPage({
   }
 
   return (
-    <div className="max-w-6xl">
+    <div className="max-w-3xl">
       <PageHeader title={sp.edit ? "Fix and resubmit payment" : "New payment"} />
       <PaymentForm
         initial={initial}

@@ -464,7 +464,7 @@ export function ApprovalsClient({
                 decisionModal.request.proposedChange.purchasePriceProvided === false && (
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Purchase price per piece ({currency}) * <span className="font-normal text-slate-500">(the Manager left it blank)</span>
+                      Purchase price per box ({currency}) * <span className="font-normal text-slate-500">(the Manager left it blank)</span>
                     </label>
                     <input
                       required
@@ -698,7 +698,7 @@ export function ApprovalsClient({
                   {canViewCost && (
                     <div>
                       <label className="mb-1 block text-xs font-medium text-slate-700">
-                        Purchase / piece ({currency}) *
+                        Purchase / Box ({currency}) *
                       </label>
                       <input
                         name="purchasePrice"
@@ -713,7 +713,7 @@ export function ApprovalsClient({
                   )}
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Selling / piece ({currency}) *
+                      Selling / Box ({currency}) *
                     </label>
                     <input
                       name="sellingPrice"

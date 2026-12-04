@@ -36,7 +36,7 @@ export default async function MonthClosingPage() {
   );
 
   return (
-    <div className="w-full space-y-4">
+    <div className="max-w-5xl space-y-4">
       <PageHeader
         title="Month Closing"
         description="Closing a month freezes it: nothing dated in it can be added, approved, changed or cancelled until it is reopened with a reason."

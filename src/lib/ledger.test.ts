@@ -11,6 +11,7 @@ import {
   boxNote,
   formatPieces,
   isLowStock,
+  pricePerPiece,
   splitPieces,
 } from "./ledger";
 import { allocateProportionally, dec, roundMoney, sum } from "./money";
@@ -99,6 +100,8 @@ describe("Ledger, unit conversion & financial formulas (Section 5)", () => {
     expect(boxNote(9, config)).toBeNull();
     expect(boxNote(50, { unitsPerBox: 1 })).toBeNull();
     expect(boxNote(50, { unitsPerBox: "2.5" })).toBeNull();
+    expect(pricePerPiece("2500", config).toString()).toBe("250");
+    expect(pricePerPiece("1000", { unitsPerBox: 3, sqftPerBox: 1 }).toString()).toBe("333.3333");
     // low-stock level is in pieces
     expect(isLowStock(30, 30)).toBe(true);
     expect(isLowStock(31, 30)).toBe(false);

@@ -81,7 +81,7 @@ export default async function VariantLedgerPage({
   const damaged = batches.filter((b) => b.bucket === "DAMAGED").reduce((a, b) => a.plus(dec(b._sum.quantity ?? 0)), ZERO);
 
   return (
-    <div className="w-full space-y-5">
+    <div className="max-w-5xl space-y-5">
       <PageHeader
         title={`Stock ledger · ${variant.sku}`}
         description={`${variant.product.name}${describeAttributes(variant.attributes) ? ` · ${describeAttributes(variant.attributes)}` : ""}`}

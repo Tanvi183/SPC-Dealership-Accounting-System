@@ -23,7 +23,7 @@ export default async function ProductsPage() {
 
   let loadError = false;
   try {
-    const [dbCategories, dbSetting, stockRows] = await Promise.all([
+    const [dbCategories, dbSetting] = await Promise.all([
       prisma.category.findMany({
         where: { isActive: true, deletedAt: null },
         orderBy: { name: "asc" },
@@ -53,14 +53,7 @@ export default async function ProductsPage() {
         where: { id: "default" },
         select: { currency: true },
       }),
-      // Sellable pieces on hand per variant (approved ledger rows only).
-      prisma.stockMovement.groupBy({
-        by: ["variantId"],
-        where: { bucket: "SELLABLE" },
-        _sum: { quantity: true },
-      }),
     ]);
-    const stockOf = new Map(stockRows.map((r) => [r.variantId, Number(r._sum.quantity ?? 0)]));
 
     if (dbSetting?.currency === "USD") {
       currency = "USD";
@@ -94,7 +87,6 @@ export default async function ProductsPage() {
           purchasePrice: canViewCost ? Number(v.purchasePrice) : null,
           sellingPrice: Number(v.sellingPrice),
           lowStockLevel: Number(v.lowStockLevel),
-          stock: stockOf.get(v.id) ?? 0,
           attributes:
             v.attributes && typeof v.attributes === "object" && !Array.isArray(v.attributes)
               ? (v.attributes as Record<string, string>)
@@ -163,7 +155,7 @@ export default async function ProductsPage() {
         title="Products"
         description={
           canManage
-            ? "Pick a category on the left, then click a product to see and manage its colours."
+            ? "Category → product (design) → colour variants. Click a product to see and manage its variants."
             : canRequestChange
               ? "Browse products and prices. Changes you suggest go to the Admin for approval."
               : "Browse products, variants and current prices."

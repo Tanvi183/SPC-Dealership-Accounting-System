@@ -34,11 +34,13 @@ import {
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { inputCls } from "@/components/entries/form-kit";
 import {
+  priceIn,
   type ArchivedCatalogItem,
   type CatalogCategoryNode,
   type CatalogEntity,
   type CatalogProductNode,
   type CatalogVariantNode,
+  type PriceUnit,
 } from "./catalog-types";
 import { ArchiveModal, CategoryModal, HistoryModal, PriceModal, ProductModal, VariantModal, ModalShell, type SubmitFn } from "./catalog-modals";
 
@@ -62,7 +64,6 @@ type ModalState =
   | null;
 
 const ALL = "all";
-const pcs = (n: number) => `${n.toLocaleString("en-US")} pcs`;
 
 export function CatalogClient({
   categories,
@@ -86,6 +87,7 @@ export function CatalogClient({
   const [categoryId, setCategoryId] = useState<string>(ALL);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [unit, setUnit] = useState<PriceUnit>("BOX");
   const [modal, setModal] = useState<ModalState>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -151,7 +153,7 @@ export function CatalogClient({
     if (!request) {
       return product
         ? submitWith(() => updateProductAction(product.id, fd), `Product ${fd.get("code")} saved.`)
-        : submitWith(() => createProductAction(fd), `Product ${fd.get("code")} created. Now add its colours.`);
+        : submitWith(() => createProductAction(fd), `Product ${fd.get("code")} created. Now add its colours/variants.`);
     }
     fd.set("operation", product ? "UPDATE_PRODUCT" : "CREATE_PRODUCT");
     if (product) fd.set("productId", product.id);
@@ -163,7 +165,7 @@ export function CatalogClient({
     if (!request) {
       return variant
         ? submitWith(() => updateVariantAction(variant.id, fd), `Variant ${fd.get("sku")} saved.`)
-        : submitWith(() => createVariantAction(fd), `Colour ${String(fd.get("sku")).toUpperCase()} added to ${product.code}.`);
+        : submitWith(() => createVariantAction(fd), `Variant ${String(fd.get("sku")).toUpperCase()} added to ${product.code}.`);
     }
     fd.set("operation", variant ? "UPDATE_VARIANT" : "CREATE_VARIANT");
     if (variant) fd.set("variantId", variant.id);
@@ -243,6 +245,18 @@ export function CatalogClient({
               aria-label="Search products"
             />
           </div>
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5" role="group" aria-label="Show prices per">
+            {(["BOX", "PIECE"] as const).map((u) => (
+              <button
+                key={u}
+                type="button"
+                onClick={() => setUnit(u)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${unit === u ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              >
+                Price / {u === "BOX" ? "box" : "piece"}
+              </button>
+            ))}
+          </div>
           {canEdit && categories.length > 0 && (
             <button
               type="button"
@@ -261,7 +275,7 @@ export function CatalogClient({
               <h2 className="font-semibold text-slate-900">{selectedCategory.name}</h2>
               <p className="text-xs text-slate-500">
                 {selectedCategory.description ? `${selectedCategory.description} · ` : ""}
-                Each colour records:{" "}
+                Each variant records:{" "}
                 {selectedCategory.fieldDefinitions.length ? selectedCategory.fieldDefinitions.map((f) => f.label).join(", ") : "nothing extra"}
               </p>
             </div>
@@ -269,8 +283,8 @@ export function CatalogClient({
               <div className="flex gap-1">
                 <IconButton
                   icon={request ? FileEdit : Settings2}
-                  label={request ? "Request category change" : "Edit category"}
-                  text={request ? "Request change" : "Edit category"}
+                  label={request ? "Request category change" : "Category settings"}
+                  text={request ? "Request change" : "Settings"}
                   onClick={() => setModal({ kind: "category", category: selectedCategory })}
                 />
                 {canManage && (
@@ -315,6 +329,7 @@ export function CatalogClient({
                       product={product}
                       categoryName={categoryId === ALL ? category.name : null}
                       isOpen={isOpen}
+                      unit={unit}
                       currency={currency}
                       onToggle={() => toggle(product.id)}
                     />
@@ -322,7 +337,7 @@ export function CatalogClient({
                       <div className="border-t border-slate-100 bg-slate-50/60 px-4 pb-4 pt-3 sm:pl-12">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-medium text-slate-500">
-                            {product.variants.length} colour{product.variants.length === 1 ? "" : "s"}
+                            {product.variants.length} variant{product.variants.length === 1 ? "" : "s"}
                             {product.description ? ` · ${product.description}` : ""}
                           </p>
                           {canEdit && (
@@ -346,7 +361,7 @@ export function CatalogClient({
                                 onClick={() => setModal({ kind: "variant", product, category })}
                                 className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
                               >
-                                <Plus className="h-3.5 w-3.5" /> {request ? "Request colour" : "Add colour"}
+                                <Plus className="h-3.5 w-3.5" /> {request ? "Request variant" : "Add colour / variant"}
                               </button>
                             </div>
                           )}
@@ -354,6 +369,7 @@ export function CatalogClient({
                         <VariantTable
                           product={product}
                           category={category}
+                          unit={unit}
                           currency={currency}
                           canViewCost={canViewCost}
                           canManage={canManage}
@@ -519,19 +535,20 @@ function ProductRow({
   product,
   categoryName,
   isOpen,
+  unit,
   currency,
   onToggle,
 }: {
   product: CatalogProductNode;
   categoryName: string | null;
   isOpen: boolean;
+  unit: PriceUnit;
   currency: Currency;
   onToggle: () => void;
 }) {
-  const prices = product.variants.map((v) => v.sellingPrice);
+  const prices = product.variants.map((v) => priceIn(unit, v.sellingPrice, v.unitsPerBox));
   const min = Math.min(...prices);
   const max = Math.max(...prices);
-  const stock = product.variants.reduce((a, v) => a + v.stock, 0);
   const colours = product.variants.map((v) => Object.values(v.attributes)[0]).filter(Boolean);
   const Chevron = isOpen ? ChevronDown : ChevronRight;
 
@@ -554,24 +571,18 @@ function ProductRow({
         </span>
         <span className="block truncate text-xs text-slate-500">
           {product.variants.length === 0
-            ? "No colours yet"
-            : `${product.variants.length} colour${product.variants.length === 1 ? "" : "s"}${colours.length ? `: ${colours.join(", ")}` : ""}`}
+            ? "No variants yet"
+            : `${product.variants.length} variant${product.variants.length === 1 ? "" : "s"}${colours.length ? `: ${colours.join(", ")}` : ""}`}
         </span>
       </span>
       {product.variants.length > 0 && (
-        <>
-          <span className="hidden shrink-0 text-right sm:block">
-            <span className="block text-sm font-semibold tabular-nums text-slate-900">{pcs(stock)}</span>
-            <span className="block text-[11px] text-slate-400">in stock</span>
+        <span className="shrink-0 text-right">
+          <span className="block text-sm font-semibold tabular-nums text-slate-900">
+            {formatCurrency(min, currency)}
+            {max !== min && <> – {formatCurrency(max, currency)}</>}
           </span>
-          <span className="w-36 shrink-0 text-right">
-            <span className="block text-sm font-semibold tabular-nums text-slate-900">
-              {formatCurrency(min, currency)}
-              {max !== min && <> – {formatCurrency(max, currency)}</>}
-            </span>
-            <span className="block text-[11px] text-slate-400">per piece</span>
-          </span>
-        </>
+          <span className="block text-[11px] text-slate-400">per {unit === "BOX" ? "box" : "piece"}</span>
+        </span>
       )}
     </button>
   );
@@ -580,6 +591,7 @@ function ProductRow({
 function VariantTable({
   product,
   category,
+  unit,
   currency,
   canViewCost,
   canManage,
@@ -588,6 +600,7 @@ function VariantTable({
 }: {
   product: CatalogProductNode;
   category: CatalogCategoryNode;
+  unit: PriceUnit;
   currency: Currency;
   canViewCost: boolean;
   canManage: boolean;
@@ -595,8 +608,9 @@ function VariantTable({
   onAction: (m: ModalState) => void;
 }) {
   if (product.variants.length === 0) {
-    return <p className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-500">No colours yet. Click &quot;Add colour&quot;.</p>;
+    return <p className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-500">No colours/variants yet.</p>;
   }
+  const per = unit === "BOX" ? "box" : "pc";
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
@@ -608,56 +622,52 @@ function VariantTable({
                 {f.label}
               </th>
             ))}
-            <th className="px-3 py-2 text-right font-medium">In stock</th>
-            <th className="px-3 py-2 text-right font-medium">Selling / pc</th>
-            {canViewCost && <th className="px-3 py-2 text-right font-medium">Cost / pc</th>}
             <th className="px-3 py-2 text-right font-medium">Pcs / box</th>
+            <th className="px-3 py-2 text-right font-medium">Selling / {per}</th>
+            {canViewCost && <th className="px-3 py-2 text-right font-medium">Cost / {per}</th>}
             <th className="px-3 py-2 text-right font-medium">Alert below</th>
             <th className="px-3 py-2" aria-label="Actions" />
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {product.variants.map((v) => {
-            const out = v.stock <= 0;
-            const low = !out && v.stock <= v.lowStockLevel;
-            return (
-              <tr key={v.id} className="hover:bg-slate-50/70">
-                <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold text-slate-900">{v.sku}</td>
-                {category.fieldDefinitions.map((f) => (
-                  <td key={f.key} className="px-3 py-2 text-slate-700">
-                    {v.attributes[f.key] || <span className="text-slate-300">—</span>}
-                  </td>
-                ))}
-                <td className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${out ? "text-red-600" : low ? "text-amber-600" : "text-slate-900"}`}>
-                  {pcs(v.stock)}
+          {product.variants.map((v) => (
+            <tr key={v.id} className="hover:bg-slate-50/70">
+              <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold text-slate-900">{v.sku}</td>
+              {category.fieldDefinitions.map((f) => (
+                <td key={f.key} className="px-3 py-2 text-slate-700">
+                  {v.attributes[f.key] || <span className="text-slate-300">—</span>}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-slate-900">{formatCurrency(v.sellingPrice, currency)}</td>
-                {canViewCost && (
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
-                    {v.purchasePrice === null ? "—" : formatCurrency(v.purchasePrice, currency)}
-                  </td>
-                )}
-                <td className="px-3 py-2 text-right tabular-nums text-slate-700">{v.unitsPerBox}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">{pcs(v.lowStockLevel)}</td>
-                <td className="px-3 py-2">
-                  <div className="flex justify-end gap-1">
-                    <IconButton icon={History} label="Price history" onClick={() => onAction({ kind: "history", variant: v })} />
-                    {canManage && <IconButton icon={Tag} label="Change price" onClick={() => onAction({ kind: "price", variant: v })} />}
-                    {(canManage || canRequestChange) && (
-                      <IconButton
-                        icon={canManage ? Pencil : FileEdit}
-                        label={canManage ? "Edit colour" : "Request change"}
-                        onClick={() => onAction({ kind: "variant", product, category, variant: v })}
-                      />
-                    )}
-                    {canManage && (
-                      <IconButton icon={Archive} label="Archive colour" danger onClick={() => onAction({ kind: "archive", entity: "Variant", id: v.id, label: v.sku })} />
-                    )}
-                  </div>
+              ))}
+              <td className="px-3 py-2 text-right tabular-nums text-slate-700">{v.unitsPerBox}</td>
+              <td className="px-3 py-2 text-right font-semibold tabular-nums text-slate-900">
+                {formatCurrency(priceIn(unit, v.sellingPrice, v.unitsPerBox), currency)}
+              </td>
+              {canViewCost && (
+                <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                  {v.purchasePrice === null ? "—" : formatCurrency(priceIn(unit, v.purchasePrice, v.unitsPerBox), currency)}
                 </td>
-              </tr>
-            );
-          })}
+              )}
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
+                {v.lowStockLevel.toLocaleString("en-US")} pcs
+              </td>
+              <td className="px-3 py-2">
+                <div className="flex justify-end gap-1">
+                  <IconButton icon={History} label="Price history" onClick={() => onAction({ kind: "history", variant: v })} />
+                  {canManage && <IconButton icon={Tag} label="Change price" onClick={() => onAction({ kind: "price", variant: v })} />}
+                  {(canManage || canRequestChange) && (
+                    <IconButton
+                      icon={canManage ? Pencil : FileEdit}
+                      label={canManage ? "Edit variant" : "Request change"}
+                      onClick={() => onAction({ kind: "variant", product, category, variant: v })}
+                    />
+                  )}
+                  {canManage && (
+                    <IconButton icon={Archive} label="Archive variant" danger onClick={() => onAction({ kind: "archive", entity: "Variant", id: v.id, label: v.sku })} />
+                  )}
+                </div>
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

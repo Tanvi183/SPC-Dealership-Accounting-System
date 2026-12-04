@@ -27,7 +27,7 @@ export const quantitySchema = z
   .transform((v): Decimal => dec(v))
   .refine((d) => d.gt(0), "Quantity must be greater than zero");
 
-/** Catalog price per piece: exact Decimal, at most 2 dp, below 10^12. */
+/** Catalog price per box: exact Decimal, at most 2 dp, below 10^12. */
 const priceSchema = (label: string) =>
   z
     .union([z.string(), z.number()])

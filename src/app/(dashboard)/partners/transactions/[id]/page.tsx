@@ -26,7 +26,7 @@ export default async function PartnerTxDetailPage({ params }: { params: Promise<
   const currency = await getCurrency();
   const canManage = hasPermission(session.user.role, "partners:manage");
   return (
-    <div className="max-w-6xl space-y-5">
+    <div className="max-w-3xl space-y-5">
       <PageHeader
         title={`${PARTNER_TX_LABEL[doc.type]} · ${doc.partner.name}`}
         description={`${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}

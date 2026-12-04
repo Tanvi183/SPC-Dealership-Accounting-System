@@ -29,7 +29,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
   const currency = await getCurrency();
   const party = doc.customer ?? doc.supplier;
   return (
-    <div className="max-w-6xl space-y-5">
+    <div className="max-w-3xl space-y-5">
       <PageHeader
         title={doc.type === "CUSTOMER_IN" ? "Payment received" : "Payment to supplier"}
         description={`${party?.name ?? ""} · ${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}
