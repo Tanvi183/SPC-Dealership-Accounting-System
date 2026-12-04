@@ -113,7 +113,7 @@ describe("Stock ledger service (System Design 5.1)", () => {
     await expect(bad({ quantity: "-1.5" })).rejects.toThrow(/whole pieces/);
     await expect(bad({ unitCost: "-1" })).rejects.toThrow(/cannot be negative/);
     await expect(bad({ unitCost: "1.23456" })).rejects.toThrow(/4 decimal places/);
-    await expect(bad({ variantId: "ghost" })).rejects.toThrow(/Unknown product variant/);
+    await expect(bad({ variantId: "ghost" })).rejects.toThrow(/Unknown product/);
     await expect(postStockMovements(tx, sale, [], "u")).rejects.toThrow(UserFacingError);
     expect(rows).toEqual([]);
   });

@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import {
   createCategoryAction,
+  createItemAction,
   createProductAction,
   createVariantAction,
   deleteArchivedCatalogEntityAction,
@@ -49,7 +50,7 @@ import {
   type CatalogVariantNode,
   type PriceUnit,
 } from "./catalog-types";
-import { ArchiveModal, CategoryModal, ExtrasModal, HistoryModal, PriceModal, ProductModal, VariantModal, ModalShell, type SubmitFn } from "./catalog-modals";
+import { ArchiveModal, CategoryModal, ExtrasModal, ItemModal, HistoryModal, PriceModal, ProductModal, VariantModal, ModalShell, type SubmitFn } from "./catalog-modals";
 
 export type {
   ArchivedCatalogItem,
@@ -160,11 +161,21 @@ export function CatalogClient({
     return submitWith(() => requestCatalogChangeAction(fd), `Category request sent.${pendingNote}`);
   };
 
+  // One product = one item: Admin creates/edits the product and its stock item in one form.
+  const submitItem = (product?: CatalogProductNode): SubmitFn => (fd) =>
+    product
+      ? submitWith(async () => {
+          const first = await updateProductAction(product.id, fd);
+          if (!first.ok) return first;
+          return updateVariantAction(product.variants[0]!.id, fd);
+        }, `Product ${fd.get("code")} saved.`)
+      : submitWith(() => createItemAction(fd), `Product ${fd.get("code")} created.`);
+
   const submitProduct = (product?: CatalogProductNode): SubmitFn => (fd) => {
     if (!request) {
       return product
         ? submitWith(() => updateProductAction(product.id, fd), `Product ${fd.get("code")} saved.`)
-        : submitWith(() => createProductAction(fd), `Product ${fd.get("code")} created. Now add its colours/variants.`);
+        : submitWith(() => createProductAction(fd), `Product ${fd.get("code")} created.`);
     }
     fd.set("operation", product ? "UPDATE_PRODUCT" : "CREATE_PRODUCT");
     if (product) fd.set("productId", product.id);
@@ -175,12 +186,12 @@ export function CatalogClient({
     if (!variant) fd.set("productId", product.id);
     if (!request) {
       return variant
-        ? submitWith(() => updateVariantAction(variant.id, fd), `Variant ${fd.get("sku")} saved.`)
+        ? submitWith(() => updateVariantAction(variant.id, fd), `Product ${fd.get("sku")} saved.`)
         : submitWith(() => createVariantAction(fd), `Variant ${String(fd.get("sku")).toUpperCase()} added to ${product.code}.`);
     }
     fd.set("operation", variant ? "UPDATE_VARIANT" : "CREATE_VARIANT");
     if (variant) fd.set("variantId", variant.id);
-    return submitWith(() => requestCatalogChangeAction(fd), `Variant request sent.${pendingNote}`);
+    return submitWith(() => requestCatalogChangeAction(fd), `Product request sent.${pendingNote}`);
   };
 
   const submitPrice = (variant: CatalogVariantNode): SubmitFn => (fd) =>
@@ -267,7 +278,7 @@ export function CatalogClient({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search design code, name, SKU or colour…"
+              placeholder="Search product code, name or barcode…"
               className={`${inputCls} pl-9`}
               aria-label="Search products"
             />
@@ -302,7 +313,7 @@ export function CatalogClient({
               <h2 className="font-semibold text-slate-900">{selectedCategory.name}</h2>
               <p className="text-xs text-slate-500">
                 {selectedCategory.description ? `${selectedCategory.description} · ` : ""}
-                Each variant records:{" "}
+                Each product records:{" "}
                 {selectedCategory.fieldDefinitions.length ? selectedCategory.fieldDefinitions.map((f) => f.label).join(", ") : "nothing extra"}
               </p>
             </div>
@@ -332,14 +343,14 @@ export function CatalogClient({
           <EmptyState
             icon={Layers}
             title="No categories yet"
-            text="Start with a category such as SPC Floor, then add products and their colours."
+            text="Start with a category such as SPC Floor, then add your products."
             action={canEdit ? { label: request ? "Request category" : "Create category", onClick: () => setModal({ kind: "category" }) } : undefined}
           />
         ) : visible.length === 0 ? (
           <EmptyState
             icon={Package}
             title={q ? "Nothing matches your search" : "No products here yet"}
-            text={q ? "Try a different code, name or colour." : "Add the first design in this category."}
+            text={q ? "Try a different code or name." : "Add the first product in this category."}
             action={!q && canEdit ? { label: request ? "Request product" : "New product", onClick: () => setModal({ kind: "product" }) } : undefined}
           />
         ) : (
@@ -364,8 +375,9 @@ export function CatalogClient({
                       <div className="border-t border-slate-100 bg-slate-50/60 px-4 pb-4 pt-3 sm:pl-12">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-medium text-slate-500">
-                            {product.variants.length} variant{product.variants.length === 1 ? "" : "s"}
-                            {product.description ? ` · ${product.description}` : ""}
+                            {product.variants.length === 1
+                              ? product.description ?? "Stock item"
+                              : `${product.variants.length} variants${product.description ? ` · ${product.description}` : ""}`}
                           </p>
                           {canEdit && (
                             <div className="flex flex-wrap gap-1">
@@ -383,6 +395,7 @@ export function CatalogClient({
                                   onClick={() => setModal({ kind: "archive", entity: "Product", id: product.id, label: `${product.code} ${product.name}` })}
                                 />
                               )}
+                              {product.variants.length !== 1 && (
                               <button
                                 type="button"
                                 onClick={() => setModal({ kind: "variant", product, category })}
@@ -390,6 +403,7 @@ export function CatalogClient({
                               >
                                 <Plus className="h-3.5 w-3.5" /> {request ? "Request variant" : "Add colour / variant"}
                               </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -417,7 +431,17 @@ export function CatalogClient({
       {modal?.kind === "category" && (
         <CategoryModal category={modal.category} request={request} onSubmit={submitCategory(modal.category)} onClose={() => setModal(null)} />
       )}
-      {modal?.kind === "product" && (
+      {modal?.kind === "product" && canManage && !request && (!modal.product || modal.product.variants.length === 1) && (
+        <ItemModal
+          product={modal.product}
+          categories={categories}
+          defaultCategoryId={selectedCategory?.id}
+          currency={currency}
+          onSubmit={submitItem(modal.product)}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.kind === "product" && !(canManage && !request && (!modal.product || modal.product.variants.length === 1)) && (
         <ProductModal
           product={modal.product}
           categories={categories}
@@ -537,9 +561,9 @@ function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {
   const items: Array<{ icon: React.ComponentType<{ className?: string }>; label: string; value: string; warn?: boolean }> = [
     { icon: Layers, label: "Categories", value: String(categories.length) },
     { icon: Package, label: "Products", value: String(products.length) },
-    { icon: Boxes, label: "Colours / variants", value: String(variants.length) },
+    { icon: Boxes, label: "Products", value: String(variants.length) },
     { icon: Boxes, label: "Total stock", value: `${stock.toLocaleString("en-US")} pcs` },
-    { icon: AlertTriangle, label: "Low or out of stock", value: `${low + out} colour${low + out === 1 ? "" : "s"}`, warn: low + out > 0 },
+    { icon: AlertTriangle, label: "Low or out of stock", value: `${low + out} product${low + out === 1 ? "" : "s"}`, warn: low + out > 0 },
   ];
   return (
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
@@ -671,8 +695,10 @@ function ProductRow({
         </span>
         <span className="block truncate text-xs text-slate-500">
           {product.variants.length === 0
-            ? "No variants yet"
-            : `${product.variants.length} variant${product.variants.length === 1 ? "" : "s"}${colours.length ? `: ${colours.join(", ")}` : ""}`}
+            ? "No stock item yet"
+            : product.variants.length === 1
+              ? Object.values(product.variants[0]!.attributes).filter(Boolean).join(" · ") || "—"
+              : `${product.variants.length} variants${colours.length ? `: ${colours.join(", ")}` : ""}`}
         </span>
       </span>
       {product.variants.length > 0 && (
@@ -766,7 +792,9 @@ function VariantTable({
               </td>
               <td className="px-3 py-2 text-right tabular-nums text-slate-700">
                 {v.unitsPerBox}
-                {v.sqftPerBox !== 1 && <span className="block text-[10px] text-slate-400">{v.sqftPerBox} sq ft</span>}
+                {v.sqftPerBox !== 1 && v.unitsPerBox > 0 && (
+                  <span className="block text-[10px] text-slate-400">{Number((v.sqftPerBox / v.unitsPerBox).toFixed(3))} sq ft/pc</span>
+                )}
               </td>
               <td className="px-3 py-2 text-right font-semibold tabular-nums text-slate-900">
                 {formatCurrency(priceIn(unit, v.sellingPrice, v.unitsPerBox), currency)}
@@ -782,19 +810,19 @@ function VariantTable({
               <td className="px-3 py-2">
                 <div className="flex justify-end gap-1">
                   <IconButton icon={History} label="Price history" onClick={() => onAction({ kind: "history", variant: v })} />
-                  {(canManage || canRequestChange) && (
+                  {(canManage || canRequestChange) && product.variants.length !== 1 && (
                     <IconButton icon={Copy} label="Duplicate variant" onClick={() => onAction({ kind: "variant", product, category, template: v })} />
                   )}
                   {canManage && <IconButton icon={ImageIcon} label="Barcode & photo" onClick={() => onAction({ kind: "extras", variant: v })} />}
                   {canManage && <IconButton icon={Tag} label="Change price" onClick={() => onAction({ kind: "price", variant: v })} />}
-                  {(canManage || canRequestChange) && (
+                  {(canManage || canRequestChange) && !(canManage && product.variants.length === 1) && (
                     <IconButton
                       icon={canManage ? Pencil : FileEdit}
                       label={canManage ? "Edit variant" : "Request change"}
                       onClick={() => onAction({ kind: "variant", product, category, variant: v })}
                     />
                   )}
-                  {canManage && (
+                  {canManage && product.variants.length !== 1 && (
                     <IconButton icon={Archive} label="Archive variant" danger onClick={() => onAction({ kind: "archive", entity: "Variant", id: v.id, label: v.sku })} />
                   )}
                 </div>

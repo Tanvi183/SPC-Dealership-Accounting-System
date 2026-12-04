@@ -530,6 +530,114 @@ export async function createProductAction(formData: FormData): Promise<CatalogAc
   }
 }
 
+/**
+ * One product = one stock item. Creates the product and its single variant (SKU = product code)
+ * together, so the user fills in one form. The variant stays underneath because the stock ledger,
+ * prices and sales all work on variants.
+ */
+export async function createItemAction(formData: FormData): Promise<CatalogActionResult> {
+  try {
+    const session = await requirePermission("catalog:manage");
+
+    const parsedProduct = createProductSchema.safeParse({
+      categoryId: formData.get("categoryId"),
+      code: formData.get("code"),
+      name: formData.get("name"),
+      image: formData.get("image") || "",
+      description: formData.get("description") || "",
+    });
+    if (!parsedProduct.success) return { ok: false, error: firstIssue(parsedProduct, "Invalid product") };
+
+    const category = await prisma.category.findFirst({ where: { id: parsedProduct.data.categoryId, isActive: true, deletedAt: null } });
+    if (!category) return { ok: false, error: "Selected category is not active." };
+
+    const fieldDefs = readFieldDefinitions(category.fieldDefinitions);
+    const attrResult = extractAndValidateAttributes(fieldDefs, category.name, formData);
+    if (!attrResult.ok) return { ok: false, error: attrResult.error };
+
+    const parsedItem = createVariantSchema.safeParse({
+      productId: "new",
+      sku: parsedProduct.data.code,
+      baseUnit: "PIECE",
+      unitsPerBox: formData.get("unitsPerBox"),
+      sqftPerBox: formData.get("sqftPerBox"),
+      purchasePrice: formData.get("purchasePrice") ?? "",
+      sellingPrice: formData.get("sellingPrice") ?? "",
+      lowStockLevel: formData.get("lowStockLevel") || 10,
+      attributes: attrResult.attributes,
+    });
+    if (!parsedItem.success) return { ok: false, error: firstIssue(parsedItem, "Invalid details") };
+
+    const code = parsedProduct.data.code;
+    const [existingProduct, existingSku] = await Promise.all([
+      prisma.product.findUnique({ where: { code } }),
+      prisma.variant.findUnique({ where: { sku: parsedItem.data.sku } }),
+    ]);
+    if (existingProduct || existingSku) {
+      const archived = (existingProduct?.deletedAt ?? existingSku?.deletedAt) != null;
+      return {
+        ok: false,
+        error: archived
+          ? `Code "${code}" belongs to an archived product. Restore it from the archive instead.`
+          : `Code "${code}" already exists.`,
+      };
+    }
+
+    const ip = await getRequestIp();
+    await prisma.$transaction(async (tx) => {
+      const product = await tx.product.create({
+        data: {
+          categoryId: category.id,
+          code,
+          name: parsedProduct.data.name,
+          image: parsedProduct.data.image || null,
+          description: parsedProduct.data.description || null,
+        },
+      });
+      const item = await tx.variant.create({
+        data: {
+          productId: product.id,
+          sku: parsedItem.data.sku,
+          baseUnit: "PIECE",
+          unitsPerBox: parsedItem.data.unitsPerBox,
+          sqftPerBox: parsedItem.data.sqftPerBox,
+          purchasePrice: parsedItem.data.purchasePrice,
+          sellingPrice: parsedItem.data.sellingPrice,
+          lowStockLevel: parsedItem.data.lowStockLevel,
+          attributes: parsedItem.data.attributes,
+        },
+      });
+      await tx.priceHistory.create({
+        data: { variantId: item.id, purchasePrice: parsedItem.data.purchasePrice, sellingPrice: parsedItem.data.sellingPrice, changedById: session.user.id },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: session.user.id,
+          action: "PRODUCT_CREATED",
+          entity: "Product",
+          entityId: product.id,
+          after: {
+            code: product.code,
+            name: product.name,
+            categoryId: product.categoryId,
+            sku: item.sku,
+            unitsPerBox: parsedItem.data.unitsPerBox,
+            purchasePrice: parsedItem.data.purchasePrice.toString(),
+            sellingPrice: parsedItem.data.sellingPrice.toString(),
+            attributes: parsedItem.data.attributes,
+          },
+          ip,
+        },
+      });
+    });
+
+    revalidateCatalog("/dashboard");
+    return { ok: true };
+  } catch (error) {
+    return handleCatalogError(error, "Failed to create product.");
+  }
+}
+
 export async function updateProductAction(
   productId: string,
   formData: FormData

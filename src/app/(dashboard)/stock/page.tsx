@@ -111,7 +111,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         }
       />
       <div className={`mb-4 grid gap-3 ${canCost ? "sm:grid-cols-4" : "sm:grid-cols-2"}`}>
-        <Stat label="Variants listed" value={String(rows.length)} />
+        <Stat label="Products listed" value={String(rows.length)} />
         <Stat label="Low stock" value={String(lowCount)} tone={lowCount ? "amber" : undefined} />
         {canCost && <Stat label="Sellable stock value" value={formatCurrency(totalSellValue, currency)} />}
         {canCost && <Stat label="Damaged stock value" value={formatCurrency(totalDmgValue, currency)} tone={totalDmgValue.gt(0) ? "red" : undefined} />}
@@ -161,7 +161,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             <th className={th}>Status</th>
           </tr>
         }
-        empty="No variants match these filters."
+        empty="No products match these filters."
       >
         {shown.map((r) => (
           <tr key={r.id} className="hover:bg-slate-50">

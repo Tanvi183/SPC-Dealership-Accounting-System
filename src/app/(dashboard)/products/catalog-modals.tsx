@@ -157,9 +157,9 @@ export function CategoryModal({
           </Field>
         </div>
         <div>
-          <p className="mb-1 text-xs font-medium text-slate-700">Details asked for each variant</p>
+          <p className="mb-1 text-xs font-medium text-slate-700">Details asked for each product</p>
           <p className="mb-2 text-xs text-slate-500">
-            Name the detail (e.g. <strong>Colour</strong>), not its value. Values are typed when adding each variant.
+            Name the detail (e.g. <strong>Colour</strong>), not its value. Values are typed when adding each product.
           </p>
           <FieldDefinitionBuilder fields={fields} onChange={setFields} />
         </div>
@@ -174,6 +174,160 @@ export function CategoryModal({
 // ---------------------------------------------------------------------------------------------
 // Product / design
 // ---------------------------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------------------------
+// Product + stock item in one form (one product = one item)
+// ---------------------------------------------------------------------------------------------
+
+export function ItemModal({
+  product,
+  categories,
+  defaultCategoryId,
+  currency,
+  onSubmit,
+  onClose,
+}: {
+  /** Editing: a product that has exactly one variant (its stock item). */
+  product?: CatalogProductNode;
+  categories: CatalogCategoryNode[];
+  defaultCategoryId?: string;
+  currency: Currency;
+  onSubmit: SubmitFn;
+  onClose: () => void;
+}) {
+  const item = product?.variants[0];
+  const creating = !product;
+  const { busy, error, handle } = useSubmit(onSubmit);
+  const [categoryId, setCategoryId] = useState(product?.categoryId ?? defaultCategoryId ?? "");
+  const category = categories.find((c) => c.id === categoryId);
+  const last = category?.products.flatMap((p) => p.variants).at(-1);
+  const seed = item ?? last;
+  const [attrs, setAttrs] = useState<Record<string, string>>({ ...(item?.attributes ?? {}) });
+  const [code, setCode] = useState(product?.code ?? "");
+  const [perBox, setPerBox] = useState<number>(seed?.unitsPerBox ?? 12);
+  const [sqft, setSqft] = useState<string>(
+    seed && seed.sqftPerBox !== 1 && seed.unitsPerBox > 0 ? String(Number((seed.sqftPerBox / seed.unitsPerBox).toFixed(4))) : ""
+  );
+  const [selling, setSelling] = useState("");
+  const sqftBox = Number(sqft) > 0 && perBox > 0 ? Number((Number(sqft) * perBox).toFixed(4)) : 0;
+  const sellingNum = Number(selling);
+
+  return (
+    <ModalShell
+      title={creating ? "New product" : `Edit product: ${product.code}`}
+      subtitle="Everything about the product and its stock in one place."
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={handle} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Category *">
+            <select name="categoryId" required value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputCls}>
+              <option value="">Choose…</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Product code *" hint="Also used as the stock code (SKU).">
+            <input
+              name="code"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="TEST-001"
+              className={`${inputCls} font-mono uppercase`}
+            />
+          </Field>
+          <Field label="Product name *">
+            <input name="name" required defaultValue={product?.name} placeholder="Oak" className={inputCls} />
+          </Field>
+        </div>
+
+        {!category && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">Choose a category to fill in its details, such as Colour, Thickness and Size.</p>}
+        {category && category.fieldDefinitions.length > 0 && (
+          <div className="grid gap-4 sm:grid-cols-3">
+            {category.fieldDefinitions.map((f) => (
+              <Field key={f.key} label={`${f.label}${f.required ? " *" : ""}`}>
+                <input
+                  name={`attr_${f.key}`}
+                  type={f.type === "number" ? "number" : "text"}
+                  step={f.type === "number" ? "any" : undefined}
+                  required={Boolean(f.required)}
+                  value={attrs[f.key] ?? ""}
+                  onChange={(e) => setAttrs({ ...attrs, [f.key]: e.target.value })}
+                  className={inputCls}
+                />
+              </Field>
+            ))}
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Pieces per box *" hint="Stock is counted in pieces.">
+            <input
+              name="unitsPerBox"
+              type="number"
+              step="1"
+              min="1"
+              required
+              value={perBox || ""}
+              onChange={(e) => setPerBox(Number(e.target.value) || 0)}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Coverage (sq ft per piece)" hint="Leave blank if not measured.">
+            <input type="number" step="any" min="0" value={sqft} onChange={(e) => setSqft(e.target.value)} placeholder="e.g. 1.96" className={inputCls} />
+            <input type="hidden" name="sqftPerBox" value={sqftBox || ""} />
+          </Field>
+          <Field label="Low stock alert (pieces)" hint="Warn when stock falls to this.">
+            <input name="lowStockLevel" type="number" step="1" min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
+          </Field>
+        </div>
+
+        {creating && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={`Selling price per piece (${currency}) *`}>
+              <input name="sellingPrice" type="number" step="0.01" min="0.01" required value={selling} onChange={(e) => setSelling(e.target.value)} className={inputCls} />
+            </Field>
+            <Field label={`Purchase price per piece (${currency}) *`}>
+              <input name="purchasePrice" type="number" step="0.01" min="0" required className={inputCls} />
+            </Field>
+          </div>
+        )}
+
+        <Field label="Description">
+          <textarea name="description" rows={2} defaultValue={product?.description ?? ""} placeholder="Optional: material, finish, where it is used…" className={inputCls} />
+        </Field>
+        <Field label="Image link" hint="Optional. Or add a photo later with the Barcode & photo button.">
+          <input name="image" defaultValue={product?.image ?? ""} placeholder="https://…" className={inputCls} />
+        </Field>
+
+        {/* The stock item keeps the product's code as its SKU. */}
+        <input type="hidden" name="sku" value={item?.sku ?? code} />
+
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          1 box = <strong>{perBox || "?"} pcs</strong>
+          {sqftBox > 0 && (
+            <>
+              {" "}· 1 piece covers <strong>{sqft} sq ft</strong>, so 1 box covers <strong>{sqftBox} sq ft</strong>
+            </>
+          )}
+          {creating && sellingNum > 0 && perBox > 0 && (
+            <>
+              {" "}· selling {formatCurrency(sellingNum, currency)}/pc = <strong>{formatCurrency(sellingNum * perBox, currency)}/box</strong>
+            </>
+          )}
+        </p>
+
+        <ErrorNote error={error} />
+        <Footer busy={busy} label={creating ? "Create product" : "Save product"} onCancel={onClose} />
+      </form>
+    </ModalShell>
+  );
+}
 
 export function ProductModal({
   product,
@@ -196,8 +350,9 @@ export function ProductModal({
   const title = product ? (request ? `Request change: ${product.code}` : `Edit product: ${product.code}`) : request ? "Request a new product" : "New product";
 
   return (
-    <ModalShell title={title} subtitle="A product is one design. Its colours are added as variants." onClose={onClose}>
-      <form onSubmit={handle} className="space-y-4">
+    <ModalShell title={title} subtitle="Pick a category and fill in the product details." onClose={onClose} wide>
+      <form onSubmit={handle} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Category *">
           <select name="categoryId" required defaultValue={product?.categoryId ?? defaultCategoryId ?? ""} className={inputCls}>
             <option value="">Choose…</option>
@@ -208,7 +363,6 @@ export function ProductModal({
             ))}
           </select>
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Design code *">
             <input name="code" required defaultValue={product?.code} placeholder="TEST-001" className={`${inputCls} font-mono uppercase`} />
           </Field>
@@ -217,7 +371,7 @@ export function ProductModal({
           </Field>
         </div>
         <Field label="Description">
-          <input name="description" defaultValue={product?.description ?? ""} placeholder="Optional" className={inputCls} />
+          <textarea name="description" rows={3} defaultValue={product?.description ?? ""} placeholder="Optional: material, finish, where it is used…" className={inputCls} />
         </Field>
         {canManage && (
           <Field label="Image link" hint="Optional. A web address (https://…) of a photo.">
@@ -265,8 +419,11 @@ export function VariantModal({
   const lastInCategory = category.products.flatMap((p) => p.variants).at(-1);
   const seed = variant ?? template ?? lastInCategory;
   const [perBox, setPerBox] = useState<number>(seed?.unitsPerBox ?? 12);
-  // Stored as 1 when not measured, so 1 is shown as blank.
-  const [sqft, setSqft] = useState<string>(seed && seed.sqftPerBox !== 1 ? String(seed.sqftPerBox) : "");
+  // Typed per PIECE; stored per box (x pieces per box). Stored 1 means "not measured" and shows blank.
+  const [sqft, setSqft] = useState<string>(
+    seed && seed.sqftPerBox !== 1 && seed.unitsPerBox > 0 ? String(Number((seed.sqftPerBox / seed.unitsPerBox).toFixed(4))) : ""
+  );
+  const sqftBox = Number(sqft) > 0 && perBox > 0 ? Number((Number(sqft) * perBox).toFixed(4)) : 0;
   const [selling, setSelling] = useState<string>(variant || template ? String((variant ?? template)!.sellingPrice) : "");
   const [attrs, setAttrs] = useState<Record<string, string>>(() => {
     if (variant) return { ...variant.attributes };
@@ -345,17 +502,17 @@ export function VariantModal({
               className={inputCls}
             />
           </Field>
-          <Field label="Coverage (sq ft per box)" hint="How many sq ft one box covers. Leave blank if not measured.">
+          <Field label="Coverage (sq ft per piece)" hint="How many sq ft one piece covers. Leave blank if not measured.">
             <input
-              name="sqftPerBox"
               type="number"
-              step="0.01"
+              step="any"
               min="0"
               value={sqft}
               onChange={(e) => setSqft(e.target.value)}
-              placeholder="e.g. 23.5"
+              placeholder="e.g. 1.96"
               className={inputCls}
             />
+            <input type="hidden" name="sqftPerBox" value={sqftBox || ""} />
           </Field>
           <Field label="Low stock alert (pieces)" hint="Warn when stock falls to this.">
             <input name="lowStockLevel" type="number" step="1" min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
@@ -397,9 +554,9 @@ export function VariantModal({
 
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
           Stock is counted in pieces. 1 box = <strong>{perBox || "?"} pcs</strong>
-          {Number(sqft) > 0 && perBox > 0 && (
+          {sqftBox > 0 && (
             <>
-              {" "}· 1 box covers <strong>{sqft} sq ft</strong> ({(Number(sqft) / perBox).toFixed(3)} sq ft per piece)
+              {" "}· 1 piece covers <strong>{sqft} sq ft</strong>, so 1 box covers <strong>{sqftBox} sq ft</strong>
             </>
           )}
           {showPrices && sellingNum > 0 && perBox > 0 && (
@@ -569,7 +726,7 @@ export function ArchiveModal({
   onClose: () => void;
 }) {
   const { busy, error, handle } = useSubmit(onConfirm);
-  const children = entity === "Category" ? " Its products and variants are archived too." : entity === "Product" ? " Its variants are archived too." : "";
+  const children = entity === "Category" ? " Its products are archived too." : entity === "Product" ? "" : "";
   return (
     <ModalShell title={`Archive ${entity.toLowerCase()}`} onClose={onClose}>
       <form onSubmit={handle} className="space-y-4">

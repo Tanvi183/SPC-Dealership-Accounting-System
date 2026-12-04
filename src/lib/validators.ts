@@ -227,7 +227,7 @@ export const createCatalogChangeRequestSchema = z.discriminatedUnion("operation"
   }),
   z.object({
     operation: z.literal("UPDATE_VARIANT"),
-    variantId: z.string().min(1, "Variant is required"),
+    variantId: z.string().min(1, "Product is required"),
     sku: z.string().trim().min(2, "SKU is required").transform((v) => v.toUpperCase()),
     unitsPerBox: piecesPerBoxSchema,
     sqftPerBox: sqftPerBoxSchema,

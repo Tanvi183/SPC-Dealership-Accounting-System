@@ -161,10 +161,10 @@ export default async function ProductsPage() {
         title="Products"
         description={
           canManage
-            ? "Pick a category, then click a product to see and manage its colours, stock and prices."
+            ? "Pick a category, then click a product to see and manage its stock and prices."
             : canRequestChange
               ? "Browse products and prices. Changes you suggest go to the Admin for approval."
-              : "Browse products, variants and current prices."
+              : "Browse products and current prices."
         }
       />
       {loadError && <LoadErrorBanner what="the product catalog" />}

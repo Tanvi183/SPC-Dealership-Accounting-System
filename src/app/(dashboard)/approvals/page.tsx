@@ -370,7 +370,7 @@ export default async function ApprovalsPage({
             <option value="">All types</option>
             <option value="Category">Category</option>
             <option value="Product">Product / Design</option>
-            <option value="Variant">Variant</option>
+            <option value="Variant">Product item</option>
           </select>
         </div>
 

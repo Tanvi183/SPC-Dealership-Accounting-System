@@ -88,7 +88,7 @@ async function lockVariants(tx: Pick<Tx, "$queryRaw">, variantIds: string[]): Pr
   const found = new Map(rows.map((r) => [r.id, r.sku]));
   const missing = ids.filter((id) => !found.has(id));
   if (missing.length > 0) {
-    throw new UserFacingError(`Unknown product variant: ${missing.join(", ")}.`);
+    throw new UserFacingError(`Unknown product: ${missing.join(", ")}.`);
   }
   return found;
 }
@@ -318,5 +318,5 @@ export async function unitsPerBoxChangeBlocked(
   if (!cur.isInteger() || cur.lt(1)) return null;
   const moved = await db.stockMovement.count({ where: { variantId } });
   if (moved === 0) return null;
-  return `Pieces per box cannot change after stock has moved for this variant (${moved} ledger rows). Archive it and create a new variant with the new box size instead.`;
+  return `Pieces per box cannot change after stock has moved for this product (${moved} ledger rows). Archive it and create a new product with the new box size instead.`;
 }
