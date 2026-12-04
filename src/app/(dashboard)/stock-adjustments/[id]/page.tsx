@@ -9,6 +9,7 @@ import { canSeeEntry } from "@/lib/entries/access";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
+import { EntryChangeBox } from "@/components/entries/entry-change-box";
 
 export default async function AdjustmentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requirePagePermission("catalog:view");
@@ -38,6 +39,7 @@ export default async function AdjustmentDetailPage({ params }: { params: Promise
         description={`${formatDate(doc.entryDate)} · ${doc.reason}`}
         actions={<StatusBadge status={doc.status} />}
       />
+      <EntryChangeBox type="STOCK_ADJUSTMENT" id={doc.id} status={doc.status} createdById={doc.createdById} />
       <WorkflowPanel
         type="STOCK_ADJUSTMENT"
         id={doc.id}

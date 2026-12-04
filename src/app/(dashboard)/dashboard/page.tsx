@@ -7,9 +7,11 @@ import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ZERO, dec, sum } from "@/lib/money";
 import { formatPieces, isLowStock } from "@/lib/ledger";
-import { cashBalances, customerBalances, profitAndLoss, stockValues, supplierBalances } from "@/lib/finance";
+import { cashBalances, customerBalances, partnerStatements, profitAndLoss, stockValues, supplierBalances } from "@/lib/finance";
 import { readReportRange } from "@/lib/report-range";
 import { salesExpenseTrend } from "@/lib/dashboard-data";
+import { damagedStock, expenseSplit, purchasesBySupplier, recentActivity, returnsGoodVsDamaged, topDebtors, topProductsAndCategories } from "@/lib/dashboard-insights";
+import { ActivityCard, DamagedStockCard, RankedCard, ReturnsCard } from "@/components/dashboard/insights";
 import { countPendingEntries } from "@/lib/entries/pending";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
@@ -50,8 +52,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       }),
       isAdmin ? countPendingEntries() : Promise.resolve(0),
       role === "MANAGER" ? countPendingEntries(session.user.id) : Promise.resolve(0),
-      isAdmin ? prisma.changeRequest.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
+      isAdmin
+        ? Promise.all([prisma.changeRequest.count({ where: { status: "PENDING" } }), prisma.entryChangeRequest.count({ where: { status: "PENDING" } })]).then(([a, b]) => a + b)
+        : Promise.resolve(0),
     ]);
+
+  const [tops, byReturns, expSplit, debtors, bySupplier, partners, activity, damagedRows] = await Promise.all([
+    topProductsAndCategories(r),
+    returnsGoodVsDamaged(r),
+    canCost ? expenseSplit(r) : Promise.resolve([]),
+    topDebtors(cBal),
+    canCost ? purchasesBySupplier(r) : Promise.resolve([]),
+    canCost ? partnerStatements(r) : Promise.resolve(null),
+    isAdmin ? recentActivity() : Promise.resolve([]),
+    damagedStock(values),
+  ]);
 
   const totalDue = sum([...cBal.values()].map((b) => (b.due.gt(0) ? b.due : ZERO)));
   const owingCustomers = [...cBal.values()].filter((b) => b.due.gt(0)).length;
@@ -109,7 +124,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <StatCard
             label={isAdmin ? "Waiting for approval" : "My pending entries"}
             value={String(isAdmin ? pendingAll + changeRequests : pendingMine)}
-            hint={isAdmin ? `${pendingAll} entries · ${changeRequests} catalog requests` : "Sent to the Admin"}
+            hint={isAdmin ? `${pendingAll} entries · ${changeRequests} change requests` : "Sent to the Admin"}
             icon={<ClipboardCheck className="h-5 w-5" />}
             tone={(isAdmin ? pendingAll + changeRequests : pendingMine) ? "amber" : "slate"}
             href="/approvals"
@@ -189,6 +204,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             ))}
           </Table>
         </Card>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <RankedCard title="Top products" rows={tops.products} currency={currency} empty="No sales in this period." unit="pcs" />
+        <RankedCard title="Top categories" rows={tops.categories} currency={currency} empty="No sales in this period." unit="pcs" />
+        <RankedCard title="Top debtors" rows={debtors} currency={currency} empty="No customer owes anything." />
+        <ReturnsCard good={byReturns.good} damaged={byReturns.damaged} currency={currency} />
+        {canCost && <RankedCard title="Purchases by supplier" rows={bySupplier} currency={currency} empty="No purchases in this period." />}
+        {canCost && <RankedCard title="Expenses by category" rows={expSplit} currency={currency} empty="No expenses in this period." />}
+        {partners && (
+          <RankedCard
+            title="Partner profit shares"
+            rows={partners.partners.map((p) => ({ label: `${p.name} (${p.sharePercent.toString()}%)`, value: Math.max(0, p.profitShare.toNumber()) }))}
+            currency={currency}
+            empty="No partners set up."
+          />
+        )}
+        <DamagedStockCard rows={damagedRows} currency={currency} canCost={canCost} />
+        {isAdmin && <ActivityCard rows={activity} />}
       </div>
     </div>
   );

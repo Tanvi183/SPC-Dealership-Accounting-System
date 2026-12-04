@@ -10,6 +10,7 @@ import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, StatusBadge } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
+import { EntryChangeBox } from "@/components/entries/entry-change-box";
 
 export default async function PaymentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requirePagePermission("catalog:view");
@@ -35,6 +36,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
         description={`${party?.name ?? ""} · ${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}
         actions={<StatusBadge status={doc.status} />}
       />
+      <EntryChangeBox type="PAYMENT" id={doc.id} status={doc.status} createdById={doc.createdById} />
       <WorkflowPanel
         type="PAYMENT"
         id={doc.id}

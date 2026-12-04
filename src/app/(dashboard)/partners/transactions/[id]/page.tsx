@@ -9,6 +9,7 @@ import { PARTNER_TX_LABEL } from "@/lib/modules/money-entries";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, StatusBadge } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
+import { EntryChangeBox } from "@/components/entries/entry-change-box";
 
 export default async function PartnerTxDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requirePagePermission("partners:view");
@@ -32,6 +33,7 @@ export default async function PartnerTxDetailPage({ params }: { params: Promise<
         description={`${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}
         actions={<StatusBadge status={doc.status} />}
       />
+      <EntryChangeBox type="PARTNER_TRANSACTION" id={doc.id} status={doc.status} createdById={doc.createdById} />
       <WorkflowPanel
         type="PARTNER_TRANSACTION"
         id={doc.id}

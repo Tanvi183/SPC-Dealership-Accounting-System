@@ -8,6 +8,7 @@ import { UserFacingError } from "@/lib/errors";
 import "@/lib/entries/handlers";
 import { approveEntries, approveEntry, cancelEntry, rejectEntry } from "@/lib/entries/engine";
 import type { EntryActor, EntryType } from "@/lib/entries/types";
+import { decideEntryChange, requestEntryChange } from "@/lib/entries/change-requests";
 import { saveStockIn } from "@/lib/modules/stock-in";
 import { saveSale } from "@/lib/modules/sales";
 import { saveSaleReturn } from "@/lib/modules/returns";
@@ -141,6 +142,35 @@ export async function cancelEntryAction(type: string, id: string, reason: string
     return { ok: true };
   } catch (error) {
     return handleActionError(error, "Could not cancel the entry.");
+  }
+}
+
+/** Manager: ask the Admin to cancel or correct one of their own APPROVED entries. */
+export async function requestEntryChangeAction(
+  type: string,
+  id: string,
+  reason: string,
+  wantsCorrection: boolean
+): Promise<EntryActionResult> {
+  try {
+    const actor = await actorFor("entries:request_change");
+    await requestEntryChange(actor, assertType(type), id, { reason, wantsCorrection });
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return handleActionError(error, "Could not send the request.");
+  }
+}
+
+/** Admin: approve (cancels the entry) or reject a Manager's change request. */
+export async function decideEntryChangeAction(requestId: string, decision: "APPROVE" | "REJECT", note: string): Promise<EntryActionResult> {
+  try {
+    const actor = await actorFor("entries:edit_approved");
+    await decideEntryChange(actor, requestId, decision === "APPROVE" ? "APPROVE" : "REJECT", note);
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return handleActionError(error, "Could not decide the request.");
   }
 }
 

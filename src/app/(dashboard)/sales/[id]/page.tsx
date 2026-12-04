@@ -14,6 +14,7 @@ import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, LinkButton, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
+import { EntryChangeBox } from "@/components/entries/entry-change-box";
 
 export default async function SaleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requirePagePermission("catalog:view");
@@ -72,6 +73,8 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
           Prices on this sale differ from the catalog price or include discounts. Check the lines before approving.
         </p>
       )}
+
+      <EntryChangeBox type="SALE" id={sale.id} status={sale.status} createdById={sale.createdById} />
 
       <WorkflowPanel
         type="SALE"

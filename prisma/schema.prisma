@@ -83,6 +83,9 @@ model User {
   priceChanges             PriceHistory[]
   requestedChanges         ChangeRequest[]      @relation("ChangeRequestedBy")
   decidedChanges           ChangeRequest[]      @relation("ChangeDecidedBy")
+  entryChangesRequested    EntryChangeRequest[] @relation("EntryChangeRequestedBy")
+  entryChangesDecided      EntryChangeRequest[] @relation("EntryChangeDecidedBy")
+  receipts                Receipt[] @relation("ReceiptCreatedBy")
   stockMovements           StockMovement[]
   periodsLocked            PeriodLock[]         @relation("PeriodLockedBy")
   periodsReopened          PeriodLock[]         @relation("PeriodReopenedBy")
@@ -227,6 +230,31 @@ model ChangeRequest {
   @@index([entity, entityId])
   @@index([status, createdAt])
   @@map("change_requests")
+}
+
+// A Manager asking the Admin to cancel or correct an APPROVED entry (System Design 3). The original
+// stays unchanged until the Admin approves; approval cancels it (reversing its effects) and the
+// Manager then enters a corrected one if needed.
+model EntryChangeRequest {
+  id              String              @id @default(cuid())
+  entryType       String              @map("entry_type")
+  entryId         String              @map("entry_id")
+  entryLabel      String?             @map("entry_label")
+  wantsCorrection Boolean             @default(false) @map("wants_correction")
+  reason          String
+  status          ChangeRequestStatus @default(PENDING)
+  requestedById   String              @map("requested_by")
+  decidedById     String?             @map("decided_by")
+  decidedAt       DateTime?           @map("decided_at")
+  decisionNote    String?             @map("decision_note")
+  createdAt       DateTime            @default(now()) @map("created_at")
+
+  requestedBy User  @relation("EntryChangeRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy   User? @relation("EntryChangeDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([entryType, entryId])
+  @@index([status, createdAt])
+  @@map("entry_change_requests")
 }
 
 model Setting {
@@ -848,4 +876,20 @@ model SyncSetting {
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
   @@map("sync_settings")
+}
+
+/// Uploaded receipt photos / PDFs, kept in the database so they are private and backed up with it.
+model Receipt {
+  id          String   @id @default(cuid())
+  data        Bytes
+  contentType String   @map("content_type")
+  size        Int
+  fileName    String?  @map("file_name")
+  createdById String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  createdBy User @relation("ReceiptCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([createdById])
+  @@map("receipts")
 }

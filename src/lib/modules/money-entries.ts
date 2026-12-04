@@ -7,6 +7,7 @@ import type { EntryActor } from "@/lib/entries/types";
 import { entryDateSchema, moneyAmountSchema, optionalText, paymentMethodSchema } from "@/lib/entries/lines";
 import { entryDateFromKey, saveEntry } from "./common";
 import { assertPaymentFits } from "@/lib/balances";
+import { RECEIPT_PATH } from "@/lib/receipts";
 
 const positiveAmount = moneyAmountSchema.refine((d) => d.gt(0), "Amount must be greater than zero");
 
@@ -26,7 +27,7 @@ export const expenseSchema = z.object({
     .string()
     .trim()
     .max(500)
-    .refine((v) => v === "" || /^https:\/\//i.test(v), "Receipt link must start with https://")
+    .refine((v) => v === "" || /^https:\/\//i.test(v) || RECEIPT_PATH.test(v), "Receipt link must start with https://")
     .optional()
     .transform((v) => v || undefined),
 });

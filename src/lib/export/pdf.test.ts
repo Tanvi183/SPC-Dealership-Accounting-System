@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { buildInvoicePdf, buildTablesPdf, fitText, pdfSafe, textWidth } from "./pdf";
+
+const asText = (b: Uint8Array) => Buffer.from(b).toString("latin1");
+
+describe("pdf writer", () => {
+  it("replaces characters the built-in font cannot show", () => {
+    expect(pdfSafe("৳1,200.00 – Rahim’s")).toBe("Tk 1,200.00 - Rahim's");
+    expect(pdfSafe("বাংলা")).toBe("?????");
+  });
+
+  it("truncates long text to the column width", () => {
+    const out = fitText("A very long product name that cannot fit", 60, 9);
+    expect(out.endsWith("...")).toBe(true);
+    expect(textWidth(out, 9)).toBeLessThanOrEqual(60);
+  });
+
+  it("builds a valid multi-page table PDF", () => {
+    const rows = Array.from({ length: 80 }, (_, i) => [`INV-${i}`, `Customer ${i} (with parentheses)`, `${i * 100}.00`]);
+    const pdf = buildTablesPdf(
+      [{ title: "Sales", columns: [{ label: "Invoice", align: "left" }, { label: "Customer", align: "left" }, { label: "Total", align: "right" }], rows, totals: ["", "Total", "999.00"] }],
+      { business: "SPC Dealership", subtitle: "This month" }
+    );
+    const text = asText(pdf);
+    expect(text.startsWith("%PDF-1.4")).toBe(true);
+    expect(text.trimEnd().endsWith("%%EOF")).toBe(true);
+    const pages = (text.match(/\/Type \/Page /g) ?? []).length;
+    expect(pages).toBeGreaterThan(1);
+    expect(text).toContain(`/Count ${pages}`);
+    expect(text).toContain("Page 1 of");
+    expect(text).toContain(String.raw`\(with parentheses\)`);
+  });
+
+  it("builds an invoice PDF with the totals", () => {
+    const pdf = buildInvoicePdf({
+      business: "SPC Dealership",
+      address: "Dhaka",
+      phone: "01700000000",
+      invoiceNo: "SPC-2026-0001",
+      date: "04 Dec 2026",
+      customer: { name: "Rahim Traders", phone: "01800000000" },
+      items: [{ product: "SPC-101 Oak", batch: "B1", qty: "24 pcs", rate: "Tk 50.00", discount: "Tk 0.00", total: "Tk 1,200.00" }],
+      subtotal: "Tk 1,200.00",
+      discount: "Tk 0.00",
+      total: "Tk 1,200.00",
+      paid: "Tk 500.00",
+      due: "Tk 700.00",
+    });
+    const text = asText(pdf);
+    expect(text).toContain("SPC-2026-0001");
+    expect(text).toContain("Rahim Traders");
+    expect(text).toContain("Tk 700.00");
+  });
+});

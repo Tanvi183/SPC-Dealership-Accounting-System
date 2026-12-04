@@ -12,6 +12,7 @@ import { REFUND_LABEL } from "@/lib/modules/returns";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
+import { EntryChangeBox } from "@/components/entries/entry-change-box";
 
 export default async function ReturnDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requirePagePermission("catalog:view");
@@ -46,6 +47,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
         description={`${ret.customer.name} · ${formatDate(ret.entryDate)}`}
         actions={<StatusBadge status={ret.status} />}
       />
+      <EntryChangeBox type="SALE_RETURN" id={ret.id} status={ret.status} createdById={ret.createdById} />
       <WorkflowPanel
         type="SALE_RETURN"
         id={ret.id}

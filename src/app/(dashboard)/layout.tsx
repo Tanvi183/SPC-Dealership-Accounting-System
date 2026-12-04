@@ -9,13 +9,13 @@ async function getPendingCount(userId: string, role: "ADMIN" | "MANAGER" | "SHAR
   if (role === "SHAREHOLDER") return 0;
   try {
     // Catalog change requests plus business entries waiting for the Admin.
-    const [requests, entries] = await Promise.all([
-      prisma.changeRequest.count({
-        where: role === "ADMIN" ? { status: "PENDING" } : { status: "PENDING", requestedById: userId },
-      }),
+    const mineOnly = role === "ADMIN" ? {} : { requestedById: userId };
+    const [requests, entryRequests, entries] = await Promise.all([
+      prisma.changeRequest.count({ where: { status: "PENDING", ...mineOnly } }),
+      prisma.entryChangeRequest.count({ where: { status: "PENDING", ...mineOnly } }),
       countPendingEntries(role === "ADMIN" ? undefined : userId),
     ]);
-    return requests + entries;
+    return requests + entryRequests + entries;
   } catch {
     return 0;
   }

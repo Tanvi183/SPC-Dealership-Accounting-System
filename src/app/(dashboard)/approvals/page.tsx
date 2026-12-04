@@ -23,6 +23,7 @@ import {
   type ChangeRequestRow,
   type FieldChange,
 } from "./approvals-client";
+import { EntryChangeRequests } from "./entry-change-requests";
 import { PendingEntries, type PendingEntryView } from "./pending-entries";
 import { ENTRY_ROUTES, listPendingEntries } from "@/lib/entries/pending";
 import { toBusinessDateKey } from "@/lib/business-time";
@@ -330,6 +331,8 @@ export default async function ApprovalsPage({
       {loadError && <LoadErrorBanner what="approval requests" />}
 
       <PendingEntries rows={pendingEntries} isAdmin={isAdmin} />
+
+      <EntryChangeRequests isAdmin={isAdmin} userId={session.user.id} />
 
       <h2 className="pt-2 text-base font-semibold text-slate-900">Catalog change requests</h2>
 

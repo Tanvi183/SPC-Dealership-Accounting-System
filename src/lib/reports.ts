@@ -4,7 +4,7 @@ import { hasPermission } from "@/lib/permissions";
 import { ZERO, dec, sum } from "@/lib/money";
 import { toBusinessDateKey } from "@/lib/business-time";
 import { getBusinessTimeZone } from "@/lib/settings";
-import { cashBalances, customerBalances, profitAndLoss, stockValues, supplierBalances, type DateRange } from "@/lib/finance";
+import { cashBalances, customerBalances, partnerStatements, profitAndLoss, stockValues, supplierBalances, type DateRange } from "@/lib/finance";
 import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
 
 /**
@@ -37,6 +37,10 @@ export const REPORTS = {
   expenses: { title: "Expenses by category", full: false },
   payments: { title: "Payments", full: false },
   cash: { title: "Cash, bank & mobile", full: true },
+  returns: { title: "Returns (good vs damaged)", full: false },
+  "stock-in": { title: "Stock-in by supplier & batch", full: true },
+  "partner-statement": { title: "Partner statement", full: true },
+  "stock-ledger": { title: "Stock ledger (movements)", full: false },
 } as const;
 export type ReportKey = keyof typeof REPORTS;
 
@@ -271,6 +275,125 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           n(sum(methods.map((m) => cash[m].outflow))),
           n(sum(methods.map((m) => cash[m].balance))),
         ],
+      };
+    }
+    case "returns": {
+      const items = await prisma.saleReturnItem.findMany({
+        where: { saleReturn: approved },
+        orderBy: { saleReturn: { entryDate: "asc" } },
+        select: {
+          batch: true,
+          condition: true,
+          quantity: true,
+          lineTotal: true,
+          saleReturn: { select: { entryDate: true, documentNo: true, reason: true, sale: { select: { invoiceNo: true } }, customer: { select: { name: true } } } },
+          variant: { select: { sku: true, product: { select: { name: true } } } },
+        },
+      });
+      const good = items.filter((i) => i.condition === "GOOD");
+      const bad = items.filter((i) => i.condition === "DAMAGED");
+      return {
+        key,
+        title,
+        columns: [text("Date"), text("Return no."), text("Invoice"), text("Customer"), text("SKU"), text("Product"), text("Batch"), text("Condition"), num("Pieces"), money("Value"), text("Reason")],
+        rows: items.map((i) => [
+          day(i.saleReturn.entryDate),
+          i.saleReturn.documentNo ?? "",
+          i.saleReturn.sale.invoiceNo ?? "",
+          i.saleReturn.customer.name,
+          i.variant.sku,
+          i.variant.product.name,
+          i.batch,
+          i.condition === "GOOD" ? "Good" : "Damaged",
+          i.quantity.toNumber(),
+          n(i.lineTotal),
+          i.saleReturn.reason,
+        ]),
+        totals: [
+          "Total",
+          `Good ${sum(good.map((i) => i.quantity)).toNumber()} pcs`,
+          `Damaged ${sum(bad.map((i) => i.quantity)).toNumber()} pcs`,
+          null, null, null, null, null,
+          sum(items.map((i) => i.quantity)).toNumber(),
+          n(sum(items.map((i) => i.lineTotal))),
+          null,
+        ],
+      };
+    }
+    case "stock-in": {
+      const items = await prisma.stockInItem.findMany({
+        where: { stockIn: approved },
+        orderBy: { stockIn: { entryDate: "asc" } },
+        select: {
+          batch: true,
+          quantity: true,
+          lineTotal: true,
+          landedUnitCost: true,
+          stockIn: { select: { entryDate: true, documentNo: true, supplierRef: true, supplier: { select: { name: true } } } },
+          variant: { select: { sku: true, product: { select: { name: true } } } },
+        },
+      });
+      const sorted = items.sort((a, b) => a.stockIn.supplier.name.localeCompare(b.stockIn.supplier.name));
+      return {
+        key,
+        title,
+        columns: [text("Supplier"), text("Date"), text("Document"), text("Supplier ref"), text("Batch"), text("SKU"), text("Product"), num("Pieces"), money("Line total"), money("Landed cost / pc")],
+        rows: sorted.map((i) => [
+          i.stockIn.supplier.name,
+          day(i.stockIn.entryDate),
+          i.stockIn.documentNo ?? "",
+          i.stockIn.supplierRef ?? "",
+          i.batch,
+          i.variant.sku,
+          i.variant.product.name,
+          i.quantity.toNumber(),
+          n(i.lineTotal),
+          n(i.landedUnitCost),
+        ]),
+        totals: ["Total", null, null, null, null, null, null, sum(items.map((i) => i.quantity)).toNumber(), n(sum(items.map((i) => i.lineTotal))), null],
+      };
+    }
+    case "partner-statement": {
+      const { partners } = await partnerStatements(range);
+      return {
+        key,
+        title,
+        columns: [text("Partner"), num("Share %"), money("Opening capital"), money("Capital in"), money("Profit share"), money("Withdrawals"), money("Dividends"), money("Balance")],
+        rows: partners.map((p) => [p.name, p.sharePercent.toNumber(), n(p.openingCapital), n(p.capitalIn), n(p.profitShare), n(p.withdrawals), n(p.dividends), n(p.balance)]),
+        totals: [
+          "Total",
+          sum(partners.map((p) => p.sharePercent)).toNumber(),
+          n(sum(partners.map((p) => p.openingCapital))),
+          n(sum(partners.map((p) => p.capitalIn))),
+          n(sum(partners.map((p) => p.profitShare))),
+          n(sum(partners.map((p) => p.withdrawals))),
+          n(sum(partners.map((p) => p.dividends))),
+          n(sum(partners.map((p) => p.balance))),
+        ],
+      };
+    }
+    case "stock-ledger": {
+      const moves = await prisma.stockMovement.findMany({
+        where: range ? { movementDate: { gte: range.start, lt: range.endExclusive } } : {},
+        orderBy: [{ movementDate: "asc" }, { createdAt: "asc" }],
+        take: 5000,
+        select: { movementDate: true, type: true, bucket: true, batch: true, quantity: true, unitCost: true, sourceType: true, variant: { select: { sku: true, product: { select: { name: true } } } } },
+      });
+      return {
+        key,
+        title: moves.length === 5000 ? `${title} (first 5,000 rows - narrow the dates)` : title,
+        columns: [text("Date"), text("SKU"), text("Product"), text("Batch"), text("Type"), text("Bucket"), text("Source"), num("Pieces (+/-)"), ...(full ? [money("Cost / pc")] : [])],
+        rows: moves.map((m) => [
+          day(m.movementDate),
+          m.variant.sku,
+          m.variant.product.name,
+          m.batch,
+          m.type.replace("_", " ").toLowerCase(),
+          m.bucket === "SELLABLE" ? "Sellable" : "Damaged",
+          m.sourceType,
+          m.quantity.toNumber(),
+          ...(full ? [n(m.unitCost)] : []),
+        ]),
       };
     }
   }

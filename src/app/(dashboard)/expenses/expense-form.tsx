@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
 import { Field, FormFooter, inputCls } from "@/components/entries/form-kit";
+import { ReceiptInput } from "@/components/entries/receipt-input";
 
 export interface ExpenseFormValues {
   date: string;
@@ -86,8 +87,8 @@ export function ExpenseForm({
         <Field label="Paid by (staff)">
           <input value={v.paidBy} onChange={(e) => set({ paidBy: e.target.value })} className={inputCls} />
         </Field>
-        <Field label="Receipt link" hint="Optional https:// link to a photo or file" className="sm:col-span-2">
-          <input value={v.receiptUrl} onChange={(e) => set({ receiptUrl: e.target.value })} className={inputCls} placeholder="https://" />
+        <Field label="Receipt" hint="Upload a photo or PDF (max 3 MB), or paste an https:// link" className="sm:col-span-2">
+          <ReceiptInput value={v.receiptUrl} onChange={(receiptUrl) => set({ receiptUrl })} />
         </Field>
         <Field label="Note" className="sm:col-span-2">
           <textarea rows={2} value={v.note} onChange={(e) => set({ note: e.target.value })} className={inputCls} />

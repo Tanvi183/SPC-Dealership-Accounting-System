@@ -8,8 +8,8 @@ import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
 import { PrintButton } from "@/components/entries/print-button";
 
 /**
- * Printable invoice (System Design 4.4). "Print / Save as PDF" uses the browser's print dialog,
- * which saves a PDF on every device without a server-side PDF library. Never shows cost.
+ * Printable invoice (System Design 4.4) with a "Download PDF" file (built on the server) and a
+ * browser Print button. Never shows cost.
  */
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requirePagePermission("catalog:view");
@@ -29,8 +29,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-900 print:max-w-none print:p-0">
-      <div className="mb-6 flex justify-end print:hidden">
-        <PrintButton />
+      <div className="mb-6 flex justify-end gap-2 print:hidden">
+        <a
+          href={`/api/sales/${sale.id}/invoice-pdf`}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-rose-800"
+        >
+          Download PDF
+        </a>
+        <PrintButton label="Print" />
       </div>
       <header className="flex items-start justify-between border-b border-slate-300 pb-4">
         <div>

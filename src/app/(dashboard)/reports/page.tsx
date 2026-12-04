@@ -33,7 +33,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     <div className="space-y-4">
       <PageHeader
         title="Reports"
-        description="Built from approved entries only. Export to Excel or print / save as PDF."
+        description="Built from approved entries only. Download as Excel or PDF."
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
             <a
@@ -43,12 +43,24 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               <Download className="h-4 w-4" /> Excel
             </a>
             <a
+              href={`/api/reports/export?report=${key}&format=pdf&${periodQs}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-rose-800"
+            >
+              <Download className="h-4 w-4" /> PDF
+            </a>
+            <a
               href={`/api/reports/export?report=all&${periodQs}`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              <Download className="h-4 w-4" /> All reports
+              <Download className="h-4 w-4" /> All (Excel)
             </a>
-            <PrintButton label="Print / PDF" />
+            <a
+              href={`/api/reports/export?report=all&format=pdf&${periodQs}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Download className="h-4 w-4" /> All (PDF)
+            </a>
+            <PrintButton label="Print" />
           </div>
         }
       />
