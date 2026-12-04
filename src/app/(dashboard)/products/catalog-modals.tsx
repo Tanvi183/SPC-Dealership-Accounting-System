@@ -46,7 +46,7 @@ export function ModalShell({
       aria-modal="true"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className={`w-full ${wide ? "max-w-2xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white shadow-xl`}>
+      <div className={`w-full ${wide ? "max-w-4xl" : "max-w-xl"} rounded-2xl border border-slate-200 bg-white shadow-xl`}>
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">{title}</h3>

@@ -17,7 +17,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Settings2,
   Tag,
 } from "lucide-react";
 import {
@@ -42,7 +41,7 @@ import {
   type CatalogProductNode,
   type CatalogVariantNode,
 } from "./catalog-types";
-import { ArchiveModal, CategoryModal, HistoryModal, PriceModal, ProductModal, VariantModal, type SubmitFn } from "./catalog-modals";
+import { ArchiveModal, CategoryModal, HistoryModal, PriceModal, ProductModal, VariantModal, ModalShell, type SubmitFn } from "./catalog-modals";
 
 export type {
   ArchivedCatalogItem,
@@ -53,7 +52,6 @@ export type {
 } from "./catalog-types";
 
 type Currency = "BDT" | "USD";
-type Tab = "products" | "categories" | "archived";
 type Icon = React.ComponentType<{ className?: string }>;
 type ModalState =
   | { kind: "category"; category?: CatalogCategoryNode }
@@ -62,6 +60,7 @@ type ModalState =
   | { kind: "price"; variant: CatalogVariantNode }
   | { kind: "history"; variant: CatalogVariantNode }
   | { kind: "archive"; entity: CatalogEntity; id: string; label: string }
+  | { kind: "archived" }
   | null;
 
 const ALL = "all";
@@ -87,7 +86,6 @@ export function CatalogClient({
   const canEdit = canManage || canRequestChange;
   const request = !canManage; // Managers submit requests; the Admin changes things directly.
 
-  const [tab, setTab] = useState<Tab>("products");
   const [categoryId, setCategoryId] = useState<string>(ALL);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -182,47 +180,10 @@ export function CatalogClient({
     if (err) setNotice({ tone: "error", text: err });
   }
 
-  const tabs: Array<{ id: Tab; label: string; count: number; icon: Icon }> = [
-    { id: "products", label: "Products", count: allProducts.length, icon: Package },
-    { id: "categories", label: "Categories", count: categories.length, icon: Layers },
-    ...(canManage ? [{ id: "archived" as const, label: "Archived", count: archivedItems.length, icon: Archive }] : []),
-  ];
+  const activeCategory = categoryId === ALL ? null : (categoryOf.get(categoryId) ?? null);
 
   return (
     <div className="space-y-4">
-      {/* ---------------- Tabs ---------------- */}
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200">
-        <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Catalog sections">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              aria-current={tab === t.id ? "page" : undefined}
-              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm font-medium ${
-                tab === t.id ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
-              }`}
-            >
-              <t.icon className="h-4 w-4" />
-              {t.label}
-              <span className={`rounded-full px-1.5 text-xs tabular-nums ${tab === t.id ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"}`}>
-                {t.count}
-              </span>
-            </button>
-          ))}
-        </nav>
-        <div className="flex items-center gap-3 pb-2.5 text-xs text-slate-500">
-          <span>
-            <strong className="text-slate-800">{totalVariants}</strong> colours / variants in total
-          </span>
-          {!canEdit && (
-            <span className="inline-flex items-center gap-1">
-              <Eye className="h-3.5 w-3.5" /> View only
-            </span>
-          )}
-        </div>
-      </div>
-
       {notice && (
         <div
           className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2.5 text-sm ${
@@ -236,180 +197,182 @@ export function CatalogClient({
         </div>
       )}
 
-      {/* ================= PRODUCTS ================= */}
-      {tab === "products" &&
-        (categories.length === 0 ? (
-          <EmptyState
-            icon={Layers}
-            title="Start with a category"
-            text="Create a category such as SPC Floor, then add products (designs) and their colours."
-            action={canEdit ? { label: request ? "Request category" : "Create category", onClick: () => setModal({ kind: "category" }) } : undefined}
-          />
-        ) : (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
-            {/* ---- Product list ---- */}
-            <section
-              className={`min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100vh-7rem)] ${
-                detailOnMobile ? "hidden" : "flex"
-              }`}
-            >
-              <div className="space-y-2.5 border-b border-slate-100 p-3">
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Code, name, SKU or colour…"
-                      className={`${inputCls} pl-9`}
-                      aria-label="Search products"
-                    />
-                  </div>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => setModal({ kind: "product" })}
-                      title={request ? "Request product" : "New product"}
-                      className={`${primaryBtn} shrink-0 px-3 text-sm`}
-                    >
-                      <Plus className="h-4 w-4" /> Product
-                    </button>
-                  )}
-                </div>
-                <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Filter by category">
-                  <Chip active={categoryId === ALL} onClick={() => setCategoryId(ALL)} label="All" count={allProducts.length} />
-                  {categories.map((c) => (
-                    <Chip key={c.id} active={categoryId === c.id} onClick={() => setCategoryId(c.id)} label={c.name} count={c.products.length} />
-                  ))}
-                </div>
-              </div>
-
-              {visible.length === 0 ? (
-                <div className="px-4 py-10 text-center text-sm text-slate-500">
-                  <Package className="mx-auto mb-2 h-7 w-7 text-slate-300" />
-                  {q ? "Nothing matches your search." : "No products in this category yet."}
-                </div>
-              ) : (
-                <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
-                  {visible.map((p) => (
-                    <li key={p.id}>
-                      <ProductListItem
-                        product={p}
-                        categoryName={categoryId === ALL ? (categoryOf.get(p.categoryId)?.name ?? "") : null}
-                        active={selected?.id === p.id}
-                        onClick={() => {
-                          setSelectedId(p.id);
-                          setDetailOnMobile(true);
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
+      {categories.length === 0 ? (
+        <EmptyState
+          icon={Layers}
+          title="Start with a category"
+          text="Create a category such as SPC Floor, then add products (designs) and their colours."
+          action={canEdit ? { label: request ? "Request category" : "Create category", onClick: () => setModal({ kind: "category" }) } : undefined}
+        />
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] xl:grid-cols-[220px_minmax(280px,340px)_minmax(0,1fr)]">
+          {/* ---- 1. Categories ---- */}
+          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs lg:col-span-2 xl:sticky xl:top-20 xl:col-span-1">
+            <PaneHeader step="1" title="Categories">
+              {canEdit && (
+                <button type="button" onClick={() => setModal({ kind: "category" })} className={`${primaryBtn} px-2 py-1 text-xs`} title={request ? "Request category" : "New category"}>
+                  <Plus className="h-3.5 w-3.5" /> New
+                </button>
               )}
-              <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-400">
-                Showing {visible.length} of {allProducts.length} products
-              </p>
-            </section>
-
-            {/* ---- Product detail ---- */}
-            <section className={`min-w-0 lg:block ${detailOnMobile ? "block" : "hidden"}`}>
-              {selected && selectedCategory ? (
-                <ProductDetail
-                  product={selected}
-                  category={selectedCategory}
-                  currency={currency}
-                  canEdit={canEdit}
-                  canManage={canManage}
-                  canRequestChange={canRequestChange}
-                  canViewCost={canViewCost}
-                  request={request}
-                  onBack={() => setDetailOnMobile(false)}
-                  onAction={setModal}
-                />
-              ) : (
-                <EmptyState icon={Package} title="No product selected" text="Pick a product from the list to see its colours, prices and stock." />
-              )}
-            </section>
-          </div>
-        ))}
-
-      {/* ================= CATEGORIES ================= */}
-      {tab === "categories" && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-500">A category groups products and decides which details each colour/variant records.</p>
-            {canEdit && (
-              <button type="button" onClick={() => setModal({ kind: "category" })} className={`${primaryBtn} px-3.5 py-2 text-sm`}>
-                <Plus className="h-4 w-4" /> {request ? "Request category" : "New category"}
-              </button>
-            )}
-          </div>
-          {categories.length === 0 ? (
-            <EmptyState icon={Layers} title="No categories yet" text="Create one such as SPC Floor or Skirting." />
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            </PaneHeader>
+            <nav className="flex flex-wrap gap-1 p-2 xl:flex-col" aria-label="Categories">
+              <CategoryItem
+                label="All products"
+                count={allProducts.length}
+                active={categoryId === ALL}
+                onClick={() => {
+                  setCategoryId(ALL);
+                  setSelectedId(null);
+                }}
+              />
               {categories.map((c) => (
-                <CategoryCard
+                <CategoryItem
                   key={c.id}
-                  category={c}
-                  canEdit={canEdit}
-                  canManage={canManage}
-                  request={request}
-                  onView={() => {
+                  label={c.name}
+                  count={c.products.length}
+                  active={categoryId === c.id}
+                  onClick={() => {
                     setCategoryId(c.id);
                     setSelectedId(null);
-                    setQuery("");
-                    setTab("products");
                   }}
-                  onAction={setModal}
+                  onEdit={canEdit ? () => setModal({ kind: "category", category: c }) : undefined}
+                  onArchive={canManage ? () => setModal({ kind: "archive", entity: "Category", id: c.id, label: c.name }) : undefined}
+                  editLabel={request ? "Request category change" : "Edit category"}
                 />
               ))}
+            </nav>
+            {activeCategory && (
+              <div className="border-t border-slate-100 px-3 py-2.5">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Each colour records</p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {activeCategory.fieldDefinitions.length ? (
+                    activeCategory.fieldDefinitions.map((f) => (
+                      <span key={f.key} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+                        {f.label}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-slate-400">Nothing extra</span>
+                  )}
+                </div>
+              </div>
+            )}
+            {(canManage && archivedItems.length > 0) || !canEdit ? (
+              <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
+                {canManage && archivedItems.length > 0 && (
+                  <button type="button" onClick={() => setModal({ kind: "archived" })} className="inline-flex items-center gap-1 hover:text-slate-800">
+                    <Archive className="h-3.5 w-3.5" /> Archived ({archivedItems.length})
+                  </button>
+                )}
+                {!canEdit && (
+                  <span className="inline-flex items-center gap-1">
+                    <Eye className="h-3.5 w-3.5" /> View only
+                  </span>
+                )}
+              </div>
+            ) : null}
+          </section>
+
+          {/* ---- 2. Products ---- */}
+          <section
+            className={`min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100vh-7rem)] ${
+              detailOnMobile ? "hidden" : "flex"
+            }`}
+          >
+            <PaneHeader step="2" title={activeCategory ? activeCategory.name : "All products"}>
+              {canEdit && (
+                <button type="button" onClick={() => setModal({ kind: "product" })} className={`${primaryBtn} px-2 py-1 text-xs`} title={request ? "Request product" : "New product"}>
+                  <Plus className="h-3.5 w-3.5" /> New
+                </button>
+              )}
+            </PaneHeader>
+            <div className="border-b border-slate-100 p-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search code, name or colour…"
+                  className={`${inputCls} pl-9`}
+                  aria-label="Search products"
+                />
+              </div>
             </div>
-          )}
+            {visible.length === 0 ? (
+              <div className="px-4 py-10 text-center text-sm text-slate-500">
+                <Package className="mx-auto mb-2 h-7 w-7 text-slate-300" />
+                {q ? "Nothing matches your search." : "No products here yet."}
+                {!q && canEdit && (
+                  <button type="button" onClick={() => setModal({ kind: "product" })} className={`${primaryBtn} mx-auto mt-3 flex px-3 py-1.5 text-xs`}>
+                    <Plus className="h-3.5 w-3.5" /> Add product
+                  </button>
+                )}
+              </div>
+            ) : (
+              <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
+                {visible.map((p) => (
+                  <li key={p.id}>
+                    <ProductListItem
+                      product={p}
+                      categoryName={categoryId === ALL ? (categoryOf.get(p.categoryId)?.name ?? "") : null}
+                      active={selected?.id === p.id}
+                      onClick={() => {
+                        setSelectedId(p.id);
+                        setDetailOnMobile(true);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-400">
+              {visible.length} product{visible.length === 1 ? "" : "s"} · {totalVariants} colours in total
+            </p>
+          </section>
+
+          {/* ---- 3. Selected product + colours ---- */}
+          <section className={`min-w-0 lg:block ${detailOnMobile ? "block" : "hidden"}`}>
+            {selected && selectedCategory ? (
+              <ProductDetail
+                product={selected}
+                category={selectedCategory}
+                currency={currency}
+                canEdit={canEdit}
+                canManage={canManage}
+                canRequestChange={canRequestChange}
+                canViewCost={canViewCost}
+                request={request}
+                onBack={() => setDetailOnMobile(false)}
+                onAction={setModal}
+              />
+            ) : (
+              <EmptyState icon={Package} title="No product selected" text="Pick a product to see and manage its colours, prices and stock." />
+            )}
+          </section>
         </div>
       )}
 
-      {/* ================= ARCHIVED ================= */}
-      {tab === "archived" && canManage && (
-        <div className="space-y-3">
-          <p className="text-sm text-slate-500">Restoring a category or product also restores what was archived with it.</p>
-          {archivedItems.length === 0 ? (
-            <EmptyState icon={Archive} title="Nothing archived" text="Archived categories, products and variants show up here." />
-          ) : (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
-                    <th className="px-4 py-2.5 font-medium">Type</th>
-                    <th className="px-4 py-2.5 font-medium">Name</th>
-                    <th className="px-4 py-2.5 font-medium">Archived on</th>
-                    <th className="px-4 py-2.5" aria-label="Actions" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {archivedItems.map((item) => (
-                    <tr key={`${item.entity}-${item.id}`}>
-                      <td className="px-4 py-2.5">
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{item.entity}</span>
-                      </td>
-                      <td className="px-4 py-2.5 font-medium text-slate-900">{item.label}</td>
-                      <td className="px-4 py-2.5 text-slate-500">{item.deletedAt ? formatDateTime(item.deletedAt) : "—"}</td>
-                      <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => restore(item)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" /> Restore
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+      {modal?.kind === "archived" && canManage && (
+        <ModalShell title="Archived items" subtitle="Restoring a category or product also restores what was archived with it." onClose={() => setModal(null)} wide>
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            {archivedItems.map((item) => (
+              <li key={`${item.entity}-${item.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{item.entity}</span>
+                  <span className="font-medium text-slate-900">{item.label}</span>
+                  {item.deletedAt && <span className="ml-2 text-xs text-slate-500">{formatDateTime(item.deletedAt)}</span>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => restore(item)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Restore
+                </button>
+              </li>
+            ))}
+          </ul>
+        </ModalShell>
       )}
 
       {/* ---------------- Dialogs ---------------- */}
@@ -483,19 +446,70 @@ function Swatch({ text, size }: { text: string; size: string }) {
   return <span className={`${size} inline-block shrink-0 rounded-full border border-black/10 shadow-inner`} style={{ background: swatchFor(text) }} />;
 }
 
-function Chip({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
+function PaneHeader({ step, title, children }: { step: string; title: string; children?: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
-        active ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-      }`}
+    <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">
+      <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">{step}</span>
+        <span className="truncate">{title}</span>
+      </h2>
+      {children}
+    </div>
+  );
+}
+
+function CategoryItem({
+  label,
+  count,
+  active,
+  onClick,
+  onEdit,
+  onArchive,
+  editLabel,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+  onEdit?: () => void;
+  onArchive?: () => void;
+  editLabel?: string;
+}) {
+  return (
+    <div
+      className={`group flex items-center gap-1 rounded-lg pr-1 ${active ? "bg-indigo-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
     >
-      {label}
-      <span className={`tabular-nums ${active ? "text-white/75" : "text-slate-400"}`}>{count}</span>
-    </button>
+      <button type="button" onClick={onClick} aria-current={active ? "true" : undefined} className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2.5 py-2 text-left text-sm">
+        <span className={`truncate ${active ? "font-semibold" : ""}`}>{label}</span>
+        <span className={`rounded-full px-1.5 text-xs tabular-nums ${active ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{count}</span>
+      </button>
+      {(onEdit || onArchive) && (
+        <span className={`flex gap-0.5 ${active ? "" : "xl:hidden xl:group-hover:flex"}`}>
+          {onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              title={editLabel}
+              aria-label={`${editLabel}: ${label}`}
+              className={`rounded-md p-1 ${active ? "text-white/80 hover:bg-white/20 hover:text-white" : "text-slate-400 hover:bg-white hover:text-slate-700"}`}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onArchive && (
+            <button
+              type="button"
+              onClick={onArchive}
+              title="Archive category"
+              aria-label={`Archive category ${label}`}
+              className={`rounded-md p-1 ${active ? "text-white/80 hover:bg-white/20 hover:text-white" : "text-slate-400 hover:bg-white hover:text-red-600"}`}
+            >
+              <Archive className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -750,80 +764,6 @@ function ProductDetail({
         )}
       </div>
     </div>
-  );
-}
-
-function CategoryCard({
-  category: c,
-  canEdit,
-  canManage,
-  request,
-  onView,
-  onAction,
-}: {
-  category: CatalogCategoryNode;
-  canEdit: boolean;
-  canManage: boolean;
-  request: boolean;
-  onView: () => void;
-  onAction: (m: ModalState) => void;
-}) {
-  const variants = c.products.reduce((a, p) => a + p.variants.length, 0);
-  return (
-    <article className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-          <Layers className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold text-slate-900">{c.name}</h3>
-          <p className="line-clamp-2 text-xs text-slate-500">{c.description || "No description"}</p>
-        </div>
-      </div>
-      <dl className="mt-4 grid grid-cols-2 gap-2 text-center">
-        <div className="rounded-lg bg-slate-50 py-2">
-          <dt className="text-[11px] text-slate-500">Products</dt>
-          <dd className="text-lg font-semibold tabular-nums text-slate-900">{c.products.length}</dd>
-        </div>
-        <div className="rounded-lg bg-slate-50 py-2">
-          <dt className="text-[11px] text-slate-500">Colours</dt>
-          <dd className="text-lg font-semibold tabular-nums text-slate-900">{variants}</dd>
-        </div>
-      </dl>
-      <div className="mt-3 flex-1">
-        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">Each variant records</p>
-        <div className="flex flex-wrap gap-1">
-          {c.fieldDefinitions.length ? (
-            c.fieldDefinitions.map((f) => (
-              <span key={f.key} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
-                {f.label}
-                {f.required ? " *" : ""}
-              </span>
-            ))
-          ) : (
-            <span className="text-xs text-slate-400">Nothing extra</span>
-          )}
-        </div>
-      </div>
-      <div className="mt-4 flex gap-1.5 border-t border-slate-100 pt-3">
-        <button
-          type="button"
-          onClick={onView}
-          className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-        >
-          <Package className="h-3.5 w-3.5" /> View products
-        </button>
-        {canEdit && (
-          <IconButton
-            icon={request ? FileEdit : Settings2}
-            label={request ? "Request category change" : "Edit category"}
-            text={request ? "Request" : "Edit"}
-            onClick={() => onAction({ kind: "category", category: c })}
-          />
-        )}
-        {canManage && <IconButton icon={Archive} label="Archive category" danger onClick={() => onAction({ kind: "archive", entity: "Category", id: c.id, label: c.name })} />}
-      </div>
-    </article>
   );
 }
 

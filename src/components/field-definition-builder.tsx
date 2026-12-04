@@ -59,7 +59,7 @@ export function FieldDefinitionBuilder({
     <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-slate-800">
-          Custom Variant Fields (stable keys preserved on rename)
+          Variant details (e.g. Colour)
         </p>
         <button
           type="button"
