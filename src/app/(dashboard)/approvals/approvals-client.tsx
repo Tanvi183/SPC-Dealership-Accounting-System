@@ -673,7 +673,7 @@ export function ApprovalsClient({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Low Stock (Boxes)</label>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">Low stock alert (pieces)</label>
                     <input
                       name="lowStockLevel"
                       type="number"
@@ -692,18 +692,6 @@ export function ApprovalsClient({
                       min="1"
                       required
                       defaultValue={resubmitTarget.proposedChange.unitsPerBox ?? 10}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Sq Ft per Box *</label>
-                    <input
-                      name="sqftPerBox"
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
-                      required
-                      defaultValue={resubmitTarget.proposedChange.sqftPerBox ?? 1}
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     />
                   </div>

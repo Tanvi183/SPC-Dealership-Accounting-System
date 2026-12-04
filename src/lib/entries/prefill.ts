@@ -26,8 +26,9 @@ export async function linesFromItems(
     key: `saved-${idx}`,
     variant: options.get(i.variantId) ?? null,
     batch: i.batch,
-    unit: i.entryUnit,
-    quantity: i.entryQuantity.toString(),
+    // Older entries may have been typed in boxes; they reopen as the plain piece count.
+    unit: "PIECE",
+    quantity: (i.quantity ? i.quantity.abs() : i.entryQuantity).toString(),
     boxPrice: i.boxPrice?.toFixed(2) ?? "",
     discount: i.discount && !i.discount.isZero() ? i.discount.toFixed(2) : "",
     bucket: i.bucket ?? "SELLABLE",

@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { type Decimal, ZERO, dec } from "@/lib/money";
-import { hasValidUnitsPerBox, safeFormatPieces, safeIsLowStock, splitPieces, type UnitConversionConfig } from "@/lib/ledger";
+import { boxNote, formatPieces, isLowStock } from "@/lib/ledger";
 
 /**
  * Read-only product/stock search for the sales team. Never returns purchase price or profit:
@@ -32,11 +32,11 @@ export interface StockLookupResult {
   sellingPrice: string;
   /** Sellable whole pieces. Damaged stock is not counted. */
   available: string;
-  /** e.g. "12 box + 3 pcs". */
+  /** e.g. "1,250 pcs". */
   availableLabel: string;
-  /** Area the available pieces cover; null when a box is not measured in sq ft. */
-  availableSqft: string | null;
-  /** Low-stock level in boxes. */
+  /** Optional reference for people who think in boxes, e.g. "≈ 104 box + 2 pcs"; null when not useful. */
+  boxNote: string | null;
+  /** Low-stock level in pieces. */
   lowStockLevel: string;
   status: StockStatus;
   batches: StockLookupBatch[];
@@ -81,10 +81,10 @@ export function matchRank(
   return 5; // matched only through separate words
 }
 
-/** Status from sellable pieces and the low-stock level in boxes. */
-export function stockStatus(pieces: Decimal, lowStockLevelBoxes: Decimal, config: UnitConversionConfig): StockStatus {
+/** Status from sellable pieces and the low-stock level (both in pieces). */
+export function stockStatus(pieces: Decimal, lowStockLevel: Decimal): StockStatus {
   if (pieces.lte(0)) return "OUT";
-  if (safeIsLowStock(pieces, lowStockLevelBoxes, config)) return "LOW";
+  if (isLowStock(pieces, lowStockLevel)) return "LOW";
   return "IN_STOCK";
 }
 
@@ -170,10 +170,6 @@ export async function searchStock(rawQuery: string): Promise<StockLookupResponse
     const rows = byVariant.get(v.id) ?? [];
     const total = rows.reduce((acc, r) => acc.plus(r.quantity), ZERO);
     const low = dec(v.lowStockLevel);
-    const config = { unitsPerBox: v.unitsPerBox, sqftPerBox: v.sqftPerBox };
-    const sqftPerBox = dec(v.sqftPerBox);
-    // sq ft only means something when a box covers more than one sq ft
-    const sqft = sqftPerBox.gt(1) && total.gt(0) && hasValidUnitsPerBox(config) ? splitPieces(total, config).sqft.toFixed(2) : null;
     return {
       variantId: v.id,
       productCode: v.product.code,
@@ -182,17 +178,17 @@ export async function searchStock(rawQuery: string): Promise<StockLookupResponse
       sku: v.sku,
       attributes: describeAttributes(v.attributes),
       unitsPerBox: trimQty(dec(v.unitsPerBox)),
-      sqftPerBox: trimQty(sqftPerBox),
+      sqftPerBox: trimQty(dec(v.sqftPerBox)),
       sellingPrice: dec(v.sellingPrice).toFixed(2),
       available: trimQty(total),
-      availableLabel: safeFormatPieces(total, config),
-      availableSqft: sqft,
+      availableLabel: formatPieces(total),
+      boxNote: boxNote(total, v),
       lowStockLevel: trimQty(low),
-      status: stockStatus(total, low, config),
+      status: stockStatus(total, low),
       batches: rows
         .filter((r) => r.quantity.gt(0))
         .sort((a, b) => a.batch.localeCompare(b.batch))
-        .map((r) => ({ batch: r.batch, quantity: trimQty(r.quantity), label: safeFormatPieces(r.quantity, config) })),
+        .map((r) => ({ batch: r.batch, quantity: trimQty(r.quantity), label: formatPieces(r.quantity) })),
     };
   });
 

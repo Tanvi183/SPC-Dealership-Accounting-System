@@ -70,8 +70,8 @@ export function ReturnForm({
       v.lines.map((l, idx) => {
         const s = saleLines[idx];
         if (!l.quantity.trim()) return { pieces: 0 };
-        const r = previewPieces(l.quantity, l.unit, s.unitsPerBox, s.sqftPerBox);
-        if (r.pieces !== undefined && r.pieces > s.returnablePieces) return { error: `Only ${formatPiecesLabel(s.returnablePieces, s.unitsPerBox)} can be returned` };
+        const r = previewPieces(l.quantity);
+        if (r.pieces !== undefined && r.pieces > s.returnablePieces) return { error: `Only ${formatPiecesLabel(s.returnablePieces)} can be returned` };
         return r;
       }),
     [v.lines, saleLines]
@@ -131,29 +131,19 @@ export function ReturnForm({
                       {s.batch ? ` · batch ${s.batch}` : ""}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-right align-top tabular-nums">{formatPiecesLabel(s.soldPieces, s.unitsPerBox)}</td>
-                  <td className="px-3 py-2.5 text-right align-top tabular-nums">{formatPiecesLabel(s.returnablePieces, s.unitsPerBox)}</td>
+                  <td className="px-3 py-2.5 text-right align-top tabular-nums">{formatPiecesLabel(s.soldPieces)}</td>
+                  <td className="px-3 py-2.5 text-right align-top tabular-nums">{formatPiecesLabel(s.returnablePieces)}</td>
                   <td className="px-3 py-2.5 align-top">
-                    <div className="flex gap-2">
-                      <input
-                        inputMode="decimal"
-                        value={l.quantity}
-                        disabled={s.returnablePieces <= 0}
-                        onChange={(e) => setLine(idx, { quantity: e.target.value })}
-                        className={`${inputCls} w-24`}
-                        placeholder="0"
-                      />
-                      <select value={l.unit} onChange={(e) => setLine(idx, { unit: e.target.value as Unit })} className={`${inputCls} w-24`}>
-                        <option value="BOX">Box</option>
-                        <option value="PIECE">Piece</option>
-                        <option value="SQFT">Sq ft</option>
-                      </select>
-                    </div>
-                    {pv.error ? (
-                      <p className="mt-1 text-xs text-red-700">{pv.error}</p>
-                    ) : pv.pieces ? (
-                      <p className="mt-1 text-xs text-slate-500">= {formatPiecesLabel(pv.pieces, s.unitsPerBox)}</p>
-                    ) : null}
+                    <input
+                      inputMode="numeric"
+                      value={l.quantity}
+                      disabled={s.returnablePieces <= 0}
+                      onChange={(e) => setLine(idx, { quantity: e.target.value })}
+                      className={`${inputCls} w-28`}
+                      placeholder="pieces"
+                      aria-label={`Pieces to return for ${s.sku}`}
+                    />
+                    {pv.error && <p className="mt-1 text-xs text-red-700">{pv.error}</p>}
                   </td>
                   <td className="px-3 py-2.5 align-top">
                     <select value={l.condition} onChange={(e) => setLine(idx, { condition: e.target.value as "GOOD" | "DAMAGED" })} className={inputCls}>

@@ -27,6 +27,7 @@ import {
   createProductSchema,
   createVariantSchema,
   piecesPerBoxSchema,
+  sqftPerBoxSchema,
   purchasePriceSchema,
   sellingPriceSchema,
   updateCategorySchema,
@@ -1528,7 +1529,7 @@ export async function requestCatalogChangeAction(formData: FormData): Promise<Ca
 const variantRequestValuesSchema = z.object({
   sku: z.string().trim().min(2, "SKU is required").transform((v) => v.toUpperCase()),
   unitsPerBox: piecesPerBoxSchema,
-  sqftPerBox: z.coerce.number().positive("Sq ft per box must be positive"),
+  sqftPerBox: sqftPerBoxSchema,
   purchasePrice: purchasePriceSchema,
   sellingPrice: sellingPriceSchema,
   lowStockLevel: z.coerce.number().nonnegative("Low stock level cannot be negative"),
@@ -2209,7 +2210,7 @@ export async function resubmitCatalogChangeRequestAction(
           summary:
             op === "CREATE_VARIANT"
               ? `Create variant "${parsed.data.sku}"`
-              : `Update variant ${parsed.data.sku} (1 Box = ${parsed.data.unitsPerBox} pcs / ${parsed.data.sqftPerBox} sq ft)`,
+              : `Update variant ${parsed.data.sku} (1 Box = ${parsed.data.unitsPerBox} pcs${parsed.data.sqftPerBox > 1 ? ` / ${parsed.data.sqftPerBox} sq ft` : ""})`,
         };
       } else {
         throw new BusinessRuleError("This change request type cannot be resubmitted.");

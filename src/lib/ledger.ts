@@ -86,14 +86,23 @@ export function splitPieces(pieces: DecimalLike, config: UnitConversionConfig) {
   };
 }
 
-/** "12 box + 3 pcs" style label for a piece count. */
-export function formatPieces(pieces: DecimalLike, config: UnitConversionConfig): string {
-  const s = splitPieces(pieces, config);
-  if (dec(config.unitsPerBox).equals(1)) return `${s.pieces.toString()} pcs`;
-  const parts: string[] = [];
-  if (!s.boxes.isZero()) parts.push(`${s.boxes.toString()} box`);
-  if (!s.loosePieces.isZero() || parts.length === 0) parts.push(`${s.loosePieces.toString()} pcs`);
-  return parts.join(" + ");
+/** Stock and quantities are always shown in pieces: "1,250 pcs". */
+export function formatPieces(pieces: DecimalLike): string {
+  return `${dec(pieces).toNumber().toLocaleString("en-US", { maximumFractionDigits: 4 })} pcs`;
+}
+
+/**
+ * Optional reference note for people who think in boxes: "≈ 104 box + 2 pcs". Null when a box is
+ * one piece, the variant's pieces-per-box is invalid, or there is less than one box.
+ */
+export function boxNote(pieces: DecimalLike, config: Pick<UnitConversionConfig, "unitsPerBox">): string | null {
+  if (!hasValidUnitsPerBox(config)) return null;
+  const perBox = dec(config.unitsPerBox);
+  const abs = dec(pieces).abs();
+  if (perBox.lte(1) || abs.lt(perBox)) return null;
+  const boxes = abs.div(perBox).floor();
+  const loose = abs.minus(boxes.times(perBox));
+  return `≈ ${boxes.toNumber().toLocaleString("en-US")} box${loose.isZero() ? "" : ` + ${loose.toString()} pcs`}`;
 }
 
 /** False for legacy variants whose pieces-per-box is fractional or below 1 (they need an Admin fix). */
@@ -102,26 +111,14 @@ export function hasValidUnitsPerBox(config: Pick<UnitConversionConfig, "unitsPer
   return perBox.gte(1) && perBox.isInteger();
 }
 
-/** formatPieces that never throws: a legacy variant with a bad pieces-per-box shows plain pieces. */
-export function safeFormatPieces(pieces: DecimalLike, config: UnitConversionConfig): string {
-  if (!hasValidUnitsPerBox(config)) return `${dec(pieces).toString()} pcs (pieces per box needs fixing)`;
-  return formatPieces(pieces, config);
-}
-
-/** isLowStock that never throws: with a bad pieces-per-box only zero or less counts as low. */
-export function safeIsLowStock(pieces: DecimalLike, lowStockLevelBoxes: DecimalLike, config: UnitConversionConfig): boolean {
-  if (!hasValidUnitsPerBox(config)) return dec(pieces).lte(0);
-  return isLowStock(pieces, lowStockLevelBoxes, config);
-}
-
 /** Price per piece from a per-box price, 4 dp (line totals are rounded to money separately). */
 export function pricePerPiece(boxPrice: DecimalLike, config: UnitConversionConfig): Decimal {
   return roundUnitCost(dec(boxPrice).div(piecesPerBox(config)));
 }
 
-/** True when sellable pieces are at or below the variant's low-stock level (stored in boxes). */
-export function isLowStock(pieces: DecimalLike, lowStockLevelBoxes: DecimalLike, config: UnitConversionConfig): boolean {
-  return dec(pieces).lte(dec(lowStockLevelBoxes).times(piecesPerBox(config)));
+/** True when sellable pieces are at or below the variant's low-stock level (also in pieces). */
+export function isLowStock(pieces: DecimalLike, lowStockLevel: DecimalLike): boolean {
+  return dec(pieces).lte(dec(lowStockLevel));
 }
 
 /** Sellable and damaged balances, strictly the sum of approved ledger movements. */

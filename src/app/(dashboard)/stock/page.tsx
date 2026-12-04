@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency } from "@/lib/format";
 import { ZERO, sum } from "@/lib/money";
-import { hasValidUnitsPerBox, safeFormatPieces, safeIsLowStock } from "@/lib/ledger";
+import { hasValidUnitsPerBox, formatPieces, isLowStock } from "@/lib/ledger";
 import { describeAttributes } from "@/lib/stock-lookup";
 import { stockValues } from "@/lib/finance";
 import { PageHeader } from "@/components/page-header";
@@ -74,7 +74,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         sellValue: sell?.value ?? ZERO,
         dmgQty: dmg?.quantity ?? ZERO,
         dmgValue: dmg?.value ?? ZERO,
-        low: safeIsLowStock(sellQty, v.lowStockLevel, v),
+        low: isLowStock(sellQty, v.lowStockLevel),
         badUnits: !hasValidUnitsPerBox(v),
       };
     })
@@ -177,10 +177,10 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                 {describeAttributes(r.attributes) ? ` · ${describeAttributes(r.attributes)}` : ""}
               </span>
             </td>
-            <td className={tdNum}>{safeFormatPieces(r.sellQty, r)}</td>
+            <td className={tdNum}>{formatPieces(r.sellQty)}</td>
             {canCost && <td className={tdNum}>{formatCurrency(r.sellValue, currency)}</td>}
-            <td className={tdNum}>{r.dmgQty.isZero() ? "—" : safeFormatPieces(r.dmgQty, r)}</td>
-            <td className={tdNum}>{r.lowStockLevel.toString()} box</td>
+            <td className={tdNum}>{r.dmgQty.isZero() ? "—" : formatPieces(r.dmgQty)}</td>
+            <td className={tdNum}>{formatPieces(r.lowStockLevel)}</td>
             <td className={td}>
               {r.badUnits ? (
                 <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Fix pcs/box</span>

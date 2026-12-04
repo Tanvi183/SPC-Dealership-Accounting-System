@@ -76,7 +76,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
             </td>
             <td className={td}>{i.batch || "—"}</td>
             <td className={td}>{i.condition === "GOOD" ? "Good → sellable" : "Damaged → damaged stock"}</td>
-            <td className={tdNum}>{formatPieces(i.quantity, i.saleItem)}</td>
+            <td className={tdNum}>{formatPieces(i.quantity)}</td>
             <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>
             {showCost && <td className={tdNum}>{i.unitCost ? i.unitCost.toFixed(4) : "on approval"}</td>}
           </tr>

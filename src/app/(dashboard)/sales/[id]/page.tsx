@@ -106,7 +106,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
             </td>
             <td className={td}>{i.batch || "—"}</td>
             <td className={tdNum}>
-              {formatPieces(i.quantity, i)}
+              {formatPieces(i.quantity)}
               <span className="block text-xs text-slate-500">
                 entered {i.entryQuantity.toString()} {i.entryUnit.toLowerCase()}
               </span>

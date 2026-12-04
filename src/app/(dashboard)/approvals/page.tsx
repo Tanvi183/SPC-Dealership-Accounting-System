@@ -35,7 +35,7 @@ const FIELD_LABELS: Record<string, string> = {
   sqftPerBox: "Sq ft per box",
   purchasePrice: "Purchase / box",
   sellingPrice: "Selling / box",
-  lowStockLevel: "Low stock (boxes)",
+  lowStockLevel: "Low stock alert (pieces)",
   attributes: "Attributes",
   categoryId: "Category",
   code: "Code",

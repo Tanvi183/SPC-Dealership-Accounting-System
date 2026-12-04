@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { UserFacingError } from "@/lib/errors";
 import { ZERO, dec, roundMoney, sum } from "@/lib/money";
-import { safeFormatPieces as formatPieces } from "@/lib/ledger";
+import { formatPieces } from "@/lib/ledger";
 import { parseInput } from "@/lib/entries/access";
 import type { EntryActor } from "@/lib/entries/types";
 import {
@@ -97,10 +97,9 @@ export async function saveSaleReturn(actor: EntryActor, input: unknown, existing
       const si = saleItems.get(saleItemId)!;
       const left = returnableQuantity(si.quantity, returnedBy.get(saleItemId) ?? ZERO);
       if (qty.gt(left)) {
-        const cfg = { unitsPerBox: si.unitsPerBox, sqftPerBox: si.sqftPerBox };
         throw new UserFacingError(
-          `${si.variant.sku}: only ${formatPieces(left, cfg)} can still be returned ` +
-            `(sold ${formatPieces(si.quantity, cfg)}, other returns included).`
+          `${si.variant.sku}: only ${formatPieces(left)} can still be returned ` +
+            `(sold ${formatPieces(si.quantity)}, other returns included).`
         );
       }
     }

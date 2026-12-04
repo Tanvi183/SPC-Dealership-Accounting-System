@@ -5,56 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { Role } from "@prisma/client";
-import {
-  ArrowDownToLine,
-  Banknote,
-  CalendarCheck,
-  RefreshCw,
-  SlidersHorizontal,
-  BarChart3,
-  Building2,
-  CheckCircle2,
-  Eye,
-  Handshake,
-  KeyRound,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Package,
-  PackageSearch,
-  Receipt,
-  RotateCcw,
-  Settings,
-  ShieldCheck,
-  Truck,
-  Users,
-  Wallet,
-  Warehouse,
-  X,
-} from "lucide-react";
+import { Building2, KeyRound, LayoutDashboard, LogOut, X } from "lucide-react";
+import { ICON_MAP } from "@/components/nav-icons";
+import { Topbar } from "@/components/topbar";
 import { cn } from "@/lib/utils";
-
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  Banknote,
-  CalendarCheck,
-  RefreshCw,
-  SlidersHorizontal,
-  LayoutDashboard,
-  Package,
-  PackageSearch,
-  ArrowDownToLine,
-  Receipt,
-  Users,
-  RotateCcw,
-  Warehouse,
-  Wallet,
-  Truck,
-  Handshake,
-  CheckCircle2,
-  BarChart3,
-  ShieldCheck,
-  Settings,
-};
 
 interface NavItem {
   href: string;
@@ -71,6 +25,10 @@ interface DashboardShellProps {
   navItems: NavItem[];
   pendingCount: number;
   businessName: string;
+  /** May enter data (Admin and Manager): shows the "+ New" menu. */
+  canCreate: boolean;
+  /** Today's date in the business time zone, e.g. "Thu, 3 Dec 2026". */
+  todayLabel: string;
   children: React.ReactNode;
 }
 
@@ -109,6 +67,8 @@ export function DashboardShell({
   navItems,
   pendingCount,
   businessName,
+  canCreate,
+  todayLabel,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
@@ -300,42 +260,15 @@ export function DashboardShell({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 print:hidden items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md lg:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="-ml-1.5 rounded-lg p-2 text-slate-600 transition hover:bg-slate-100 lg:hidden"
-              aria-label="Open navigation"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <span className="truncate text-sm font-semibold text-slate-900 lg:hidden">{businessName}</span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {user.role === "SHAREHOLDER" && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-100">
-                <Eye className="h-3.5 w-3.5" />
-                Read-only partner view
-              </span>
-            )}
-            {user.role === "MANAGER" && (
-              <span className="hidden items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-100 sm:inline-flex">
-                Entries need Admin approval
-              </span>
-            )}
-            {user.role === "ADMIN" && pendingCount > 0 && (
-              <Link
-                href="/approvals"
-                className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 ring-1 ring-inset ring-amber-200 transition hover:bg-amber-100"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {pendingCount} pending approval{pendingCount === 1 ? "" : "s"}
-              </Link>
-            )}
-          </div>
-        </header>
+        <Topbar
+          user={user}
+          groups={groups}
+          pendingCount={pendingCount}
+          businessName={businessName}
+          canCreate={canCreate}
+          todayLabel={todayLabel}
+          onOpenNav={() => setMobileOpen(true)}
+        />
 
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8 print:max-w-none print:p-0">
           {children}

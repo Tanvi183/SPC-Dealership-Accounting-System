@@ -18,7 +18,8 @@ import { moneyAmountSchema, quantitySchema } from "@/lib/validators";
 /**
  * Shared rules for entry lines (stock in, sale, return, adjustment). Pure functions: no database.
  *
- * - Users type a quantity in BOX, PIECE or SQFT; it is stored as whole PIECES (sq ft rounds up).
+ * - Users type a quantity in whole PIECES. (Older entries may have been typed in boxes or sq ft;
+ *   resolveQuantity still converts those.)
  * - Prices are typed per BOX. A line total is boxPrice x pieces / piecesPerBox, rounded once to
  *   money, so 2 box + 3 pcs at 1,000/box (10 pcs) = 2,300.00 exactly.
  * - Each line keeps the variant's conversion at the time of entry, so later catalog edits never
@@ -131,7 +132,8 @@ export const batchSchema = z
   .optional()
   .transform((v) => (v ?? "").toUpperCase());
 
-export const entryUnitSchema = z.enum(ENTRY_UNITS);
+/** New entries are always in pieces. Box and sq ft stay in the database enum for older entries. */
+export const entryUnitSchema = z.literal("PIECE");
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 export { moneyAmountSchema, quantitySchema };
 

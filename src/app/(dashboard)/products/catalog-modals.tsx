@@ -1,0 +1,470 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ShieldAlert, X } from "lucide-react";
+import {
+  FieldDefinitionBuilder,
+  serializeFields,
+  toEditableFields,
+  type EditableCategoryField,
+} from "@/components/field-definition-builder";
+import { Field, inputCls } from "@/components/entries/form-kit";
+import { formatCurrency, formatDateTime } from "@/lib/format";
+import type { CatalogCategoryNode, CatalogEntity, CatalogProductNode, CatalogVariantNode } from "./catalog-types";
+
+type Currency = "BDT" | "USD";
+/** Runs the server action; resolves to an error message, or null on success. */
+export type SubmitFn = (fd: FormData) => Promise<string | null>;
+
+// ---------------------------------------------------------------------------------------------
+// Shell
+// ---------------------------------------------------------------------------------------------
+
+export function ModalShell({
+  title,
+  subtitle,
+  onClose,
+  wide,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className={`w-full ${wide ? "max-w-2xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white shadow-xl`}>
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="px-6 py-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function ErrorNote({ error }: { error: string | null }) {
+  if (!error) return null;
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+      <span>{error}</span>
+    </div>
+  );
+}
+
+function Footer({ busy, label, onCancel, danger }: { busy: boolean; label: string; onCancel: () => void; danger?: boolean }) {
+  return (
+    <div className="flex justify-end gap-2 pt-1">
+      <button type="button" onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        Cancel
+      </button>
+      <button
+        type="submit"
+        disabled={busy}
+        className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
+          danger ? "bg-red-600 hover:bg-red-700" : "bg-slate-900 hover:bg-slate-800"
+        }`}
+      >
+        {busy ? "Saving…" : label}
+      </button>
+    </div>
+  );
+}
+
+function ReasonField({ what }: { what: string }) {
+  return (
+    <Field label="Reason for the Admin *" hint="Your request is saved as PENDING; nothing changes until the Admin approves it.">
+      <textarea name="reason" required rows={2} placeholder={`Why is this ${what} needed?`} className={inputCls} />
+    </Field>
+  );
+}
+
+/** Wraps a form: keeps busy/error state local to the dialog so errors are visible inside it. */
+function useSubmit(onSubmit: SubmitFn, prepare?: (fd: FormData) => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function handle(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    prepare?.(fd);
+    setBusy(true);
+    setError(null);
+    try {
+      setError(await onSubmit(fd));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, handle };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Category
+// ---------------------------------------------------------------------------------------------
+
+export const DEFAULT_CATEGORY_FIELDS: EditableCategoryField[] = [{ key: "colour", label: "Colour", type: "text", required: true }];
+
+export function CategoryModal({
+  category,
+  request,
+  onSubmit,
+  onClose,
+}: {
+  category?: CatalogCategoryNode;
+  request: boolean;
+  onSubmit: SubmitFn;
+  onClose: () => void;
+}) {
+  const [fields, setFields] = useState<EditableCategoryField[]>(
+    category ? toEditableFields(category.fieldDefinitions) : DEFAULT_CATEGORY_FIELDS
+  );
+  const { busy, error, handle } = useSubmit(onSubmit, (fd) => fd.set("fieldDefinitionsJson", JSON.stringify(serializeFields(fields))));
+  const title = category ? (request ? `Request change: ${category.name}` : `Edit category: ${category.name}`) : request ? "Request a new category" : "New category";
+
+  return (
+    <ModalShell title={title} subtitle="A category groups similar products, e.g. SPC Floor, Wall Panel, Skirting." onClose={onClose} wide>
+      <form onSubmit={handle} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Name *">
+            <input name="name" required defaultValue={category?.name} placeholder="SPC Floor" className={inputCls} />
+          </Field>
+          <Field label="Description">
+            <input name="description" defaultValue={category?.description ?? ""} placeholder="Optional" className={inputCls} />
+          </Field>
+        </div>
+        <div>
+          <p className="mb-1 text-xs font-medium text-slate-700">Details asked for each variant</p>
+          <p className="mb-2 text-xs text-slate-500">
+            Name the detail (e.g. <strong>Colour</strong>), not its value. Values are typed when adding each variant.
+          </p>
+          <FieldDefinitionBuilder fields={fields} onChange={setFields} />
+        </div>
+        {request && <ReasonField what="category change" />}
+        <ErrorNote error={error} />
+        <Footer busy={busy} label={request ? "Submit request" : category ? "Save category" : "Create category"} onCancel={onClose} />
+      </form>
+    </ModalShell>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Product / design
+// ---------------------------------------------------------------------------------------------
+
+export function ProductModal({
+  product,
+  categories,
+  defaultCategoryId,
+  request,
+  canManage,
+  onSubmit,
+  onClose,
+}: {
+  product?: CatalogProductNode;
+  categories: CatalogCategoryNode[];
+  defaultCategoryId?: string;
+  request: boolean;
+  canManage: boolean;
+  onSubmit: SubmitFn;
+  onClose: () => void;
+}) {
+  const { busy, error, handle } = useSubmit(onSubmit);
+  const title = product ? (request ? `Request change: ${product.code}` : `Edit product: ${product.code}`) : request ? "Request a new product" : "New product";
+
+  return (
+    <ModalShell title={title} subtitle="A product is one design. Its colours are added as variants." onClose={onClose}>
+      <form onSubmit={handle} className="space-y-4">
+        <Field label="Category *">
+          <select name="categoryId" required defaultValue={product?.categoryId ?? defaultCategoryId ?? ""} className={inputCls}>
+            <option value="">Choose…</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Design code *">
+            <input name="code" required defaultValue={product?.code} placeholder="TEST-001" className={`${inputCls} font-mono uppercase`} />
+          </Field>
+          <Field label="Design name *">
+            <input name="name" required defaultValue={product?.name} placeholder="Oak" className={inputCls} />
+          </Field>
+        </div>
+        <Field label="Description">
+          <input name="description" defaultValue={product?.description ?? ""} placeholder="Optional" className={inputCls} />
+        </Field>
+        {canManage && (
+          <Field label="Image link" hint="Optional. A web address (https://…) of a photo.">
+            <input name="image" defaultValue={product?.image ?? ""} placeholder="https://…" className={inputCls} />
+          </Field>
+        )}
+        {request && <ReasonField what="product change" />}
+        <ErrorNote error={error} />
+        <Footer busy={busy} label={request ? "Submit request" : product ? "Save product" : "Create product"} onCancel={onClose} />
+      </form>
+    </ModalShell>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Variant (colour)
+// ---------------------------------------------------------------------------------------------
+
+export function VariantModal({
+  product,
+  category,
+  variant,
+  request,
+  canViewCost,
+  currency,
+  onSubmit,
+  onClose,
+}: {
+  product: CatalogProductNode;
+  category: CatalogCategoryNode;
+  variant?: CatalogVariantNode;
+  request: boolean;
+  canViewCost: boolean;
+  currency: Currency;
+  onSubmit: SubmitFn;
+  onClose: () => void;
+}) {
+  const creating = !variant;
+  // Admin edits change prices through "Change price" (keeps price history); every other mode asks for them here.
+  const showPrices = creating || request;
+  const [perBox, setPerBox] = useState<number>(variant?.unitsPerBox ?? 12);
+  const [selling, setSelling] = useState<string>(variant ? String(variant.sellingPrice) : "");
+  const { busy, error, handle } = useSubmit(onSubmit);
+  const sellingNum = Number(selling);
+
+  const title = creating
+    ? request
+      ? `Request a new variant for ${product.code}`
+      : `Add variant to ${product.code}`
+    : request
+      ? `Request change: ${variant.sku}`
+      : `Edit variant: ${variant.sku}`;
+
+  return (
+    <ModalShell title={title} subtitle={`${category.name} · ${product.code} ${product.name}`} onClose={onClose} wide>
+      <form onSubmit={handle} className="space-y-5">
+        {category.fieldDefinitions.length > 0 && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {category.fieldDefinitions.map((f) => (
+              <Field key={f.key} label={`${f.label}${f.required ? " *" : ""}`}>
+                <input
+                  name={`attr_${f.key}`}
+                  type={f.type === "number" ? "number" : "text"}
+                  step={f.type === "number" ? "any" : undefined}
+                  required={Boolean(f.required)}
+                  defaultValue={variant?.attributes[f.key] ?? ""}
+                  className={inputCls}
+                />
+              </Field>
+            ))}
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="SKU (unique code) *" hint="e.g. design code + colour code">
+            <input
+              name="sku"
+              required
+              defaultValue={variant?.sku ?? `${product.code.replace(/[^A-Za-z0-9]/g, "")}-`}
+              className={`${inputCls} font-mono uppercase`}
+            />
+          </Field>
+          <Field label="Pieces per box *" hint="For reference. Stock is counted in pieces.">
+            <input
+              name="unitsPerBox"
+              type="number"
+              step="1"
+              min="1"
+              required
+              value={perBox || ""}
+              onChange={(e) => setPerBox(Number(e.target.value) || 0)}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Low stock alert (pieces)" hint="Warn when stock falls to this.">
+            <input name="lowStockLevel" type="number" step="1" min="0" defaultValue={variant?.lowStockLevel ?? 50} className={inputCls} />
+          </Field>
+        </div>
+
+        {showPrices && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={`Selling price per box (${currency}) *`}>
+              <input
+                name="sellingPrice"
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={selling}
+                onChange={(e) => setSelling(e.target.value)}
+                className={inputCls}
+              />
+            </Field>
+            {(canViewCost || (creating && request)) && (
+              <Field
+                label={`Purchase price per box (${currency})${creating && request ? "" : " *"}`}
+                hint={creating && request ? "Optional; the Admin can fill it in." : undefined}
+              >
+                <input
+                  name="purchasePrice"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required={!(creating && request)}
+                  defaultValue={variant?.purchasePrice ?? ""}
+                  className={inputCls}
+                />
+              </Field>
+            )}
+          </div>
+        )}
+
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Stock is counted in pieces. 1 box = <strong>{perBox || "?"} pcs</strong>
+          {showPrices && sellingNum > 0 && perBox > 0 && (
+            <>
+              {" "}· selling {formatCurrency(sellingNum, currency)}/box = <strong>{formatCurrency(sellingNum / perBox, currency)}/pc</strong>
+            </>
+          )}
+        </p>
+
+        {request && <ReasonField what="variant change" />}
+        <ErrorNote error={error} />
+        <Footer busy={busy} label={request ? "Submit request" : creating ? "Add variant" : "Save variant"} onCancel={onClose} />
+      </form>
+    </ModalShell>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Prices, history, archive
+// ---------------------------------------------------------------------------------------------
+
+export function PriceModal({
+  variant,
+  currency,
+  onSubmit,
+  onClose,
+}: {
+  variant: CatalogVariantNode;
+  currency: Currency;
+  onSubmit: SubmitFn;
+  onClose: () => void;
+}) {
+  const { busy, error, handle } = useSubmit(onSubmit);
+  return (
+    <ModalShell title="Change price" subtitle={`${variant.sku} · per box`} onClose={onClose}>
+      <form onSubmit={handle} className="space-y-4">
+        <Field label={`Purchase price per box (${currency}) *`}>
+          <input name="purchasePrice" type="number" step="0.01" min="0" required defaultValue={variant.purchasePrice ?? ""} className={inputCls} />
+        </Field>
+        <Field label={`Selling price per box (${currency}) *`}>
+          <input name="sellingPrice" type="number" step="0.01" min="0.01" required defaultValue={variant.sellingPrice} className={inputCls} />
+        </Field>
+        <p className="rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
+          The old price is kept in the price history. Past sales keep the price they were sold at.
+        </p>
+        <ErrorNote error={error} />
+        <Footer busy={busy} label="Save price" onCancel={onClose} />
+      </form>
+    </ModalShell>
+  );
+}
+
+export function HistoryModal({
+  variant,
+  canViewCost,
+  currency,
+  onClose,
+}: {
+  variant: CatalogVariantNode;
+  canViewCost: boolean;
+  currency: Currency;
+  onClose: () => void;
+}) {
+  return (
+    <ModalShell title="Price history" subtitle={`${variant.sku} · per box · last 10 changes`} onClose={onClose} wide>
+      {variant.priceHistory.length === 0 ? (
+        <p className="py-4 text-center text-sm text-slate-500">No price changes yet.</p>
+      ) : (
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-xs text-slate-500">
+              <th className="py-2 pr-3 font-medium">From</th>
+              {canViewCost && <th className="py-2 pr-3 text-right font-medium">Purchase</th>}
+              <th className="py-2 pr-3 text-right font-medium">Selling</th>
+              <th className="py-2 font-medium">Changed by</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {variant.priceHistory.map((row) => (
+              <tr key={row.id}>
+                <td className="py-2 pr-3 text-slate-600">{formatDateTime(row.effectiveFrom)}</td>
+                {canViewCost && (
+                  <td className="py-2 pr-3 text-right tabular-nums text-slate-700">
+                    {row.purchasePrice === null ? "—" : formatCurrency(row.purchasePrice, currency)}
+                  </td>
+                )}
+                <td className="py-2 pr-3 text-right font-semibold tabular-nums text-slate-900">{formatCurrency(row.sellingPrice, currency)}</td>
+                <td className="py-2 text-slate-600">{row.changedByName}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </ModalShell>
+  );
+}
+
+export function ArchiveModal({
+  entity,
+  label,
+  onConfirm,
+  onClose,
+}: {
+  entity: CatalogEntity;
+  label: string;
+  onConfirm: SubmitFn;
+  onClose: () => void;
+}) {
+  const { busy, error, handle } = useSubmit(onConfirm);
+  const children = entity === "Category" ? " Its products and variants are archived too." : entity === "Product" ? " Its variants are archived too." : "";
+  return (
+    <ModalShell title={`Archive ${entity.toLowerCase()}`} onClose={onClose}>
+      <form onSubmit={handle} className="space-y-4">
+        <p className="text-sm text-slate-600">
+          Archive <strong>{label}</strong>?{children} History stays, and you can restore it from <strong>Archived</strong>.
+        </p>
+        <ErrorNote error={error} />
+        <Footer busy={busy} label="Archive" onCancel={onClose} danger />
+      </form>
+    </ModalShell>
+  );
+}

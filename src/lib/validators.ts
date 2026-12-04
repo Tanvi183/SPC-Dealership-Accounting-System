@@ -39,6 +39,15 @@ export const purchasePriceSchema = priceSchema("Purchase price");
 export const sellingPriceSchema = priceSchema("Selling price").refine((d) => d.gt(0), "Selling price must be positive");
 
 /** Pieces in one box: a whole number >= 1 (stock is counted in pieces). */
+/**
+ * Stock is kept in pieces; sq ft per box is optional. Blank means "not measured" and is stored as 1,
+ * which hides every sq ft figure and the Sq ft unit.
+ */
+export const sqftPerBoxSchema = z.preprocess(
+  (v) => (v === null || v === undefined || String(v).trim() === "" ? 1 : v),
+  z.coerce.number({ invalid_type_error: "Sq ft per box must be a number" }).positive("Sq ft per box must be positive").refine(maxDp(4), QTY_DP_MSG)
+);
+
 export const piecesPerBoxSchema = z.coerce
   .number({ invalid_type_error: "Pieces per box must be a number" })
   .int("Pieces per box must be a whole number")
@@ -155,7 +164,7 @@ export const createVariantSchema = z.object({
   sku: z.string().trim().min(2, "SKU is required").transform((v) => v.toUpperCase()),
   baseUnit: z.literal("PIECE").default("PIECE"),
   unitsPerBox: piecesPerBoxSchema,
-  sqftPerBox: z.coerce.number().positive("Sq ft per box must be positive").refine(maxDp(4), QTY_DP_MSG),
+  sqftPerBox: sqftPerBoxSchema,
   purchasePrice: purchasePriceSchema,
   sellingPrice: sellingPriceSchema,
   lowStockLevel: z.coerce.number().nonnegative("Low stock level cannot be negative").refine(maxDp(4), QTY_DP_MSG).default(10),
@@ -166,7 +175,7 @@ export const updateVariantSchema = z.object({
   sku: z.string().trim().min(2, "SKU is required").transform((v) => v.toUpperCase()),
   baseUnit: z.literal("PIECE").default("PIECE"),
   unitsPerBox: piecesPerBoxSchema,
-  sqftPerBox: z.coerce.number().positive("Sq ft per box must be positive").refine(maxDp(4), QTY_DP_MSG),
+  sqftPerBox: sqftPerBoxSchema,
   lowStockLevel: z.coerce.number().nonnegative("Low stock level cannot be negative").refine(maxDp(4), QTY_DP_MSG).default(10),
   attributes: z.record(z.string(), z.string()).default({}),
 });
@@ -209,7 +218,7 @@ export const createCatalogChangeRequestSchema = z.discriminatedUnion("operation"
     productId: z.string().min(1, "Product is required"),
     sku: z.string().trim().min(2, "SKU is required").transform((v) => v.toUpperCase()),
     unitsPerBox: piecesPerBoxSchema,
-    sqftPerBox: z.coerce.number().positive("Sq ft per box must be positive").refine(maxDp(4), QTY_DP_MSG),
+    sqftPerBox: sqftPerBoxSchema,
     purchasePrice: purchasePriceSchema,
     sellingPrice: sellingPriceSchema,
     lowStockLevel: z.coerce.number().nonnegative("Low stock level cannot be negative").refine(maxDp(4), QTY_DP_MSG).default(10),
@@ -221,7 +230,7 @@ export const createCatalogChangeRequestSchema = z.discriminatedUnion("operation"
     variantId: z.string().min(1, "Variant is required"),
     sku: z.string().trim().min(2, "SKU is required").transform((v) => v.toUpperCase()),
     unitsPerBox: piecesPerBoxSchema,
-    sqftPerBox: z.coerce.number().positive("Sq ft per box must be positive").refine(maxDp(4), QTY_DP_MSG),
+    sqftPerBox: sqftPerBoxSchema,
     purchasePrice: purchasePriceSchema,
     sellingPrice: sellingPriceSchema,
     lowStockLevel: z.coerce.number().nonnegative("Low stock level cannot be negative").refine(maxDp(4), QTY_DP_MSG).default(10),

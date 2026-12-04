@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
-import { hasValidUnitsPerBox, safeFormatPieces, safeIsLowStock } from "./ledger";
+import { boxNote, formatPieces, hasValidUnitsPerBox, isLowStock } from "./ledger";
 import { authRedirectFor } from "./auth-redirect";
 import { unitsPerBoxChangeBlocked } from "./stock-ledger";
 
-describe("legacy pieces-per-box never breaks display", () => {
+describe("a legacy pieces-per-box never breaks display (stock is in pieces)", () => {
   const bad = { unitsPerBox: "2.5", sqftPerBox: "10" };
-  it("formats plainly and flags the variant", () => {
+  it("still shows pieces and low stock; only the box note is skipped", () => {
     expect(hasValidUnitsPerBox(bad)).toBe(false);
-    expect(safeFormatPieces("7", bad)).toMatch(/7 pcs \(pieces per box needs fixing\)/);
-    expect(safeIsLowStock("0", "5", bad)).toBe(true);
-    expect(safeIsLowStock("3", "5", bad)).toBe(false);
+    expect(formatPieces("7")).toBe("7 pcs");
+    expect(isLowStock("3", "5")).toBe(true);
+    expect(isLowStock("6", "5")).toBe(false);
+    expect(boxNote("70", bad)).toBeNull();
   });
-  it("behaves normally for valid variants", () => {
-    expect(safeFormatPieces("9", { unitsPerBox: "4", sqftPerBox: "1" })).toBe("2 box + 1 pcs");
+  it("gives a box note for valid variants", () => {
+    expect(boxNote("9", { unitsPerBox: "4" })).toBe("≈ 2 box + 1 pcs");
   });
 });
 

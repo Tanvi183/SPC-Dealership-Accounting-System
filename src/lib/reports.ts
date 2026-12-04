@@ -2,7 +2,6 @@ import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { ZERO, dec, sum } from "@/lib/money";
-import { hasValidUnitsPerBox } from "@/lib/ledger";
 import { toBusinessDateKey } from "@/lib/business-time";
 import { getBusinessTimeZone } from "@/lib/settings";
 import { cashBalances, customerBalances, profitAndLoss, stockValues, supplierBalances, type DateRange } from "@/lib/finance";
@@ -172,14 +171,12 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
         const s = v.get(`${x.id}|SELLABLE`);
         const d = v.get(`${x.id}|DAMAGED`);
         const pcs = s?.quantity ?? ZERO;
-        const boxes = hasValidUnitsPerBox(x) ? Number(pcs.div(x.unitsPerBox).toFixed(2)) : null;
         return [
           x.sku,
           x.product.name,
           x.product.category.name,
           x.unitsPerBox.toNumber(),
           pcs.toNumber(),
-          boxes,
           (d?.quantity ?? ZERO).toNumber(),
           x.lowStockLevel.toNumber(),
           ...(full ? [n(s?.value), n(d?.value)] : []),
@@ -188,10 +185,10 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
       return {
         key,
         title,
-        columns: [text("SKU"), text("Product"), text("Category"), num("Pcs / box"), num("Sellable pcs"), num("Sellable boxes"), num("Damaged pcs"), num("Low level (boxes)"), ...(full ? [money("Sellable value"), money("Damaged value")] : [])],
+        columns: [text("SKU"), text("Product"), text("Category"), num("Pcs / box"), num("Sellable pcs"), num("Damaged pcs"), num("Low level (pcs)"), ...(full ? [money("Sellable value"), money("Damaged value")] : [])],
         rows,
         totals: full
-          ? ["Total", null, null, null, null, null, null, null, n(sum(values.filter((r) => r.bucket === "SELLABLE").map((r) => r.value))), n(sum(values.filter((r) => r.bucket === "DAMAGED").map((r) => r.value)))]
+          ? ["Total", null, null, null, null, null, null, n(sum(values.filter((r) => r.bucket === "SELLABLE").map((r) => r.value))), n(sum(values.filter((r) => r.bucket === "DAMAGED").map((r) => r.value)))]
           : undefined,
       };
     }

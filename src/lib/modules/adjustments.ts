@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { UserFacingError } from "@/lib/errors";
 import { ZERO, roundUnitCost } from "@/lib/money";
-import { safeFormatPieces as formatPieces } from "@/lib/ledger";
+import { formatPieces } from "@/lib/ledger";
 import { parseInput } from "@/lib/entries/access";
 import type { EntryActor } from "@/lib/entries/types";
 import {
@@ -77,7 +77,7 @@ export async function saveAdjustment(actor: EntryActor, input: unknown, existing
       for (const i of removals) {
         const have = available.get(`${i.variantId}|${i.batch}`) ?? ZERO;
         if (have.lt(i.quantity.negated())) {
-          throw new UserFacingError(`${i.label}: only ${formatPieces(have, i.cfg)} on hand to remove.`);
+          throw new UserFacingError(`${i.label}: only ${formatPieces(have)} on hand to remove.`);
         }
       }
     }

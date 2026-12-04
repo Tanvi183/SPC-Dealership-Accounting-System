@@ -23,11 +23,11 @@ export function TrendChart({ data, currency }: { data: TrendPoint[]; currency: s
     <div className="h-64 w-full" role="img" aria-label="Sales and expenses over the selected period">
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-          <CartesianGrid stroke="#e2e8f0" vertical={false} />
-          <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: "#64748b" }} tickLine={false} axisLine={{ stroke: "#cbd5e1" }} minTickGap={16} />
-          <YAxis tickFormatter={compact} tick={{ fontSize: 11, fill: "#64748b" }} tickLine={false} axisLine={false} width={48} />
-          <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ fontSize: 12, borderRadius: 8 }} cursor={{ stroke: "#94a3b8" }} />
-          <Legend wrapperStyle={{ fontSize: 12, color: "#334155" }} />
+          <CartesianGrid stroke="var(--color-slate-200)" vertical={false} />
+          <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: "var(--color-slate-500)" }} tickLine={false} axisLine={{ stroke: "var(--color-slate-300)" }} minTickGap={16} />
+          <YAxis tickFormatter={compact} tick={{ fontSize: 11, fill: "var(--color-slate-500)" }} tickLine={false} axisLine={false} width={48} />
+          <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ fontSize: 12, borderRadius: 8, background: "var(--surface)", border: "1px solid var(--color-slate-200)", color: "var(--color-slate-900)" }} labelStyle={{ color: "var(--color-slate-700)" }} cursor={{ stroke: "var(--color-slate-400)" }} />
+          <Legend wrapperStyle={{ fontSize: 12, color: "var(--color-slate-700)" }} />
           <Line type="monotone" dataKey="sales" name="Sales" stroke={SALES} strokeWidth={2} dot={data.length < 40 ? { r: 4 } : false} activeDot={{ r: 5 }} />
           <Line type="monotone" dataKey="expenses" name="Expenses" stroke={EXPENSES} strokeWidth={2} dot={data.length < 40 ? { r: 4 } : false} activeDot={{ r: 5 }} />
         </LineChart>

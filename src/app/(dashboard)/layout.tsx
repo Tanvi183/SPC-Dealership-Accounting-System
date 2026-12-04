@@ -1,7 +1,8 @@
 import { requireSession } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { countPendingEntries } from "@/lib/entries/pending";
-import { getNavItemsForRole } from "@/lib/permissions";
+import { getNavItemsForRole, hasPermission } from "@/lib/permissions";
+import { getBusinessTimeZone } from "@/lib/settings";
 import { DashboardShell } from "@/components/dashboard-shell";
 
 async function getPendingCount(userId: string, role: "ADMIN" | "MANAGER" | "SHAREHOLDER") {
@@ -32,12 +33,23 @@ async function getBusinessName() {
   }
 }
 
+/** "Thu, 3 Dec 2026" in the business time zone (not the server's or the browser's). */
+async function getTodayLabel() {
+  try {
+    const timeZone = await getBusinessTimeZone();
+    return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date());
+  } catch {
+    return "";
+  }
+}
+
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const navItems = getNavItemsForRole(session.user.role);
-  const [pendingCount, businessName] = await Promise.all([
+  const [pendingCount, businessName, todayLabel] = await Promise.all([
     getPendingCount(session.user.id, session.user.role),
     getBusinessName(),
+    getTodayLabel(),
   ]);
 
   return (
@@ -50,6 +62,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
       navItems={navItems}
       pendingCount={pendingCount}
       businessName={businessName}
+      canCreate={hasPermission(session.user.role, "entries:create")}
+      todayLabel={todayLabel}
     >
       {children}
     </DashboardShell>

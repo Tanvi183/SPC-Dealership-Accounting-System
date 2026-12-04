@@ -33,12 +33,11 @@ describe("stock lookup helpers", () => {
   });
 
   it("derives stock status from available vs low-stock level", () => {
-    // low-stock level is in boxes; stock is in pieces (10 pcs per box)
-    const config = { unitsPerBox: 10, sqftPerBox: "21.5" };
-    expect(stockStatus(dec(0), dec(10), config)).toBe("OUT");
-    expect(stockStatus(dec(-1), dec(10), config)).toBe("OUT");
-    expect(stockStatus(dec(100), dec(10), config)).toBe("LOW");
-    expect(stockStatus(dec(101), dec(10), config)).toBe("IN_STOCK");
+    // both stock and the low-stock level are in pieces
+    expect(stockStatus(dec(0), dec(100))).toBe("OUT");
+    expect(stockStatus(dec(-1), dec(100))).toBe("OUT");
+    expect(stockStatus(dec(100), dec(100))).toBe("LOW");
+    expect(stockStatus(dec(101), dec(100))).toBe("IN_STOCK");
   });
 
   it("describes variant attributes", () => {
@@ -75,7 +74,7 @@ describe("searchStock", () => {
   it("puts the exact code first, sums batches and reports status", async () => {
     prismaMock.variant.findMany.mockResolvedValue([
       variant("v2", "TL-1010", "TL-1010-A", "Marble"),
-      variant("v1", "TL-101", "TL-101-A", "Grey Tile", 10),
+      variant("v1", "TL-101", "TL-101-A", "Grey Tile", 100),
     ]);
     prismaMock.stockMovement.groupBy.mockResolvedValue([
       { variantId: "v1", batch: "B1", _sum: { quantity: "60" } },
@@ -86,12 +85,12 @@ describe("searchStock", () => {
     expect(res.results.map((r) => r.variantId)).toEqual(["v1", "v2"]);
     const [first, second] = res.results;
     expect(first.available).toBe("85");
-    expect(first.availableLabel).toBe("8 box + 5 pcs");
-    expect(first.availableSqft).toBe("91.49");
+    expect(first.availableLabel).toBe("85 pcs");
+    expect(first.boxNote).toBe("≈ 8 box + 5 pcs");
     expect(first.status).toBe("LOW");
     expect(first.batches).toEqual([
-      { batch: "B1", quantity: "60", label: "6 box" },
-      { batch: "B2", quantity: "25", label: "2 box + 5 pcs" },
+      { batch: "B1", quantity: "60", label: "60 pcs" },
+      { batch: "B2", quantity: "25", label: "25 pcs" },
     ]);
     expect(first.attributes).toBe("60x60");
     expect(second.available).toBe("0");

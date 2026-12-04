@@ -24,7 +24,7 @@ export default async function NewAdjustmentPage({ searchParams }: { searchParams
   }
   return (
     <div className="max-w-5xl">
-      <PageHeader title={edit ? "Fix and resubmit adjustment" : "New stock adjustment"} description="Quantities in box, pieces or sq ft (stored as whole pieces)." />
+      <PageHeader title={edit ? "Fix and resubmit adjustment" : "New stock adjustment"} description="Quantities in boxes or pieces (stored as whole pieces)." />
       <AdjustmentForm initial={initial} currency={currency} editId={edit} isAdmin={session.user.role === "ADMIN"} />
     </div>
   );

@@ -74,7 +74,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
             <td className={td}>
               {i.entryQuantity.toString()} {i.entryUnit.toLowerCase()}
             </td>
-            <td className={tdNum}>{formatPieces(i.quantity, i)}</td>
+            <td className={tdNum}>{formatPieces(i.quantity)}</td>
             {showCost && <td className={tdNum}>{formatCurrency(i.boxPrice, currency)}</td>}
             {showCost && <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>}
             {showCost && hasPermission(session.user.role, "catalog:view_cost") && (

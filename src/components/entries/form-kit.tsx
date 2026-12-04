@@ -28,31 +28,18 @@ export function Field({ label, children, hint, className }: { label: string; chi
 // Unit conversion previews (numbers; display only)
 // ---------------------------------------------------------------------------------------------
 
-export type Unit = "BOX" | "PIECE" | "SQFT";
+/** Quantities are typed and stored in whole pieces only. */
+export type Unit = "PIECE";
 
-/** Whole pieces for a typed quantity, or an error message. Mirrors src/lib/ledger.ts. */
-export function previewPieces(quantity: string, unit: Unit, unitsPerBox: number, sqftPerBox: number): { pieces?: number; error?: string } {
+/** The typed quantity as whole pieces, or an error message (empty/zero gives neither). */
+export function previewPieces(quantity: string): { pieces?: number; error?: string } {
   const q = Number(quantity);
   if (!quantity.trim() || !Number.isFinite(q) || q <= 0) return {};
-  if (unit === "PIECE") return Number.isInteger(q) ? { pieces: q } : { error: "Pieces must be whole" };
-  if (unit === "BOX") {
-    const p = Math.round(q * unitsPerBox * 1e6) / 1e6;
-    return Number.isInteger(p) ? { pieces: p } : { error: `Not a whole number of pieces (1 box = ${unitsPerBox} pcs)` };
-  }
-  if (sqftPerBox <= 0) return { error: "No sq ft size for this product" };
-  return { pieces: Math.ceil(Math.round((q * unitsPerBox * 1e6) / sqftPerBox) / 1e6) };
+  return Number.isInteger(q) ? { pieces: q } : { error: "Pieces must be a whole number" };
 }
 
-export function formatPiecesLabel(pieces: number, unitsPerBox: number): string {
-  if (unitsPerBox <= 1) return `${pieces} pcs`;
-  const sign = pieces < 0 ? "-" : "";
-  const abs = Math.abs(pieces);
-  const boxes = Math.floor(abs / unitsPerBox);
-  const loose = abs - boxes * unitsPerBox;
-  const parts = [];
-  if (boxes) parts.push(`${boxes} box`);
-  if (loose || !boxes) parts.push(`${loose} pcs`);
-  return sign + parts.join(" + ");
+export function formatPiecesLabel(pieces: number): string {
+  return `${pieces.toLocaleString("en-US")} pcs`;
 }
 
 export function money(n: number): string {
@@ -171,7 +158,7 @@ export function VariantPicker({ onSelect }: { onSelect: (v: VariantOption) => vo
                   <span className="text-slate-700">{r.productName}</span>
                   {r.attributes && <span className="block text-xs text-slate-500">{r.attributes}</span>}
                 </span>
-                <span className="shrink-0 text-xs text-slate-500">{formatPiecesLabel(r.available, r.unitsPerBox)}</span>
+                <span className="shrink-0 text-xs text-slate-500">{formatPiecesLabel(r.available)}</span>
               </button>
             </li>
           ))}
@@ -205,7 +192,7 @@ export function newLine(partial: Partial<LineState> = {}): LineState {
     key: `l${Date.now()}${lineSeq}`,
     variant: null,
     batch: "",
-    unit: "BOX",
+    unit: "PIECE",
     quantity: "",
     boxPrice: "",
     discount: "",
@@ -221,7 +208,7 @@ export type LineMode = "stock-in" | "sale" | "adjustment";
 /** Value preview of a line: price x pieces / pieces-per-box - discount. */
 export function lineAmount(line: LineState): number | null {
   if (!line.variant) return null;
-  const { pieces } = previewPieces(line.quantity, line.unit, line.variant.unitsPerBox, line.variant.sqftPerBox);
+  const { pieces } = previewPieces(line.quantity);
   const price = Number(line.boxPrice);
   if (pieces === undefined || !Number.isFinite(price)) return null;
   const gross = Math.round(((price * pieces) / line.variant.unitsPerBox) * 100) / 100;
@@ -255,7 +242,7 @@ export function LineEditor({
     <div className="space-y-3">
       {lines.map((line, idx) => {
         const v = line.variant;
-        const preview = v ? previewPieces(line.quantity, line.unit, v.unitsPerBox, v.sqftPerBox) : {};
+        const preview = v ? previewPieces(line.quantity) : {};
         const batchInfo = v?.batches.find((b) => b.batch === line.batch);
         const amount = lineAmount(line);
         const overStock =
@@ -280,8 +267,8 @@ export function LineEditor({
                   <span className="font-mono text-xs font-semibold">{v.sku}</span> {v.productName}
                   {v.attributes && <span className="text-slate-500"> · {v.attributes}</span>}
                   <span className="block text-xs text-slate-500">
-                    1 box = {v.unitsPerBox} pcs{v.sqftPerBox > 1 ? ` = ${v.sqftPerBox} sq ft` : ""} · in stock{" "}
-                    {formatPiecesLabel(v.available, v.unitsPerBox)}
+                    In stock {formatPiecesLabel(v.available)}
+                    {v.unitsPerBox > 1 && <span className="text-slate-400"> (1 box = {v.unitsPerBox} pcs)</span>}
                   </span>
                 </span>
                 <button type="button" onClick={() => update(line.key, { variant: null })} className="text-xs font-medium text-indigo-700 hover:underline">
@@ -313,13 +300,13 @@ export function LineEditor({
                   </>
                 )}
 
-                <Field label="Batch / lot" hint={mode === "sale" && batchInfo ? `Available ${formatPiecesLabel(batchInfo.quantity, v.unitsPerBox)}` : undefined}>
+                <Field label="Batch / lot" hint={mode === "sale" && batchInfo ? `Available ${formatPiecesLabel(batchInfo.quantity)}` : undefined}>
                   {mode === "sale" ? (
                     <select value={line.batch} onChange={(e) => update(line.key, { batch: e.target.value })} className={inputCls}>
                       {v.batches.length === 0 && <option value="">No stock</option>}
                       {v.batches.map((b) => (
                         <option key={b.batch || "none"} value={b.batch}>
-                          {(b.batch || "No batch") + ` — ${formatPiecesLabel(b.quantity, v.unitsPerBox)}`}
+                          {(b.batch || "No batch") + ` — ${formatPiecesLabel(b.quantity)}`}
                         </option>
                       ))}
                     </select>
@@ -341,24 +328,14 @@ export function LineEditor({
                   )}
                 </Field>
 
-                <Field
-                  label="Quantity"
-                  hint={preview.error ?? (preview.pieces !== undefined ? `= ${formatPiecesLabel(preview.pieces, v.unitsPerBox)}` : undefined)}
-                >
-                  <div className="flex gap-1.5">
-                    <input
-                      inputMode="decimal"
-                      value={line.quantity}
-                      onChange={(e) => update(line.key, { quantity: e.target.value })}
-                      className={cn(inputCls, overStock && "border-red-400")}
-                      placeholder="0"
-                    />
-                    <select value={line.unit} onChange={(e) => update(line.key, { unit: e.target.value as Unit })} className={cn(inputCls, "w-24")}>
-                      <option value="BOX">Box</option>
-                      <option value="PIECE">Pcs</option>
-                      {v.sqftPerBox > 1 && <option value="SQFT">Sq ft</option>}
-                    </select>
-                  </div>
+                <Field label="Quantity (pieces)" hint={preview.error}>
+                  <input
+                    inputMode="numeric"
+                    value={line.quantity}
+                    onChange={(e) => update(line.key, { quantity: e.target.value })}
+                    className={cn(inputCls, overStock && "border-red-400")}
+                    placeholder="0"
+                  />
                 </Field>
 
                 {(mode === "sale" || mode === "stock-in") && (

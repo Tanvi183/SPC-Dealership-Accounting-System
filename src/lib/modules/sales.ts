@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { UserFacingError } from "@/lib/errors";
 import { ZERO, roundMoney, sum } from "@/lib/money";
-import { safeFormatPieces as formatPieces } from "@/lib/ledger";
+import { formatPieces } from "@/lib/ledger";
 import { parseInput } from "@/lib/entries/access";
 import type { EntryActor } from "@/lib/entries/types";
 import {
@@ -83,7 +83,7 @@ export async function saveSale(actor: EntryActor, input: unknown, existingId?: s
           short
             .map((i) => {
               const have = available.get(`${i.variantId}|${i.batch}`) ?? ZERO;
-              return `${i.label} has ${formatPieces(have, i)} (needs ${formatPieces(i.quantity, i)})`;
+              return `${i.label} has ${formatPieces(have)} (needs ${formatPieces(i.quantity)})`;
             })
             .join("; ") +
           "."

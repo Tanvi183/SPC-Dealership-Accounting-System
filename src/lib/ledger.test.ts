@@ -8,6 +8,7 @@ import {
   calculateWeightedAverageCost,
   convertToPieces,
   distributeProfitToPartners,
+  boxNote,
   formatPieces,
   isLowStock,
   pricePerPiece,
@@ -81,7 +82,7 @@ describe("Ledger, unit conversion & financial formulas (Section 5)", () => {
     expect(stock.toString()).toBe("0");
   });
 
-  it("splits pieces into boxes + loose pieces for display and checks low stock in boxes", () => {
+  it("shows stock in pieces (box count only as a note) and checks low stock in pieces", () => {
     const config = { unitsPerBox: 10, sqftPerBox: 25 };
     const out = splitPieces(23, config);
     expect([out.boxes, out.loosePieces, out.boxesExact, out.sqft].map((d) => d.toString())).toEqual([
@@ -90,13 +91,20 @@ describe("Ledger, unit conversion & financial formulas (Section 5)", () => {
       "2.3",
       "57.5",
     ]);
-    expect(formatPieces(23, config)).toBe("2 box + 3 pcs");
-    expect(formatPieces(20, config)).toBe("2 box");
-    expect(formatPieces(0, config)).toBe("0 pcs");
+    expect(formatPieces(23)).toBe("23 pcs");
+    expect(formatPieces(1250)).toBe("1,250 pcs");
+    expect(formatPieces(0)).toBe("0 pcs");
+    // the box count is only a reference note
+    expect(boxNote(23, config)).toBe("≈ 2 box + 3 pcs");
+    expect(boxNote(20, config)).toBe("≈ 2 box");
+    expect(boxNote(9, config)).toBeNull();
+    expect(boxNote(50, { unitsPerBox: 1 })).toBeNull();
+    expect(boxNote(50, { unitsPerBox: "2.5" })).toBeNull();
     expect(pricePerPiece("2500", config).toString()).toBe("250");
     expect(pricePerPiece("1000", { unitsPerBox: 3, sqftPerBox: 1 }).toString()).toBe("333.3333");
-    expect(isLowStock(30, 3, config)).toBe(true);
-    expect(isLowStock(31, 3, config)).toBe(false);
+    // low-stock level is in pieces
+    expect(isLowStock(30, 30)).toBe(true);
+    expect(isLowStock(31, 30)).toBe(false);
   });
 
   it("computes sellable and damaged stock from approved movements", () => {

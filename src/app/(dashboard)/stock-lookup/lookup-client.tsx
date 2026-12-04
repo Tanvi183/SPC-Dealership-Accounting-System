@@ -26,11 +26,6 @@ function readRecent(): string[] {
   }
 }
 
-function formatSqft(value: string): string {
-  const n = Number(value);
-  return Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: 2 }) : value;
-}
-
 function ResultCard({
   item,
   currency,
@@ -41,7 +36,6 @@ function ResultCard({
   expanded: boolean;
 }) {
   const status = STATUS_STYLE[item.status];
-  const sqft = item.availableSqft ? formatSqft(item.availableSqft) : null;
   const piecesPerBox = Number(item.unitsPerBox);
   const namedBatches = item.batches.filter((b) => b.batch !== "");
 
@@ -77,9 +71,14 @@ function ResultCard({
             {item.availableLabel}
           </dd>
           <dd className="text-xs text-slate-500">
-            {piecesPerBox > 1 && <>{Number(item.available).toLocaleString("en-US")} pcs total · </>}
-            1 box = {item.unitsPerBox} pcs
-            {sqft && <> · ≈ {sqft} sq ft</>}
+            {piecesPerBox > 1 ? (
+              <>
+                1 box = {item.unitsPerBox} pcs
+                {item.boxNote && <> · {item.boxNote}</>}
+              </>
+            ) : (
+              <>Counted in pieces</>
+            )}
           </dd>
         </div>
         <div>

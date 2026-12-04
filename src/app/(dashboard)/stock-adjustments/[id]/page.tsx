@@ -62,7 +62,6 @@ export default async function AdjustmentDetailPage({ params }: { params: Promise
         }
       >
         {doc.items.map((i) => {
-          const cfg = { unitsPerBox: i.unitsPerBox, sqftPerBox: i.variant.sqftPerBox };
           const add = i.quantity.isPositive();
           return (
             <tr key={i.id}>
@@ -73,7 +72,7 @@ export default async function AdjustmentDetailPage({ params }: { params: Promise
               <td className={td}>{i.batch || "—"}</td>
               <td className={td}>{i.bucket === "SELLABLE" ? "Sellable" : "Damaged"}</td>
               <td className={`${td} font-semibold ${add ? "text-emerald-700" : "text-red-700"}`}>{add ? "Add" : "Remove"}</td>
-              <td className={tdNum}>{formatPieces(i.quantity.abs(), cfg)}</td>
+              <td className={tdNum}>{formatPieces(i.quantity.abs())}</td>
               {showCost && <td className={tdNum}>{i.unitCost ? i.unitCost.toFixed(4) : "on approval"}</td>}
               {showCost && <td className={tdNum}>{i.unitCost ? formatCurrency(i.unitCost.times(i.quantity), currency) : "—"}</td>}
             </tr>

@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ZERO, dec } from "@/lib/money";
-import { safeFormatPieces } from "@/lib/ledger";
+import { formatPieces } from "@/lib/ledger";
 import { describeAttributes } from "@/lib/stock-lookup";
 import { PageHeader } from "@/components/page-header";
 import { Card, Pager, Stat, Table, td, tdNum, th } from "@/components/entries/ui";
@@ -87,8 +87,8 @@ export default async function VariantLedgerPage({
         description={`${variant.product.name}${describeAttributes(variant.attributes) ? ` · ${describeAttributes(variant.attributes)}` : ""}`}
       />
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Sellable" value={safeFormatPieces(sellable, variant)} />
-        <Stat label="Damaged" value={safeFormatPieces(damaged, variant)} tone={damaged.gt(0) ? "red" : undefined} />
+        <Stat label="Sellable" value={formatPieces(sellable)} />
+        <Stat label="Damaged" value={formatPieces(damaged)} tone={damaged.gt(0) ? "red" : undefined} />
         <Stat label="Pieces per box" value={variant.unitsPerBox.toString()} />
       </div>
       <Card title="By batch">
@@ -99,7 +99,7 @@ export default async function VariantLedgerPage({
             .map((b) => (
               <span key={`${b.batch}|${b.bucket}`} className="rounded-lg border border-slate-200 px-2.5 py-1">
                 {b.batch || "no batch"} · {b.bucket === "SELLABLE" ? "sellable" : "damaged"}:{" "}
-                <span className="font-semibold">{safeFormatPieces(dec(b._sum.quantity ?? 0), variant)}</span>
+                <span className="font-semibold">{formatPieces(dec(b._sum.quantity ?? 0))}</span>
               </span>
             ))}
         </div>
@@ -136,10 +136,10 @@ export default async function VariantLedgerPage({
             <td className={td}>{m.batch || "—"}</td>
             <td className={`${tdNum} ${m.quantity.isNegative() ? "text-red-700" : "text-emerald-700"}`}>
               {m.quantity.isNegative() ? "−" : "+"}
-              {safeFormatPieces(m.quantity.abs(), variant)}
+              {formatPieces(m.quantity.abs())}
             </td>
             {canCost && <td className={tdNum}>{formatCurrency(m.unitCost, currency)}</td>}
-            <td className={tdNum}>{safeFormatPieces(m.balance, variant)}</td>
+            <td className={tdNum}>{formatPieces(m.balance)}</td>
             <td className={td}>
               {SOURCE_HREF[m.sourceType] ? (
                 <Link href={`${SOURCE_HREF[m.sourceType]}/${m.sourceId}`} className="text-indigo-700 hover:underline">

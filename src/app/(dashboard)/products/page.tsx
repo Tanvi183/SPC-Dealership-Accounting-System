@@ -152,13 +152,13 @@ export default async function ProductsPage() {
   return (
     <div>
       <PageHeader
-        title="Product Catalog"
+        title="Products"
         description={
           canManage
-            ? "Manage Categories (with custom fields), Products/Designs, and Variants with box/piece/sq ft conversion and price history."
+            ? "Category → product (design) → colour variants. Click a product to see and manage its variants."
             : canRequestChange
-              ? "View SPC categories, designs, and unit conversions, or submit structured catalog & price change requests for Admin approval."
-              : "View-only catalog of SPC categories, designs, variants, unit conversions, and current prices."
+              ? "Browse products and prices. Changes you suggest go to the Admin for approval."
+              : "Browse products, variants and current prices."
         }
       />
       {loadError && <LoadErrorBanner what="the product catalog" />}

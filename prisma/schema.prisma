@@ -170,6 +170,7 @@ model Variant {
   purchasePrice Decimal   @map("purchase_price") @db.Decimal(14, 2)
   sellingPrice  Decimal   @map("selling_price") @db.Decimal(14, 2)
   // Threshold in BOXES (compared as pieces < level x unitsPerBox).
+  /// In PIECES (it was boxes before migration 20261204000000_low_stock_in_pieces).
   lowStockLevel Decimal   @default(10) @map("low_stock_level") @db.Decimal(14, 4)
   isActive      Boolean   @default(true) @map("is_active")
   deletedAt     DateTime? @map("deleted_at")
