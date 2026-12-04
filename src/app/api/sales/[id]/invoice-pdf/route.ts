@@ -49,7 +49,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       product: `${i.variant.sku} ${i.variant.product.name}`,
       batch: i.batch || "-",
       qty: formatPieces(i.quantity),
-      rate: money(i.boxPrice),
+      rate: money(i.unitPrice),
       discount: i.discount.isZero() ? "-" : money(i.discount),
       total: money(i.lineTotal),
     })),

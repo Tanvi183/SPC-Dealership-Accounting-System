@@ -35,6 +35,7 @@ import {
   updateVariantSchema,
 } from "@/lib/validators";
 import { getRequestIp } from "@/lib/audit";
+import { RECEIPT_PATH } from "@/lib/receipts";
 import { unitsPerBoxChangeBlocked } from "@/lib/stock-ledger";
 import { hasValidUnitsPerBox } from "@/lib/ledger";
 
@@ -864,6 +865,42 @@ export async function updateVariantPricesAction(
     return { ok: true };
   } catch (error) {
     return handleCatalogError(error, "Failed to update variant prices.");
+  }
+}
+
+/** Admin-only: set a variant's barcode and photo (non-financial details, no approval needed). */
+export async function updateVariantExtrasAction(variantId: string, barcodeInput: string, imageUrlInput: string): Promise<CatalogActionResult> {
+  try {
+    const session = await requirePermission("catalog:manage");
+    const barcode = barcodeInput.trim();
+    const imageUrl = imageUrlInput.trim();
+    if (barcode && !/^[A-Za-z0-9._\- ]{1,64}$/.test(barcode)) return { ok: false, error: "Barcode can use letters, numbers, spaces, dots, dashes (max 64)." };
+    if (imageUrl && !RECEIPT_PATH.test(imageUrl)) return { ok: false, error: "Upload the photo with the Upload button." };
+    const ip = await getRequestIp();
+    await prisma.$transaction(async (tx) => {
+      const current = await tx.variant.findFirst({ where: { id: variantId, isActive: true, deletedAt: null } });
+      if (!current) throw new BusinessRuleError("Variant not found or inactive.");
+      if (barcode) {
+        const clash = await tx.variant.findFirst({ where: { barcode: { equals: barcode, mode: "insensitive" }, NOT: { id: variantId } }, select: { sku: true } });
+        if (clash) throw new BusinessRuleError(`That barcode is already used by ${clash.sku}.`);
+      }
+      await tx.variant.update({ where: { id: variantId }, data: { barcode: barcode || null, imageUrl: imageUrl || null } });
+      await tx.auditLog.create({
+        data: {
+          userId: session.user.id,
+          action: "VARIANT_EXTRAS_UPDATED",
+          entity: "Variant",
+          entityId: variantId,
+          before: { barcode: current.barcode, imageUrl: current.imageUrl },
+          after: { barcode: barcode || null, imageUrl: imageUrl || null },
+          ip,
+        },
+      });
+    });
+    revalidateCatalog();
+    return { ok: true };
+  } catch (error) {
+    return handleCatalogError(error, "Failed to save barcode and photo.");
   }
 }
 

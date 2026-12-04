@@ -37,7 +37,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const canCost = hasPermission(session.user.role, "catalog:view_cost");
   const cogs = sale.items.reduce((a, i) => a.plus(i.quantity.times(i.costAtSale ?? 0)), roundMoney(0));
   const balance = sale.status === "APPROVED" ? await invoiceBalance(prisma, sale.id) : null;
-  const priceChanged = sale.items.some((i) => !i.boxPrice.equals(i.listBoxPrice) || !i.discount.isZero());
+  const priceChanged = sale.items.some((i) => !i.unitPrice.equals(i.listUnitPrice) || !i.discount.isZero());
 
   return (
     <div className="max-w-5xl space-y-5">
@@ -93,8 +93,8 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
             <th className={th}>Product</th>
             <th className={th}>Batch</th>
             <th className={`${th} text-right`}>Quantity</th>
-            <th className={`${th} text-right`}>List / box</th>
-            <th className={`${th} text-right`}>Price / box</th>
+            <th className={`${th} text-right`}>List / pc</th>
+            <th className={`${th} text-right`}>Price / pc</th>
             <th className={`${th} text-right`}>Discount</th>
             <th className={`${th} text-right`}>Amount</th>
             {canCost && <th className={`${th} text-right`}>Cost / pc</th>}
@@ -114,9 +114,9 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                 entered {i.entryQuantity.toString()} {i.entryUnit.toLowerCase()}
               </span>
             </td>
-            <td className={tdNum}>{formatCurrency(i.listBoxPrice, currency)}</td>
-            <td className={`${tdNum} ${i.boxPrice.equals(i.listBoxPrice) ? "" : "font-semibold text-amber-700"}`}>
-              {formatCurrency(i.boxPrice, currency)}
+            <td className={tdNum}>{formatCurrency(i.listUnitPrice, currency)}</td>
+            <td className={`${tdNum} ${i.unitPrice.equals(i.listUnitPrice) ? "" : "font-semibold text-amber-700"}`}>
+              {formatCurrency(i.unitPrice, currency)}
             </td>
             <td className={tdNum}>{i.discount.isZero() ? "—" : formatCurrency(i.discount, currency)}</td>
             <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>

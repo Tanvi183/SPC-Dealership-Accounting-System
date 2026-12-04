@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   let session;
   try {
-    session = await requirePermission("entries:create");
+    session = await requirePermission(new URL(req.url).searchParams.get("kind") === "photo" ? "catalog:manage" : "entries:create");
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return NextResponse.json({ error: error.message }, { status: error.message.startsWith("Authentication") ? 401 : 403 });
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const type = sniffReceiptType(bytes);
   if (!type) return NextResponse.json({ error: "Only JPG, PNG, WebP or PDF files are allowed." }, { status: 415 });
   const row = await prisma.receipt.create({
-    data: { data: bytes, contentType: type, size: bytes.length, fileName: file.name.slice(0, 120), createdById: session.user.id },
+    data: { data: bytes, contentType: type, size: bytes.length, fileName: file.name.slice(0, 120), kind: new URL(req.url).searchParams.get("kind") === "photo" ? "PHOTO" : "RECEIPT", createdById: session.user.id },
     select: { id: true },
   });
   return NextResponse.json({ url: `/api/receipts/${row.id}` });

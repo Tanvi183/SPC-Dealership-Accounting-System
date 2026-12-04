@@ -12,6 +12,8 @@ export interface VariantPriceHistoryRow {
 export interface CatalogVariantNode {
   id: string;
   sku: string;
+  barcode: string | null;
+  imageUrl: string | null;
   baseUnit: "PIECE";
   unitsPerBox: number;
   sqftPerBox: number;
@@ -54,7 +56,7 @@ export interface ArchivedCatalogItem {
 export type CatalogEntity = ArchivedCatalogItem["entity"];
 export type PriceUnit = "BOX" | "PIECE";
 
-/** Box price shown per box or per piece (display only; stored maths is Decimal on the server). */
-export function priceIn(unit: PriceUnit, boxPrice: number, unitsPerBox: number): number {
-  return unit === "PIECE" && unitsPerBox > 0 ? boxPrice / unitsPerBox : boxPrice;
+/** Prices are stored per piece; show them per piece or per box (display only; real maths is Decimal on the server). */
+export function priceIn(unit: PriceUnit, unitPrice: number, unitsPerBox: number): number {
+  return unit === "BOX" && unitsPerBox > 0 ? unitPrice * unitsPerBox : unitPrice;
 }

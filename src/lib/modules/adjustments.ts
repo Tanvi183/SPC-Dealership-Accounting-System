@@ -33,7 +33,7 @@ export const adjustmentSchema = z.object({
         direction: z.enum(["ADD", "REMOVE"]),
         unit: entryUnitSchema,
         quantity: quantitySchema,
-        /** Optional cost per box for added stock (blank = average cost). */
+        /** Optional cost per piece for added stock (blank = average cost). */
         boxCost: z
           .union([z.string(), z.number(), z.undefined(), z.null()])
           .transform((v) => (v === undefined || v === null || String(v).trim() === "" ? undefined : String(v)))

@@ -84,6 +84,8 @@ export default async function ProductsPage() {
         variants: p.variants.map((v) => ({
           id: v.id,
           sku: v.sku,
+          barcode: v.barcode,
+          imageUrl: v.imageUrl,
           baseUnit: "PIECE",
           unitsPerBox: Number(v.unitsPerBox),
           sqftPerBox: Number(v.sqftPerBox),

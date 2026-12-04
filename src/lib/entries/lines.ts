@@ -20,8 +20,7 @@ import { moneyAmountSchema, quantitySchema } from "@/lib/validators";
  *
  * - Users type a quantity in whole PIECES. (Older entries may have been typed in boxes or sq ft;
  *   resolveQuantity still converts those.)
- * - Prices are typed per BOX. A line total is boxPrice x pieces / piecesPerBox, rounded once to
- *   money, so 2 box + 3 pcs at 1,000/box (10 pcs) = 2,300.00 exactly.
+ * - Prices are typed per PIECE. A line total is price x pieces, rounded once to money.
  * - Each line keeps the variant's conversion at the time of entry, so later catalog edits never
  *   change an old document.
  */
@@ -69,9 +68,9 @@ export function resolveQuantity(variant: LineVariant, unit: EntryUnit, quantity:
   }
 }
 
-/** Value of `pieces` at a per-box price, rounded once to money. */
-export function lineValue(boxPrice: DecimalLike, pieces: DecimalLike, unitsPerBox: DecimalLike): Decimal {
-  return roundMoney(dec(boxPrice).times(dec(pieces)).div(dec(unitsPerBox)));
+/** Value of `pieces` at a per-piece price, rounded once to money. */
+export function lineValue(unitPrice: DecimalLike, pieces: DecimalLike): Decimal {
+  return roundMoney(dec(unitPrice).times(dec(pieces)));
 }
 
 /**

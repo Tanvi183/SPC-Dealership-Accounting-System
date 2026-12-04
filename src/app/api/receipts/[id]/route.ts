@@ -18,7 +18,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
   const { id } = await params;
   const r = await prisma.receipt.findUnique({ where: { id } });
-  if (!r || (session.user.role === "MANAGER" && r.createdById !== session.user.id)) {
+  if (!r || (r.kind !== "PHOTO" && session.user.role === "MANAGER" && r.createdById !== session.user.id)) {
     return NextResponse.json({ error: "Receipt not found" }, { status: 404 });
   }
   return new NextResponse(Buffer.from(r.data), {

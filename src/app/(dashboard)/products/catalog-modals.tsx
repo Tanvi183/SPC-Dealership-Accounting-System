@@ -46,17 +46,17 @@ export function ModalShell({
       aria-modal="true"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className={`w-full ${wide ? "max-w-2xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white shadow-xl`}>
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+      <div className={`w-full ${wide ? "max-w-4xl" : "max-w-xl"} rounded-2xl border border-slate-200 bg-white shadow-xl`}>
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-8 py-5">
           <div>
-            <h3 className="text-base font-bold text-slate-900">{title}</h3>
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+            <h3 className="text-xl font-bold text-slate-900">{title}</h3>
+            {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className="px-8 py-6 text-[15px] [&_input]:py-2.5 [&_select]:py-2.5">{children}</div>
       </div>
     </div>
   );
@@ -236,6 +236,7 @@ export function VariantModal({
   product,
   category,
   variant,
+  template,
   request,
   canViewCost,
   currency,
@@ -245,6 +246,8 @@ export function VariantModal({
   product: CatalogProductNode;
   category: CatalogCategoryNode;
   variant?: CatalogVariantNode;
+  /** A variant to copy from (Duplicate), when adding a new one. */
+  template?: CatalogVariantNode;
   request: boolean;
   canViewCost: boolean;
   currency: Currency;
@@ -254,15 +257,34 @@ export function VariantModal({
   const creating = !variant;
   // Admin edits change prices through "Change price" (keeps price history); every other mode asks for them here.
   const showPrices = creating || request;
-  const [perBox, setPerBox] = useState<number>(variant?.unitsPerBox ?? 12);
-  const [selling, setSelling] = useState<string>(variant ? String(variant.sellingPrice) : "");
+  // New variants start from the one being duplicated, else from the last variant in this category.
+  const lastInCategory = category.products.flatMap((p) => p.variants).at(-1);
+  const seed = variant ?? template ?? lastInCategory;
+  const [perBox, setPerBox] = useState<number>(seed?.unitsPerBox ?? 12);
+  const [selling, setSelling] = useState<string>(variant || template ? String((variant ?? template)!.sellingPrice) : "");
+  const [attrs, setAttrs] = useState<Record<string, string>>(() => {
+    if (variant) return { ...variant.attributes };
+    const copy = { ...(template?.attributes ?? {}) };
+    const first = category.fieldDefinitions[0];
+    if (first) delete copy[first.key];
+    return copy;
+  });
+  const suggestSku = (a: Record<string, string>) => {
+    const first = category.fieldDefinitions[0];
+    const part = first ? (a[first.key] ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase() : "";
+    return `${product.code.replace(/[^A-Za-z0-9]/g, "")}-${part}`;
+  };
+  const [sku, setSku] = useState<string>(variant?.sku ?? suggestSku(attrs));
+  const [skuTouched, setSkuTouched] = useState(false);
   const { busy, error, handle } = useSubmit(onSubmit);
   const sellingNum = Number(selling);
 
   const title = creating
     ? request
       ? `Request a new variant for ${product.code}`
-      : `Add variant to ${product.code}`
+      : template
+        ? `Duplicate ${template.sku}`
+        : `Add variant to ${product.code}`
     : request
       ? `Request change: ${variant.sku}`
       : `Edit variant: ${variant.sku}`;
@@ -279,7 +301,12 @@ export function VariantModal({
                   type={f.type === "number" ? "number" : "text"}
                   step={f.type === "number" ? "any" : undefined}
                   required={Boolean(f.required)}
-                  defaultValue={variant?.attributes[f.key] ?? ""}
+                  value={attrs[f.key] ?? ""}
+                  onChange={(e) => {
+                    const next = { ...attrs, [f.key]: e.target.value };
+                    setAttrs(next);
+                    if (creating && !skuTouched) setSku(suggestSku(next));
+                  }}
                   className={inputCls}
                 />
               </Field>
@@ -288,11 +315,15 @@ export function VariantModal({
         )}
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="SKU (unique code) *" hint="e.g. design code + colour code">
+          <Field label="SKU (unique code) *" hint={creating ? "Filled in from the product code and first detail; edit if you like." : "e.g. design code + colour code"}>
             <input
               name="sku"
               required
-              defaultValue={variant?.sku ?? `${product.code.replace(/[^A-Za-z0-9]/g, "")}-`}
+              value={sku}
+              onChange={(e) => {
+                setSku(e.target.value);
+                setSkuTouched(true);
+              }}
               className={`${inputCls} font-mono uppercase`}
             />
           </Field>
@@ -309,13 +340,13 @@ export function VariantModal({
             />
           </Field>
           <Field label="Low stock alert (pieces)" hint="Warn when stock falls to this.">
-            <input name="lowStockLevel" type="number" step="1" min="0" defaultValue={variant?.lowStockLevel ?? 50} className={inputCls} />
+            <input name="lowStockLevel" type="number" step="1" min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
           </Field>
         </div>
 
         {showPrices && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={`Selling price per box (${currency}) *`}>
+            <Field label={`Selling price per piece (${currency}) *`}>
               <input
                 name="sellingPrice"
                 type="number"
@@ -329,7 +360,7 @@ export function VariantModal({
             </Field>
             {(canViewCost || (creating && request)) && (
               <Field
-                label={`Purchase price per box (${currency})${creating && request ? "" : " *"}`}
+                label={`Purchase price per piece (${currency})${creating && request ? "" : " *"}`}
                 hint={creating && request ? "Optional; the Admin can fill it in." : undefined}
               >
                 <input
@@ -338,7 +369,7 @@ export function VariantModal({
                   step="0.01"
                   min="0"
                   required={!(creating && request)}
-                  defaultValue={variant?.purchasePrice ?? ""}
+                  defaultValue={(variant ?? template)?.purchasePrice ?? ""}
                   className={inputCls}
                 />
               </Field>
@@ -350,7 +381,7 @@ export function VariantModal({
           Stock is counted in pieces. 1 box = <strong>{perBox || "?"} pcs</strong>
           {showPrices && sellingNum > 0 && perBox > 0 && (
             <>
-              {" "}· selling {formatCurrency(sellingNum, currency)}/box = <strong>{formatCurrency(sellingNum / perBox, currency)}/pc</strong>
+              {" "}· selling {formatCurrency(sellingNum, currency)}/pc = <strong>{formatCurrency(sellingNum * perBox, currency)}/box</strong>
             </>
           )}
         </p>
@@ -380,12 +411,12 @@ export function PriceModal({
 }) {
   const { busy, error, handle } = useSubmit(onSubmit);
   return (
-    <ModalShell title="Change price" subtitle={`${variant.sku} · per box`} onClose={onClose}>
+    <ModalShell title="Change price" subtitle={`${variant.sku} · per piece`} onClose={onClose}>
       <form onSubmit={handle} className="space-y-4">
-        <Field label={`Purchase price per box (${currency}) *`}>
+        <Field label={`Purchase price per piece (${currency}) *`}>
           <input name="purchasePrice" type="number" step="0.01" min="0" required defaultValue={variant.purchasePrice ?? ""} className={inputCls} />
         </Field>
-        <Field label={`Selling price per box (${currency}) *`}>
+        <Field label={`Selling price per piece (${currency}) *`}>
           <input name="sellingPrice" type="number" step="0.01" min="0.01" required defaultValue={variant.sellingPrice} className={inputCls} />
         </Field>
         <p className="rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
@@ -393,6 +424,66 @@ export function PriceModal({
         </p>
         <ErrorNote error={error} />
         <Footer busy={busy} label="Save price" onCancel={onClose} />
+      </form>
+    </ModalShell>
+  );
+}
+
+export function ExtrasModal({ variant, onSubmit, onClose }: { variant: CatalogVariantNode; onSubmit: SubmitFn; onClose: () => void }) {
+  const { busy, error, handle } = useSubmit(onSubmit);
+  const [image, setImage] = useState(variant.imageUrl ?? "");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  async function upload(file: File) {
+    setUploadError(null);
+    if (file.size > 3 * 1024 * 1024) return setUploadError("The photo is larger than 3 MB.");
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/receipts?kind=photo", { method: "POST", body });
+      const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!res.ok || !json.url) throw new Error(json.error ?? "Upload failed.");
+      setImage(json.url);
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <ModalShell title="Barcode & photo" subtitle={variant.sku} onClose={onClose}>
+      <form onSubmit={handle} className="space-y-4">
+        <Field label="Barcode" hint="Scan it with a barcode reader, or type it. Used by Stock Lookup.">
+          <input name="barcode" defaultValue={variant.barcode ?? ""} maxLength={64} autoComplete="off" className={`${inputCls} font-mono`} />
+        </Field>
+        <Field label="Photo" hint="JPG, PNG or WebP, up to 3 MB.">
+          <div className="space-y-2">
+            {image && (
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={image} alt="" className="h-20 w-20 rounded-lg border border-slate-200 object-cover" />
+                <button type="button" onClick={() => setImage("")} className="text-xs font-medium text-red-700 hover:underline">
+                  Remove photo
+                </button>
+              </div>
+            )}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={uploading}
+              onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
+              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-indigo-700"
+            />
+            {uploading && <p className="text-xs text-slate-500">Uploading…</p>}
+            {uploadError && <p className="text-xs text-red-600">{uploadError}</p>}
+          </div>
+        </Field>
+        <input type="hidden" name="imageUrl" value={image} />
+        <ErrorNote error={error} />
+        <Footer busy={busy || uploading} label="Save" onCancel={onClose} />
       </form>
     </ModalShell>
   );
@@ -410,7 +501,7 @@ export function HistoryModal({
   onClose: () => void;
 }) {
   return (
-    <ModalShell title="Price history" subtitle={`${variant.sku} · per box · last 10 changes`} onClose={onClose} wide>
+    <ModalShell title="Price history" subtitle={`${variant.sku} · per piece · last 10 changes`} onClose={onClose} wide>
       {variant.priceHistory.length === 0 ? (
         <p className="py-4 text-center text-sm text-slate-500">No price changes yet.</p>
       ) : (

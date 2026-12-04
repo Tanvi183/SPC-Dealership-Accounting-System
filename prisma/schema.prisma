@@ -163,6 +163,9 @@ model Variant {
   id            String    @id @default(cuid())
   productId     String    @map("product_id")
   sku           String    @unique
+  // Optional scannable code (EAN/QR text) and a photo (a /api/receipts/... URL of kind PHOTO).
+  barcode       String?   @unique
+  imageUrl      String?   @map("image_url")
   attributes    Json      @default("{}")
   // Ledger unit: stock_movements quantities are whole PIECES (docs/BUILD_PLAN.md).
   baseUnit      String    @default("PIECE") @map("base_unit")
@@ -527,7 +530,7 @@ model StockInItem {
   // Variant conversion at the time of entry, so old documents never change.
   unitsPerBox    Decimal   @map("units_per_box") @db.Decimal(14, 4)
   sqftPerBox     Decimal   @map("sqft_per_box") @db.Decimal(14, 4)
-  boxPrice       Decimal   @map("box_price") @db.Decimal(14, 2)
+  unitPrice       Decimal   @map("unit_price") @db.Decimal(14, 2)
   lineTotal      Decimal   @map("line_total") @db.Decimal(14, 2)
   // (line total + share of transport) / pieces, set on approval.
   landedUnitCost Decimal?  @map("landed_unit_cost") @db.Decimal(14, 4)
@@ -592,8 +595,8 @@ model SaleItem {
   unitsPerBox   Decimal   @map("units_per_box") @db.Decimal(14, 4)
   sqftPerBox    Decimal   @map("sqft_per_box") @db.Decimal(14, 4)
   // Catalog selling price when entered, so the Admin sees any price change at approval.
-  listBoxPrice  Decimal   @map("list_box_price") @db.Decimal(14, 2)
-  boxPrice      Decimal   @map("box_price") @db.Decimal(14, 2)
+  listUnitPrice  Decimal   @map("list_unit_price") @db.Decimal(14, 2)
+  unitPrice      Decimal   @map("unit_price") @db.Decimal(14, 2)
   discount      Decimal   @default(0) @db.Decimal(14, 2)
   lineTotal     Decimal   @map("line_total") @db.Decimal(14, 2)
   // Weighted average cost per piece at approval (System Design 5.2).
@@ -885,6 +888,8 @@ model Receipt {
   contentType String   @map("content_type")
   size        Int
   fileName    String?  @map("file_name")
+  // RECEIPT (private to Admin/Shareholder/creator) or PHOTO (catalog photo, visible to all catalog viewers).
+  kind        String   @default("RECEIPT")
   createdById String   @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at")
 

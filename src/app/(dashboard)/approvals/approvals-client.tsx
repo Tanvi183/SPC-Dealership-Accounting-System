@@ -464,7 +464,7 @@ export function ApprovalsClient({
                 decisionModal.request.proposedChange.purchasePriceProvided === false && (
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Purchase price per box ({currency}) * <span className="font-normal text-slate-500">(the Manager left it blank)</span>
+                      Purchase price per piece ({currency}) * <span className="font-normal text-slate-500">(the Manager left it blank)</span>
                     </label>
                     <input
                       required

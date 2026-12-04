@@ -8,9 +8,11 @@ import {
   ChevronRight,
   AlertTriangle,
   Boxes,
+  Copy,
   Eye,
   FileEdit,
   History,
+  Image as ImageIcon,
   Layers,
   Package,
   Pencil,
@@ -32,6 +34,7 @@ import {
   updateCategoryAction,
   updateProductAction,
   updateVariantAction,
+  updateVariantExtrasAction,
   updateVariantPricesAction,
   type CatalogActionResult,
 } from "./actions";
@@ -46,7 +49,7 @@ import {
   type CatalogVariantNode,
   type PriceUnit,
 } from "./catalog-types";
-import { ArchiveModal, CategoryModal, HistoryModal, PriceModal, ProductModal, VariantModal, ModalShell, type SubmitFn } from "./catalog-modals";
+import { ArchiveModal, CategoryModal, ExtrasModal, HistoryModal, PriceModal, ProductModal, VariantModal, ModalShell, type SubmitFn } from "./catalog-modals";
 
 export type {
   ArchivedCatalogItem,
@@ -60,7 +63,8 @@ type Currency = "BDT" | "USD";
 type ModalState =
   | { kind: "category"; category?: CatalogCategoryNode }
   | { kind: "product"; product?: CatalogProductNode }
-  | { kind: "variant"; product: CatalogProductNode; category: CatalogCategoryNode; variant?: CatalogVariantNode }
+  | { kind: "variant"; product: CatalogProductNode; category: CatalogCategoryNode; variant?: CatalogVariantNode; template?: CatalogVariantNode }
+  | { kind: "extras"; variant: CatalogVariantNode }
   | { kind: "price"; variant: CatalogVariantNode }
   | { kind: "history"; variant: CatalogVariantNode }
   | { kind: "archive"; entity: CatalogEntity; id: string; label: string }
@@ -92,7 +96,7 @@ export function CatalogClient({
   const [query, setQuery] = useState("");
   // The first product starts open so the page is never an empty-looking list.
   const [open, setOpen] = useState<Set<string>>(() => new Set(categories[0]?.products[0] ? [categories[0].products[0].id] : []));
-  const [unit, setUnit] = useState<PriceUnit>("BOX");
+  const [unit, setUnit] = useState<PriceUnit>("PIECE");
   const [modal, setModal] = useState<ModalState>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -186,6 +190,12 @@ export function CatalogClient({
       `Price of ${variant.sku} updated.`
     );
 
+  const submitExtras = (variant: CatalogVariantNode): SubmitFn => (fd) =>
+    submitWith(
+      () => updateVariantExtrasAction(variant.id, String(fd.get("barcode") ?? ""), String(fd.get("imageUrl") ?? "")),
+      `Barcode and photo of ${variant.sku} saved.`
+    );
+
   async function restore(item: ArchivedCatalogItem) {
     setArchiveError(null);
     const err = await submitWith(() => restoreCatalogEntityAction(item.entity, item.id), `${item.entity} "${item.label}" restored.`);
@@ -263,7 +273,7 @@ export function CatalogClient({
             />
           </div>
           <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5" role="group" aria-label="Show prices per">
-            {(["BOX", "PIECE"] as const).map((u) => (
+            {(["PIECE", "BOX"] as const).map((u) => (
               <button
                 key={u}
                 type="button"
@@ -423,6 +433,7 @@ export function CatalogClient({
           product={modal.product}
           category={modal.category}
           variant={modal.variant}
+          template={modal.template}
           request={request}
           canViewCost={canViewCost}
           currency={currency}
@@ -430,6 +441,7 @@ export function CatalogClient({
           onClose={() => setModal(null)}
         />
       )}
+      {modal?.kind === "extras" && canManage && <ExtrasModal variant={modal.variant} onSubmit={submitExtras(modal.variant)} onClose={() => setModal(null)} />}
       {modal?.kind === "price" && canManage && (
         <PriceModal variant={modal.variant} currency={currency} onSubmit={submitPrice(modal.variant)} onClose={() => setModal(null)} />
       )}
@@ -727,7 +739,18 @@ function VariantTable({
         <tbody className="divide-y divide-slate-100">
           {product.variants.map((v) => (
             <tr key={v.id} className="hover:bg-slate-50/70">
-              <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold text-slate-900">{v.sku}</td>
+              <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold text-slate-900">
+                <span className="flex items-center gap-2">
+                  {v.imageUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={v.imageUrl} alt="" className="h-8 w-8 rounded object-cover" />
+                  )}
+                  <span>
+                    {v.sku}
+                    {v.barcode && <span className="block text-[10px] font-normal text-slate-400">{v.barcode}</span>}
+                  </span>
+                </span>
+              </td>
               {category.fieldDefinitions.map((f) => (
                 <td key={f.key} className="px-3 py-2 text-slate-700">
                   {v.attributes[f.key] || <span className="text-slate-300">—</span>}
@@ -756,6 +779,10 @@ function VariantTable({
               <td className="px-3 py-2">
                 <div className="flex justify-end gap-1">
                   <IconButton icon={History} label="Price history" onClick={() => onAction({ kind: "history", variant: v })} />
+                  {(canManage || canRequestChange) && (
+                    <IconButton icon={Copy} label="Duplicate variant" onClick={() => onAction({ kind: "variant", product, category, template: v })} />
+                  )}
+                  {canManage && <IconButton icon={ImageIcon} label="Barcode & photo" onClick={() => onAction({ kind: "extras", variant: v })} />}
                   {canManage && <IconButton icon={Tag} label="Change price" onClick={() => onAction({ kind: "price", variant: v })} />}
                   {(canManage || canRequestChange) && (
                     <IconButton
