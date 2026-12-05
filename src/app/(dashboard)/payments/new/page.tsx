@@ -84,7 +84,7 @@ export default async function NewPaymentPage({
         })}
         suppliers={suppliers.map((s) => {
           const payable = sBal.get(s.id)?.payable;
-          return { value: s.id, label: s.name, hint: payable && !payable.isZero() ? `payable ${formatCurrency(payable, currency)}` : s.phone ?? undefined };
+          return { value: s.id, label: s.name, hint: payable && !payable.isZero() ? (payable.gt(0) ? `payable ${formatCurrency(payable, currency)}` : `advance ${formatCurrency(payable.negated(), currency)}`) : s.phone ?? undefined };
         })}
         invoices={invoices}
         currency={currency}

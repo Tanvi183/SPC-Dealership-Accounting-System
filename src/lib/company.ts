@@ -48,6 +48,22 @@ export function nextDue(opening: Decimal, rows: Pick<LedgerRow, "date" | "debit"
   return null;
 }
 
+/**
+ * What is still unpaid on each purchase when all money paid (with deliveries and later payments)
+ * settles the oldest debt first: the opening balance, then purchases by date.
+ */
+export function unpaidByPurchase(opening: Decimal, purchases: Array<{ id: string; date: Date; amount: Decimal }>, totalPaid: Decimal): Map<string, Decimal> {
+  let left = totalPaid.minus(opening.gt(0) ? opening : ZERO).plus(opening.lt(0) ? opening.negated() : ZERO);
+  if (left.lt(0)) left = ZERO;
+  const out = new Map<string, Decimal>();
+  for (const p of [...purchases].sort((a, b) => a.date.getTime() - b.date.getTime())) {
+    const use = Decimal_min(left, p.amount);
+    out.set(p.id, p.amount.minus(use));
+    left = left.minus(use);
+  }
+  return out;
+}
+
 function Decimal_min(a: Decimal, b: Decimal): Decimal {
   return a.lt(b) ? a : b;
 }
@@ -72,7 +88,7 @@ export async function companySummary(company: { id: string; openingBalance: Deci
     rows,
     owed,
     creditLimit: limit,
-    creditUsedPct: limit.gt(0) ? Math.round(owed.div(limit).times(100).toNumber()) : null,
+    creditUsedPct: limit.gt(0) ? Math.max(0, Math.round(owed.div(limit).times(100).toNumber())) : null,
     lastPayment: last ? { date: last.date, amount: last.credit } : null,
     due: nextDue(company.openingBalance, rows, company.paymentTermsDays, company.createdAt),
   };

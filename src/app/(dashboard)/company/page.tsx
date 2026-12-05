@@ -87,7 +87,11 @@ export default async function CompanyPage() {
 
       {summary && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Tile label="Total owed" value={money(summary.owed)} tone={summary.owed.gt(0) ? "amber" : "green"} hint={summary.owed.lt(0) ? "Advance paid to the company" : "What you owe the company"} />
+          {summary.owed.lt(0) ? (
+            <Tile label="Advance with company" value={money(summary.owed.negated())} tone="green" hint="Paid in advance; used up by the next deliveries" />
+          ) : (
+            <Tile label="Total owed" value={money(summary.owed)} tone={summary.owed.gt(0) ? "amber" : "green"} hint="What you owe the company" />
+          )}
           <Tile
             label="Credit limit used"
             value={pct === null ? "No limit set" : `${pct}%`}
@@ -160,7 +164,7 @@ export default async function CompanyPage() {
                     <th className={th}>Detail</th>
                     <th className={`${th} text-right`}>Purchase</th>
                     <th className={`${th} text-right`}>Paid</th>
-                    <th className={`${th} text-right`}>Balance (you owe)</th>
+                    <th className={`${th} text-right`}>Balance (you owe / advance)</th>
                   </tr>
                 }
               >
@@ -185,7 +189,15 @@ export default async function CompanyPage() {
                     </td>
                     <td className={tdNum}>{r.debit.isZero() ? "" : money(r.debit)}</td>
                     <td className={tdNum}>{r.credit.isZero() ? "" : money(r.credit)}</td>
-                    <td className={`${tdNum} font-semibold`}>{money(r.balance)}</td>
+                    <td className={`${tdNum} font-semibold`}>
+                      {r.balance.lt(0) ? (
+                        <span className="text-emerald-700">
+                          {money(r.balance.negated())} <span className="text-xs font-medium">advance</span>
+                        </span>
+                      ) : (
+                        money(r.balance)
+                      )}
+                    </td>
                   </tr>
                 ))}
               </Table>

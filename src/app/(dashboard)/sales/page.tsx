@@ -12,14 +12,7 @@ import { visibleEntriesWhere } from "@/lib/entries/access";
 import { PAGE_SIZE, entryDateWhere, pageHref, readListParams } from "@/lib/entries/list-query";
 import { PageHeader } from "@/components/page-header";
 import { FilterBar, LinkButton, Pager, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
-
-const TABS: Array<{ label: string; status?: EntryStatus }> = [
-  { label: "All" },
-  { label: "Pending", status: "PENDING" },
-  { label: "Approved", status: "APPROVED" },
-  { label: "Rejected", status: "REJECTED" },
-  { label: "Cancelled", status: "CANCELLED" },
-];
+import { StatTile, StatusTabs } from "@/components/entries/list-kit";
 
 export default async function SalesListPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await requirePagePermission("catalog:view");
@@ -63,13 +56,6 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
   const owingCount = [...dues.values()].filter((d) => d.gt(0)).length;
   const countOf = (s?: EntryStatus) => (s ? (counts.find((c) => c.status === s)?._count ?? 0) : counts.reduce((a, c) => a + c._count, 0));
   const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);
-  const tabHref = (s?: EntryStatus) => {
-    const q = new URLSearchParams();
-    for (const [k, v] of Object.entries(p.raw)) if (v && k !== "status" && k !== "page") q.set(k, v);
-    if (s) q.set("status", s);
-    const qs = q.toString();
-    return `/sales${qs ? `?${qs}` : ""}`;
-  };
 
   return (
     <div>
@@ -86,28 +72,13 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
       />
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="Sales value" value={money(salesValue)} hint={`${approvedRows.length} approved invoice${approvedRows.length === 1 ? "" : "s"}`} />
-        <Tile label="Received" value={money(received)} hint="At sale and paid later" tone="green" />
-        <Tile label="Still due" value={money(outstanding)} hint={owingCount ? `${owingCount} invoice${owingCount === 1 ? "" : "s"} unpaid` : "Everything is paid"} tone={outstanding.gt(0) ? "amber" : "green"} />
-        <Tile label="Waiting for approval" value={String(countOf("PENDING"))} hint="Not yet counted in stock or sales" tone={countOf("PENDING") ? "amber" : undefined} />
+        <StatTile label="Sales value" value={money(salesValue)} hint={`${approvedRows.length} approved invoice${approvedRows.length === 1 ? "" : "s"}`} />
+        <StatTile label="Received" value={money(received)} hint="At sale and paid later" tone="green" />
+        <StatTile label="Still due" value={money(outstanding)} hint={owingCount ? `${owingCount} invoice${owingCount === 1 ? "" : "s"} unpaid` : "Everything is paid"} tone={outstanding.gt(0) ? "amber" : "green"} />
+        <StatTile label="Waiting for approval" value={String(countOf("PENDING"))} hint="Not yet counted in stock or sales" tone={countOf("PENDING") ? "amber" : undefined} />
       </div>
 
-      <nav className="mb-4 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs" aria-label="Filter by status">
-        {TABS.map((t) => {
-          const active = (p.status ?? undefined) === t.status;
-          return (
-            <Link
-              key={t.label}
-              href={tabHref(t.status)}
-              aria-current={active ? "page" : undefined}
-              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium ${active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              {t.label}
-              <span className={`rounded-full px-1.5 text-xs tabular-nums ${active ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{countOf(t.status)}</span>
-            </Link>
-          );
-        })}
-      </nav>
+      <StatusTabs path="/sales" raw={p.raw} current={p.status} counts={counts} />
 
       <FilterBar
         action="/sales"
@@ -169,17 +140,6 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
         })}
       </Table>
       <Pager page={p.page} pageSize={PAGE_SIZE} total={total} hrefFor={(n) => pageHref("/sales", p.raw, n)} />
-    </div>
-  );
-}
-
-function Tile({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "green" | "amber" }) {
-  const color = tone === "green" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : "text-slate-900";
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-xl font-semibold tabular-nums ${color}`}>{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }

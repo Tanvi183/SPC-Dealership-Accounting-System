@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
             [formatDate(company.createdAt), "Opening balance", "", "", money(company.openingBalance)],
             ...summary.rows.map((r) => [formatDate(r.date), r.label, r.debit.isZero() ? "" : money(r.debit), r.credit.isZero() ? "" : money(r.credit), money(r.balance)]),
           ],
-          totals: ["", "Total owed", "", "", money(summary.owed)],
+          totals: ["", summary.owed.lt(0) ? "Advance with company" : "Total owed", "", "", money(summary.owed.abs())],
         },
       ],
       { business: setting?.businessName ?? "SPC Dealership", subtitle: `As of ${formatDate(new Date())}` }
@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
           ["Date", "Detail", "Purchase", "Paid", "Balance"],
           [formatDate(company.createdAt), "Opening balance", null, null, company.openingBalance.toNumber()],
           ...summary.rows.map((r) => [formatDate(r.date), r.label, r.debit.isZero() ? null : r.debit.toNumber(), r.credit.isZero() ? null : r.credit.toNumber(), r.balance.toNumber()]),
-          [null, "Total owed", null, null, summary.owed.toNumber()],
+          [null, summary.owed.lt(0) ? "Advance with company" : "Total owed", null, null, summary.owed.abs().toNumber()],
         ],
       },
     ]);

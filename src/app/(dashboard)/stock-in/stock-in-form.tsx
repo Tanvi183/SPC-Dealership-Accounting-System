@@ -168,6 +168,11 @@ export function StockInForm({
                 You already owe {currency} {money(account.owed)}
               </p>
             )}
+            {account && account.owed < 0 && (
+              <p className="mt-0.5 text-xs text-emerald-700">
+                Advance with {who}: {currency} {money(-account.owed)}
+              </p>
+            )}
           </div>
           <dl className="space-y-2 px-5 py-4 text-sm">
             <Row label="Products">{filled.length}</Row>
@@ -189,6 +194,16 @@ export function StockInForm({
             {owedAfter !== null && owedAfter > 0 && (
               <Row label={`Total owed to ${who} after`}>
                 <span className="font-semibold">{money(owedAfter)}</span>
+              </Row>
+            )}
+            {owedAfter !== null && account!.owed < 0 && payable > 0 && (
+              <Row label="Taken from advance">
+                <span className="text-emerald-700">{money(Math.min(payable, -account!.owed))}</span>
+              </Row>
+            )}
+            {owedAfter !== null && owedAfter < 0 && (
+              <Row label="Advance left after">
+                <span className="font-semibold text-emerald-700">{money(-owedAfter)}</span>
               </Row>
             )}
             {transport > 0 && (

@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { dec, ZERO } from "@/lib/money";
-import { nextDue } from "./company";
+import { nextDue, unpaidByPurchase } from "./company";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 const buy = (date: string, amount: string) => ({ date: d(date), debit: dec(amount), credit: ZERO });
 const pay = (date: string, amount: string) => ({ date: d(date), debit: ZERO, credit: dec(amount) });
+
+describe("unpaid per purchase (oldest first)", () => {
+  const purchases = [
+    { id: "b", date: d("2026-12-10"), amount: dec("500") },
+    { id: "a", date: d("2026-12-01"), amount: dec("1000") },
+  ];
+  it("pays the opening balance, then the oldest purchase", () => {
+    const m = unpaidByPurchase(dec("200"), purchases, dec("900"));
+    expect(m.get("a")?.toString()).toBe("300");
+    expect(m.get("b")?.toString()).toBe("500");
+  });
+  it("an advance covers everything", () => {
+    const m = unpaidByPurchase(ZERO, purchases, dec("5000000"));
+    expect(m.get("a")?.isZero()).toBe(true);
+    expect(m.get("b")?.isZero()).toBe(true);
+  });
+});
 
 describe("company payment due (oldest debt paid first)", () => {
   it("is null without payment terms or debt", () => {

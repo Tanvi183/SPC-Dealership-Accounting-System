@@ -88,7 +88,10 @@ export async function supplierPayable(db: Db, supplierId: string, excludePayment
   );
 }
 
-/** Refuses a payment above what is owed (overpaying would silently create a credit). */
+/**
+ * Refuses a customer payment above what is owed (overpaying would silently create a credit).
+ * Paying the company more than is owed is allowed: it is an advance, used up by later deliveries.
+ */
 export async function assertPaymentFits(
   db: Db,
   p: { id?: string; type: "CUSTOMER_IN" | "SUPPLIER_OUT"; customerId: string | null; supplierId: string | null; saleId: string | null; amount: Decimal },
@@ -106,14 +109,6 @@ export async function assertPaymentFits(
       if (inv && p.amount.gt(inv.due)) {
         return `Only ${fmt(inv.due.gt(0) ? inv.due : ZERO)} is still due on this invoice. Record the rest as a general payment.`;
       }
-    }
-  }
-  if (p.type === "SUPPLIER_OUT" && p.supplierId) {
-    const payable = await supplierPayable(db, p.supplierId, p.id);
-    if (p.amount.gt(payable)) {
-      return payable.gt(0)
-        ? `You owe this supplier ${fmt(payable)}; the payment of ${fmt(p.amount)} is more than that.`
-        : `Nothing is owed to this supplier right now (balance ${fmt(payable)}).`;
     }
   }
   return null;

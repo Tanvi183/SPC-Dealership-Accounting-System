@@ -87,11 +87,11 @@ describe("assertPaymentFits", () => {
     expect(await assertPaymentFits(db, p)).toMatch(/owes nothing/);
   });
 
-  it("refuses paying a supplier more than is owed", async () => {
+  it("allows paying the company more than is owed (an advance)", async () => {
     const db = fakeDb({ stockIn: { subtotal: 800, paidAmount: 300 }, payments: [{ id: "x", amount: 200, type: "SUPPLIER_OUT" }] });
     const ok = { type: "SUPPLIER_OUT" as const, customerId: null, supplierId: "s", saleId: null, amount: D(300) };
     expect(await assertPaymentFits(db, ok)).toBeNull();
-    expect(await assertPaymentFits(db, { ...ok, amount: D(301) })).toMatch(/You owe this supplier 300.00/);
+    expect(await assertPaymentFits(db, { ...ok, amount: D(5_000_000) })).toBeNull();
   });
 });
 
