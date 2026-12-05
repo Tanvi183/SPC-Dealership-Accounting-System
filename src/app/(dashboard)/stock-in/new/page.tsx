@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -52,9 +53,19 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
         description="Quantities in boxes or pieces (stored as whole pieces). Cost is per piece."
       />
       {suppliers.length === 0 ? (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          No suppliers yet. {session.user.role === "ADMIN" ? "Add one on the Suppliers page first." : "Ask the Admin to add the supplier first."}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <span>
+            <strong>No company set up yet.</strong>{" "}
+            {session.user.role === "ADMIN"
+              ? "Add the company you buy from first; stock-in will then use it automatically."
+              : "Ask the Admin to set up the company first."}
+          </span>
+          {session.user.role === "ADMIN" && (
+            <Link href="/company" className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">
+              Set up company
+            </Link>
+          )}
+        </div>
       ) : (
         <StockInForm
           initial={initial}

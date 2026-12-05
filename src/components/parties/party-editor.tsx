@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, X } from "lucide-react";
+import { Building2, Pencil, Plus, StickyNote, UserRound, Wallet, X } from "lucide-react";
 import { archivePartyAction, createPartyAction, updatePartyAction } from "@/app/(dashboard)/entries/actions";
 import { Field, inputCls } from "@/components/entries/form-kit";
 
@@ -87,86 +87,134 @@ export function PartyEditor({
           aria-modal="true"
           onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
         >
-          <form onSubmit={submit} className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-8 py-5">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">{id ? `Edit ${label}` : `New ${label}`}</h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  {isCompany
-                    ? "The company you are a dealer of. Purchases and payments build what you owe it."
-                    : "Someone you sell to. Sales and payments build their due balance."}
-                </p>
+          <form onSubmit={submit} className={`w-full ${isCompany ? "max-w-5xl" : "max-w-3xl"} rounded-2xl border border-slate-200 bg-white shadow-2xl`}>
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-8 py-6">
+              <div className="flex items-start gap-4">
+                {isCompany && (
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                    <Building2 className="h-6 w-6" />
+                  </span>
+                )}
+                <div>
+                  <h2 className="text-2xl font-bold text-slate-900">
+                    {isCompany ? (id ? "Edit company" : "Set up your company") : id ? `Edit ${label}` : `New ${label}`}
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {isCompany
+                      ? "The company you are a dealer of. Stock-in and payments use it automatically, and purchases minus payments show what you owe."
+                      : "Someone you sell to. Sales and payments build their due balance."}
+                  </p>
+                </div>
               </div>
-              <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
+              <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Close">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="grid gap-x-5 gap-y-5 px-8 py-6 text-[15px] sm:grid-cols-2 [&_input]:py-2.5 [&_textarea]:py-2.5">
-              <Field label="Name *">
-                <input
-                  required
-                  autoFocus
-                  value={v.name}
-                  onChange={(e) => setV({ ...v, name: e.target.value })}
-                  placeholder={isCompany ? "e.g. ABC Flooring Ltd." : "Customer name"}
-                  className={inputCls}
-                />
-              </Field>
-              <Field label="Phone">
-                <input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="01XXXXXXXXX" inputMode="tel" className={inputCls} />
-              </Field>
-              {isCompany && (
+            <div className="max-h-[calc(100vh-14rem)] space-y-6 overflow-y-auto px-8 py-6 text-[15px] [&_input]:py-2.5 [&_textarea]:py-2.5">
+              {isCompany ? (
                 <>
-                  <Field label="Contact person" hint="Your sales officer or area manager">
-                    <input value={v.contactPerson ?? ""} onChange={(e) => setV({ ...v, contactPerson: e.target.value })} className={inputCls} />
+                  <Section icon={Building2} title="Company">
+                    <div className="grid gap-5 sm:grid-cols-3">
+                      <Field label="Company name *" className="sm:col-span-2">
+                        <input required autoFocus value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. ABC Flooring Ltd." className={inputCls} />
+                      </Field>
+                      <Field label="Dealer code / account no." hint="Your ID with the company">
+                        <input value={v.dealerCode ?? ""} onChange={(e) => setV({ ...v, dealerCode: e.target.value })} placeholder="e.g. DLR-0457" className={`${inputCls} font-mono`} />
+                      </Field>
+                    </div>
+                  </Section>
+
+                  <Section icon={UserRound} title="Contact">
+                    <div className="grid gap-5 sm:grid-cols-3">
+                      <Field label="Contact person" hint="Your sales officer or area manager">
+                        <input value={v.contactPerson ?? ""} onChange={(e) => setV({ ...v, contactPerson: e.target.value })} placeholder="Full name" className={inputCls} />
+                      </Field>
+                      <Field label="Phone">
+                        <input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="01XXXXXXXXX" inputMode="tel" className={inputCls} />
+                      </Field>
+                      <Field label="Email">
+                        <input type="email" value={v.email ?? ""} onChange={(e) => setV({ ...v, email: e.target.value })} placeholder="name@company.com" className={inputCls} />
+                      </Field>
+                      <Field label="Office / depot address" className="sm:col-span-3">
+                        <input value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} placeholder="Street, area, city" className={inputCls} />
+                      </Field>
+                    </div>
+                  </Section>
+
+                  <Section icon={Wallet} title="Terms & balance">
+                    <div className="grid gap-5 sm:grid-cols-3">
+                      <Field label="Payment terms (days)" hint="Days after a purchase that payment is due">
+                        <input type="number" min="0" max="365" step="1" value={v.paymentTermsDays ?? ""} onChange={(e) => setV({ ...v, paymentTermsDays: e.target.value })} placeholder="e.g. 30" className={inputCls} />
+                      </Field>
+                      {allowOpeningBalance && (
+                        <>
+                          <Field label={`Credit limit (${currency})`} hint="How much the company lets you owe">
+                            <input inputMode="decimal" value={v.creditLimit ?? ""} onChange={(e) => setV({ ...v, creditLimit: e.target.value })} placeholder="e.g. 500000" className={inputCls} />
+                          </Field>
+                          <Field label={`Opening balance (${currency})`} hint="What you already owed before this system">
+                            <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} placeholder="0.00" className={inputCls} />
+                          </Field>
+                        </>
+                      )}
+                    </div>
+                    <p className="mt-3 text-xs text-slate-500">Leave any of these blank if they don&apos;t apply. You can change them later.</p>
+                  </Section>
+
+                  <Section icon={StickyNote} title="Note">
+                    <textarea rows={3} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="Optional: bank details, delivery days, anything useful" className={inputCls} />
+                  </Section>
+                </>
+              ) : (
+                <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+                  <Field label="Name *">
+                    <input required autoFocus value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Customer name" className={inputCls} />
                   </Field>
-                  <Field label="Email">
-                    <input type="email" value={v.email ?? ""} onChange={(e) => setV({ ...v, email: e.target.value })} placeholder="name@company.com" className={inputCls} />
+                  <Field label="Phone">
+                    <input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="01XXXXXXXXX" inputMode="tel" className={inputCls} />
                   </Field>
-                  <Field label="Dealer code / account no." hint="Your ID with the company">
-                    <input value={v.dealerCode ?? ""} onChange={(e) => setV({ ...v, dealerCode: e.target.value })} className={`${inputCls} font-mono`} />
-                  </Field>
-                  <Field label="Payment terms (days)" hint="Days after a purchase that payment is due. Blank = not set.">
-                    <input type="number" min="0" max="365" step="1" value={v.paymentTermsDays ?? ""} onChange={(e) => setV({ ...v, paymentTermsDays: e.target.value })} placeholder="e.g. 30" className={inputCls} />
+                  <Field label="Address" className="sm:col-span-2">
+                    <input value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} placeholder="Street, area, city" className={inputCls} />
                   </Field>
                   {allowOpeningBalance && (
-                    <Field label={`Credit limit (${currency})`} hint="How much the company lets you owe. Blank = no limit." className="sm:col-span-2">
-                      <input inputMode="decimal" value={v.creditLimit ?? ""} onChange={(e) => setV({ ...v, creditLimit: e.target.value })} placeholder="e.g. 500000" className={inputCls} />
+                    <Field label={`Opening balance (${currency})`} hint="What the customer already owed before using this system. Leave blank if nothing." className="sm:col-span-2">
+                      <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} placeholder="0.00" className={inputCls} />
                     </Field>
                   )}
-                </>
+                  <Field label="Note" className="sm:col-span-2">
+                    <textarea rows={3} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="Optional" className={inputCls} />
+                  </Field>
+                </div>
               )}
-              <Field label="Address" className="sm:col-span-2">
-                <input value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} placeholder="Street, area, city" className={inputCls} />
-              </Field>
-              {allowOpeningBalance && (
-                <Field
-                  label={`Opening balance (${currency})`}
-                  hint={kind === "customer" ? "What the customer already owed before using this system. Leave blank if nothing." : "What you already owed the company before using this system. Leave blank if nothing."}
-                  className="sm:col-span-2"
-                >
-                  <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} placeholder="0.00" className={inputCls} />
-                </Field>
-              )}
-              <Field label="Note" className="sm:col-span-2">
-                <textarea rows={3} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="Optional" className={inputCls} />
-              </Field>
-              {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 sm:col-span-2">{error}</p>}
+              {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-slate-100 px-8 py-4">
-              <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Cancel
-              </button>
-              <button disabled={busy} className="rounded-lg bg-indigo-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50">
-                {busy ? "Saving…" : id ? "Save changes" : `Add ${label}`}
-              </button>
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-8 py-4">
+              <p className="text-xs text-slate-500">* Required</p>
+              <div className="flex gap-3">
+                <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  Cancel
+                </button>
+                <button disabled={busy} className="rounded-lg bg-indigo-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50">
+                  {busy ? "Saving…" : id ? "Save changes" : isCompany ? "Save company" : `Add ${label}`}
+                </button>
+              </div>
             </div>
           </form>
         </div>
       )}
     </>
+  );
+}
+
+function Section({ icon: Icon, title, children }: { icon: React.ComponentType<{ className?: string }>; title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-slate-200 p-5">
+      <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <Icon className="h-4 w-4 text-indigo-600" /> {title}
+      </h3>
+      {children}
+    </section>
   );
 }
 
