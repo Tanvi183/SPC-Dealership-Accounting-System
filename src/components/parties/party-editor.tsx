@@ -49,6 +49,9 @@ export function PartyEditor({
   const [error, setError] = useState<string | null>(null);
   const label = kind === "supplier" ? "company" : "customer";
   const isCompany = kind === "supplier";
+  // Customers start at zero: dues come from sales. An older customer that already has an opening
+  // balance still shows it when edited, so it can be corrected (the value is kept either way).
+  const customerOpening = !isCompany && allowOpeningBalance && Boolean(id) && Number(initial?.openingBalance || 0) !== 0;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -200,7 +203,7 @@ export function PartyEditor({
                   <Field label="Address" className="sm:col-span-2">
                     <input value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} placeholder="Street, area, city" className={inputCls} />
                   </Field>
-                  {allowOpeningBalance && (
+                  {customerOpening && (
                     <Field label={`Opening balance (${currency})`} hint="What the customer already owed before using this system. Leave blank if nothing." className="sm:col-span-2">
                       <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} placeholder="0.00" className={inputCls} />
                     </Field>

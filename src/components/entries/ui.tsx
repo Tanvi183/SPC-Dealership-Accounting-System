@@ -108,12 +108,15 @@ export function FilterBar({
   statuses = true,
   search,
   selects = [],
+  keep = [],
 }: {
   action: string;
   values: Record<string, string | undefined>;
   statuses?: boolean;
   search?: string;
   selects?: Array<{ name: string; label: string; options: Array<{ value: string; label: string }> }>;
+  /** Other filters set elsewhere on the page (e.g. tabs) that filtering must keep. */
+  keep?: string[];
 }) {
   const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm";
   return (
@@ -126,6 +129,7 @@ export function FilterBar({
       )}
       {/* Status chosen elsewhere (tabs): keep it when filtering. */}
       {!statuses && values.status && <input type="hidden" name="status" value={values.status} />}
+      {keep.map((k) => (values[k] ? <input key={k} type="hidden" name={k} value={values[k]} /> : null))}
       {statuses && (
         <label className="text-xs font-medium text-slate-700">
           Status

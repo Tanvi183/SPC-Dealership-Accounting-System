@@ -42,6 +42,7 @@ export function ReturnForm({
   editId,
   isAdmin,
   currency,
+  cashOnly = false,
 }: {
   saleId: string;
   invoiceNo: string;
@@ -50,6 +51,8 @@ export function ReturnForm({
   editId?: string;
   isAdmin: boolean;
   currency: string;
+  /** Retail (walk-in) sale: only a cash refund is possible. */
+  cashOnly?: boolean;
 }) {
   const router = useRouter();
   const [v, setV] = useState<ReturnFormValues>(() => {
@@ -164,9 +167,9 @@ export function ReturnForm({
         </Field>
         <Field label="Refund *">
           <select value={v.refundType} onChange={(e) => set({ refundType: e.target.value as ReturnFormValues["refundType"] })} className={inputCls}>
-            <option value="REDUCE_DUE">Reduce customer due</option>
+            {!cashOnly && <option value="REDUCE_DUE">Reduce customer due</option>}
             <option value="CASH_REFUND">Cash refund</option>
-            <option value="CREDIT_NOTE">Credit note</option>
+            {!cashOnly && <option value="CREDIT_NOTE">Credit note</option>}
           </select>
         </Field>
         {v.refundType === "CASH_REFUND" && (

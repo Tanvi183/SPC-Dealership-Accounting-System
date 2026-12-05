@@ -57,7 +57,7 @@ export async function saveSaleReturn(actor: EntryActor, input: unknown, existing
   return saveEntry(actor, "SALE_RETURN", entryDate, existingId, async (ctx, id) => {
     const sale = await ctx.tx.sale.findUnique({
       where: { id: data.saleId },
-      include: { items: { include: { variant: { select: { sku: true } } } } },
+      include: { items: { include: { variant: { select: { sku: true } } } }, customer: { select: { isWalkIn: true } } },
     });
     if (!sale || sale.status !== "APPROVED") throw new UserFacingError("Returns can only be made against an approved invoice.");
     if (entryDate < sale.entryDate) throw new UserFacingError("The return date cannot be before the sale date.");
@@ -105,6 +105,10 @@ export async function saveSaleReturn(actor: EntryActor, input: unknown, existing
     }
 
     const total = roundMoney(sum(items.map((i) => i.lineTotal)));
+    // A retail sale was paid in full and has no account to hold a due or credit.
+    if (sale.customer.isWalkIn && data.refundType !== "CASH_REFUND") {
+      throw new UserFacingError("Returns on a retail (walk-in) sale are refunded in cash.");
+    }
     if (data.refundType === "CASH_REFUND") {
       const problem = await cashRefundProblem(ctx.tx, sale.id, id);
       if (problem) throw new UserFacingError(problem);

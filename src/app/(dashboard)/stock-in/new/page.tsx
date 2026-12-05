@@ -59,7 +59,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
     <div>
       <PageHeader back={{ href: "/stock-in", label: "Back to Stock In" }}
         title={edit ? "Fix and resubmit stock in" : "New stock in"}
-        description="Quantities in boxes or pieces (stored as whole pieces). Cost is per piece."
+        description="Record a delivery from the company. Type the sq ft (or pieces): the pieces are worked out for you. Stock goes up when it is approved."
       />
       {suppliers.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -83,6 +83,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
           currency={currency}
           editId={edit}
           isAdmin={session.user.role === "ADMIN"}
+          today={await todayKey()}
         />
       )}
     </div>

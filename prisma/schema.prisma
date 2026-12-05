@@ -486,6 +486,9 @@ model Customer {
   note           String?
   // PENDING while a Manager-added customer waits for the Admin; APPROVED otherwise.
   approvalStatus String    @default("APPROVED") @map("approval_status")
+  // The single built-in "Retail / walk-in" customer that takes every retail sale (at most one row;
+  // partial unique index in the migration). Hidden from customer lists and pickers.
+  isWalkIn       Boolean   @default(false) @map("is_walk_in")
   isActive       Boolean   @default(true) @map("is_active")
   deletedAt      DateTime? @map("deleted_at")
   createdById    String    @map("created_by")
@@ -576,6 +579,10 @@ model Sale {
   // Invoice number, assigned on approval (gap-free). Cancelled invoices keep it.
   invoiceNo     String?       @unique @map("invoice_no")
   customerId    String        @map("customer_id")
+  // Retail (walk-in) sales only: who bought, as printed on the invoice. All optional.
+  buyerName     String?       @map("buyer_name")
+  buyerPhone    String?       @map("buyer_phone")
+  buyerAddress  String?       @map("buyer_address")
   subtotal      Decimal       @db.Decimal(14, 2)
   discount      Decimal       @default(0) @db.Decimal(14, 2)
   total         Decimal       @db.Decimal(14, 2)

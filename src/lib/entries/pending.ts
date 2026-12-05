@@ -1,3 +1,4 @@
+import { buyerLabel } from "@/lib/walk-in";
 import { prisma } from "@/lib/prisma";
 import type { EntryType } from "@/lib/entries/types";
 
@@ -52,7 +53,7 @@ export async function listPendingEntries(opts: { createdById?: string; includeRe
   const who = { createdBy: { select: { name: true } } };
   const [stockIns, sales, returns, adjustments, expenses, payments, partnerTx] = await Promise.all([
     prisma.stockIn.findMany({ where, ...base, include: { ...who, supplier: { select: { name: true } } } }),
-    prisma.sale.findMany({ where, ...base, include: { ...who, customer: { select: { name: true } } } }),
+    prisma.sale.findMany({ where, ...base, include: { ...who, customer: { select: { name: true, isWalkIn: true } } } }),
     prisma.saleReturn.findMany({ where, ...base, include: { ...who, customer: { select: { name: true } } } }),
     prisma.stockAdjustment.findMany({ where, ...base, include: who }),
     prisma.expense.findMany({ where, ...base, include: { ...who, category: { select: { name: true } } } }),
@@ -75,7 +76,7 @@ export async function listPendingEntries(opts: { createdById?: string; includeRe
   });
   const rows = [
     ...stockIns.map((e) => row("STOCK_IN", e, `${e.supplier.name} · goods ${e.subtotal.toFixed(2)}`)),
-    ...sales.map((e) => row("SALE", e, `${e.customer.name} · total ${e.total.toFixed(2)}`)),
+    ...sales.map((e) => row("SALE", e, `${e.customer.isWalkIn ? `Retail: ${buyerLabel(e)}` : e.customer.name} · total ${e.total.toFixed(2)}`)),
     ...returns.map((e) => row("SALE_RETURN", e, `${e.customer.name} · ${e.total.toFixed(2)} · ${e.reason}`)),
     ...adjustments.map((e) => row("STOCK_ADJUSTMENT", e, e.reason)),
     ...expenses.map((e) => row("EXPENSE", e, `${e.category.name} · ${e.amount.toFixed(2)}`)),

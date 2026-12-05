@@ -60,16 +60,17 @@ export async function saveExpense(actor: EntryActor, input: unknown, existingId?
   });
 }
 
-export async function createExpenseCategory(actor: { id: string; ip?: string | null }, name: string) {
+/** Adds a category (or restores an archived one with that name); returns its id. */
+export async function createExpenseCategory(actor: { id: string; ip?: string | null }, name: string): Promise<string> {
   const trimmed = name.trim();
   if (trimmed.length < 2 || trimmed.length > 60) throw new UserFacingError("Category name must be 2-60 characters.");
   const existing = await prisma.expenseCategory.findFirst({ where: { name: { equals: trimmed, mode: "insensitive" } } });
   if (existing) {
     if (!existing.deletedAt) throw new UserFacingError(`Category "${existing.name}" already exists.`);
     await prisma.expenseCategory.update({ where: { id: existing.id }, data: { isActive: true, deletedAt: null } });
-    return;
+    return existing.id;
   }
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const row = await tx.expenseCategory.create({ data: { name: trimmed } });
     await tx.auditLog.create({
       data: {
@@ -81,6 +82,7 @@ export async function createExpenseCategory(actor: { id: string; ip?: string | n
         ip: actor.ip ?? null,
       },
     });
+    return row.id;
   });
 }
 

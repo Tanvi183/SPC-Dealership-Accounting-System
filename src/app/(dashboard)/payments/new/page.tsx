@@ -20,7 +20,7 @@ export default async function NewPaymentPage({
   const canCost = hasPermission(session.user.role, "catalog:view_cost");
 
   const [customers, suppliers, cBal, sBal, openSales, currency] = await Promise.all([
-    prisma.customer.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
+    prisma.customer.findMany({ where: { deletedAt: null, isWalkIn: false }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
     prisma.supplier.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
     customerBalances(),
     canCost ? supplierBalances() : Promise.resolve(new Map()),

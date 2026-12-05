@@ -56,7 +56,11 @@ export interface InvoiceSource {
   discount: Dec;
   total: Dec;
   paidAmount: Dec;
-  customer: { name: string; phone: string | null; address: string | null };
+  customer: { name: string; phone: string | null; address: string | null; isWalkIn?: boolean };
+  /** Retail (walk-in) buyer, printed instead of the built-in walk-in customer. */
+  buyerName?: string | null;
+  buyerPhone?: string | null;
+  buyerAddress?: string | null;
   items: Array<{
     batch: string;
     quantity: Dec;
@@ -102,7 +106,9 @@ export function buildInvoiceView(sale: InvoiceSource, s: InvoiceSettings | null)
     date: sale.date,
     cancelled: sale.status === "CANCELLED",
     cur: usd ? "USD" : "Tk",
-    customer: sale.customer,
+    customer: sale.customer.isWalkIn
+      ? { name: sale.buyerName || "Walk-in customer", phone: sale.buyerPhone ?? null, address: sale.buyerAddress ?? null }
+      : { name: sale.customer.name, phone: sale.customer.phone, address: sale.customer.address },
     rows: sale.items.map((i, idx) => {
       const pcs = `${count(i.quantity.toNumber())} pcs`;
       const sqft = i.priceBasis === "SQFT";

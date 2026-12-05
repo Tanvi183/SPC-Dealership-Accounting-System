@@ -266,9 +266,9 @@ export async function archivePartyAction(kind: string, id: string, archived: boo
 export async function createExpenseCategoryAction(name: string): Promise<EntryActionResult> {
   try {
     const session = await requirePermission("parties:manage");
-    await createExpenseCategory({ id: session.user.id, ip: await getRequestIp() }, name);
+    const id = await createExpenseCategory({ id: session.user.id, ip: await getRequestIp() }, name);
     refresh();
-    return { ok: true };
+    return { ok: true, id };
   } catch (error) {
     return handleActionError(error, "Could not add the category.");
   }

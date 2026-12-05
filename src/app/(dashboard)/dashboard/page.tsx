@@ -1,3 +1,4 @@
+import { buyerLabel } from "@/lib/walk-in";
 import Link from "next/link";
 import { AlertTriangle, Banknote, ClipboardCheck, Package, ReceiptText, TrendingUp, Truck, Users, Wallet } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
@@ -49,7 +50,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         where: isAdmin || role === "SHAREHOLDER" ? { status: { in: ["APPROVED", "PENDING"] } } : { createdById: session.user.id },
         orderBy: { createdAt: "desc" },
         take: 8,
-        include: { customer: { select: { name: true } } },
+        include: { customer: { select: { name: true, isWalkIn: true } } },
       }),
       isAdmin ? countPendingEntries() : Promise.resolve(0),
       role === "MANAGER" ? countPendingEntries(session.user.id) : Promise.resolve(0),
@@ -202,7 +203,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {formatDate(s.entryDate)}
                   </Link>
                 </td>
-                <td className={td}>{s.customer.name}</td>
+                <td className={td}>{buyerLabel(s)}</td>
                 <td className={tdNum}>{formatCurrency(s.total, currency)}</td>
                 <td className={td}>
                   <StatusBadge status={s.status} />

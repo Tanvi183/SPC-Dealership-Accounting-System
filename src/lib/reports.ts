@@ -1,3 +1,4 @@
+import { buyerLabel } from "@/lib/walk-in";
 import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
@@ -94,7 +95,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
       const rows = await prisma.sale.findMany({
         where: approved,
         orderBy: { entryDate: "asc" },
-        include: { customer: { select: { name: true } } },
+        include: { customer: { select: { name: true, isWalkIn: true } } },
       });
       return {
         key,
@@ -103,7 +104,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
         rows: rows.map((s) => [
           day(s.entryDate),
           s.invoiceNo,
-          s.customer.name,
+          s.customer.isWalkIn ? `${buyerLabel(s)} (retail)` : s.customer.name,
           n(s.subtotal),
           n(s.discount),
           n(s.total),
@@ -198,7 +199,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
     }
     case "customer-dues": {
       const [customers, bal] = await Promise.all([
-        prisma.customer.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
+        prisma.customer.findMany({ where: { deletedAt: null, isWalkIn: false }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
         customerBalances(),
       ]);
       const rows = customers.map((c) => ({ c, b: bal.get(c.id) })).filter((r) => r.b && !r.b.due.isZero());

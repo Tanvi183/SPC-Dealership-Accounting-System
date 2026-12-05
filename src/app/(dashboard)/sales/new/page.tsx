@@ -6,6 +6,7 @@ import { customerBalances } from "@/lib/finance";
 import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf, linesFromItems } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
+import { accountCustomers } from "@/lib/walk-in";
 import { SaleForm, type SaleFormValues } from "../sale-form";
 
 export default async function NewSalePage({ searchParams }: { searchParams: Promise<{ edit?: string; customerId?: string }> }) {
@@ -13,7 +14,7 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
   const { edit, customerId } = await searchParams;
 
   const [customers, currency, balances] = await Promise.all([
-    prisma.customer.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
+    prisma.customer.findMany({ where: { deletedAt: null, ...accountCustomers }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
     getCurrency(),
     customerBalances(),
   ]);
@@ -23,18 +24,26 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
 
   let initial: SaleFormValues = {
     date: await todayKey(),
+    walkIn: false,
     customerId: customerId ?? "",
+    buyerName: "",
+    buyerPhone: "",
+    buyerAddress: "",
     paidAmount: "",
     paymentMethod: "CASH",
     note: "",
     lines: [],
   };
   if (edit) {
-    const sale = await prisma.sale.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } } } });
+    const sale = await prisma.sale.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } }, customer: { select: { isWalkIn: true } } } });
     assertEditable(sale, session.user.id, `/sales/${edit}`);
     initial = {
       date: await dateKeyOf(sale.entryDate),
-      customerId: sale.customerId,
+      walkIn: sale.customer.isWalkIn,
+      customerId: sale.customer.isWalkIn ? "" : sale.customerId,
+      buyerName: sale.buyerName ?? "",
+      buyerPhone: sale.buyerPhone ?? "",
+      buyerAddress: sale.buyerAddress ?? "",
       paidAmount: sale.paidAmount.isZero() ? "" : sale.paidAmount.toFixed(2),
       paymentMethod: sale.paymentMethod,
       note: sale.note ?? "",
@@ -44,7 +53,7 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
 
   return (
     <div>
-      <PageHeader back={{ href: "/sales", label: "Back to Sales" }} title={edit ? "Fix and resubmit sale" : "New sale"} description="Price is per piece and defaults to the catalog selling price." />
+      <PageHeader back={{ href: "/sales", label: "Back to Sales" }} title={edit ? "Fix and resubmit sale" : "New sale"} description="Sell to a shop customer account, or a retail walk-in buyer." />
       <SaleForm
         initial={initial}
         customers={customers.map((c) => ({ value: c.id, label: c.name, hint: c.phone ?? undefined }))}

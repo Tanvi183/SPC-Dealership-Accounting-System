@@ -32,7 +32,7 @@ const QUICK_CREATE: Array<{ href: string; label: string; hint: string }> = [
   { href: "/sales/new", label: "New sale", hint: "Invoice a customer" },
   { href: "/stock-in/new", label: "Stock in", hint: "Receive goods from a supplier" },
   { href: "/payments/new", label: "Payment", hint: "Receive from a customer or pay a supplier" },
-  { href: "/expenses/new", label: "Expense", hint: "Rent, transport, salaries…" },
+  { href: "/expenses?new=1", label: "Expense", hint: "Rent, transport, salaries…" },
   { href: "/returns/new", label: "Sale return", hint: "Goods coming back" },
   { href: "/stock-adjustments/new", label: "Stock adjustment", hint: "Fix a count, damage or loss" },
 ];

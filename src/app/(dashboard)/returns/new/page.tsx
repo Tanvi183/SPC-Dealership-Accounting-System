@@ -8,6 +8,7 @@ import { dec } from "@/lib/money";
 import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
+import { buyerLabel } from "@/lib/walk-in";
 import { Table, td, tdNum, th } from "@/components/entries/ui";
 import { ReturnForm, type ReturnFormValues, type ReturnSaleLine } from "../return-form";
 
@@ -38,12 +39,12 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
       where: {
         status: "APPROVED",
         ...(q
-          ? { OR: [{ invoiceNo: { contains: q, mode: "insensitive" } }, { customer: { name: { contains: q, mode: "insensitive" } } }] }
+          ? { OR: [{ invoiceNo: { contains: q, mode: "insensitive" } }, { customer: { name: { contains: q, mode: "insensitive" } } }, { buyerName: { contains: q, mode: "insensitive" } }] }
           : {}),
       },
       orderBy: { entryDate: "desc" },
       take: 30,
-      include: { customer: { select: { name: true } } },
+      include: { customer: { select: { name: true, isWalkIn: true } } },
     });
     return (
       <div className="max-w-4xl">
@@ -68,7 +69,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
             <tr key={s.id}>
               <td className={td}>{formatDate(s.entryDate)}</td>
               <td className={`${td} font-mono`}>{s.invoiceNo}</td>
-              <td className={td}>{s.customer.name}</td>
+              <td className={td}>{s.customer.isWalkIn ? `${buyerLabel(s)} (retail)` : s.customer.name}</td>
               <td className={tdNum}>{formatCurrency(s.total, currency)}</td>
               <td className={td}>
                 <Link href={`/returns/new?saleId=${s.id}`} className="font-medium text-indigo-700 hover:underline">
@@ -85,11 +86,13 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
   const sale = await prisma.sale.findUnique({
     where: { id: saleId },
     include: {
-      customer: { select: { name: true } },
+      customer: { select: { name: true, isWalkIn: true } },
       items: { orderBy: { id: "asc" }, include: { variant: { select: { sku: true, product: { select: { name: true } } } } } },
     },
   });
   if (!sale || sale.status !== "APPROVED" || !sale.invoiceNo) notFound();
+  // A retail sale has no account: its returns are always refunded in cash.
+  if (sale.customer.isWalkIn) initial = { ...initial, refundType: "CASH_REFUND" };
   const already = await prisma.saleReturnItem.groupBy({
     by: ["saleItemId"],
     where: {
@@ -113,7 +116,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="max-w-5xl">
-      <PageHeader back={{ href: "/returns", label: "Back to Returns" }} title={sp.edit ? "Fix and resubmit return" : "New return"} description={`${sale.customer.name} · invoice dated ${formatDate(sale.entryDate)}`} />
+      <PageHeader back={{ href: "/returns", label: "Back to Returns" }} title={sp.edit ? "Fix and resubmit return" : "New return"} description={`${sale.customer.isWalkIn ? `${buyerLabel(sale)} (retail)` : sale.customer.name} · invoice dated ${formatDate(sale.entryDate)}`} />
       <ReturnForm
         saleId={sale.id}
         invoiceNo={sale.invoiceNo}
@@ -122,6 +125,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
         editId={sp.edit}
         isAdmin={session.user.role === "ADMIN"}
         currency={currency}
+        cashOnly={sale.customer.isWalkIn}
       />
     </div>
   );

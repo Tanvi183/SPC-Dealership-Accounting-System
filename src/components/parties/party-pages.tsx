@@ -47,7 +47,7 @@ export async function PartyListPage({ kind, searchParams }: { kind: Kind; search
   };
   const rows =
     kind === "customer"
-      ? await prisma.customer.findMany({ where, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, address: true, approvalStatus: true } })
+      ? await prisma.customer.findMany({ where: { ...where, isWalkIn: false }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, address: true, approvalStatus: true } })
       : await prisma.supplier.findMany({ where, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, address: true } });
   const [balances, currency] = await Promise.all([amounts ? balancesFor(kind, rows.map((r) => r.id)) : Promise.resolve(new Map()), getCurrency()]);
   let list = rows.map((r) => ({ ...r, balance: (balances.get(r.id) as typeof ZERO | undefined) ?? ZERO }));
