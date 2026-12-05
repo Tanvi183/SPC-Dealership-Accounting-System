@@ -10,6 +10,7 @@ import { formatPieces, isLowStock } from "@/lib/ledger";
 import { cashBalances, customerBalances, partnerStatements, profitAndLoss, stockValues, supplierBalances } from "@/lib/finance";
 import { readReportRange } from "@/lib/report-range";
 import { salesExpenseTrend } from "@/lib/dashboard-data";
+import { companySummary, getCompany } from "@/lib/company";
 import { damagedStock, expenseSplit, purchasesBySupplier, recentActivity, returnsGoodVsDamaged, topDebtors, topProductsAndCategories } from "@/lib/dashboard-insights";
 import { ActivityCard, DamagedStockCard, RankedCard, ReturnsCard } from "@/components/dashboard/insights";
 import { countPendingEntries } from "@/lib/entries/pending";
@@ -61,6 +62,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         : Promise.resolve(0),
     ]);
 
+  const company = canCost ? await getCompany() : null;
+  const companyInfo = company ? await companySummary(company) : null;
+  const companyPct = companyInfo?.creditUsedPct ?? null;
+
   const [tops, byReturns, expSplit, debtors, bySupplier, partners, activity, damagedRows] = await Promise.all([
     topProductsAndCategories(r),
     returnsGoodVsDamaged(r),
@@ -90,6 +95,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Dashboard" description={`Welcome back, ${session.user.name}. Figures count approved entries only.`} />
       <RangePicker action="/dashboard" value={range} />
 
+      {company && companyInfo && ((companyPct !== null && companyPct >= 80) || companyInfo.due?.overdue) && (
+        <Link
+          href="/company"
+          className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            {companyInfo.due?.overdue
+              ? `Payment to ${company.name} is overdue: ${formatCurrency(companyInfo.due.amount, currency)} was due on ${formatDate(companyInfo.due.dueDate)}.`
+              : `You have used ${companyPct}% of your credit limit with ${company.name}.`}{" "}
+            <span className="font-semibold underline">Open company account</span>
+          </span>
+        </Link>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Sales" value={formatCurrency(salesTotal, currency)} hint={`${salesAgg._count} invoices`} icon={<ReceiptText className="h-5 w-5" />} tone="indigo" href="/sales?status=APPROVED" />
         {pl && (
@@ -105,7 +125,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <StatCard label="Expenses" value={formatCurrency(expensesTotal, currency)} hint="Approved in period" icon={<Wallet className="h-5 w-5" />} tone="amber" href="/expenses?status=APPROVED" />
         <StatCard label="Customer dues" value={formatCurrency(totalDue, currency)} hint={`${owingCustomers} customers owe`} icon={<Users className="h-5 w-5" />} tone="sky" href="/customers?show=owing" />
         {sBal && (
-          <StatCard label="Supplier payables" value={formatCurrency(totalPayable, currency)} hint="What we owe suppliers" icon={<Truck className="h-5 w-5" />} href="/suppliers?show=owing" />
+          <StatCard
+            label="Payable to company"
+            value={formatCurrency(totalPayable, currency)}
+            hint={companyPct !== null ? `${companyPct}% of credit limit used` : "What we owe the company"}
+            icon={<Truck className="h-5 w-5" />}
+            tone={companyPct !== null && companyPct >= 80 ? "amber" : undefined}
+            href="/company"
+          />
         )}
         {canCost && (
           <StatCard

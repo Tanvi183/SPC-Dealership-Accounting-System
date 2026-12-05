@@ -23,7 +23,33 @@ export const partySchema = z.object({
   address: optionalText(300),
   note: optionalText(500),
   openingBalance: optionalMoneySchema,
+  // Company account details (suppliers only; ignored for customers).
+  contactPerson: optionalText(120),
+  email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email")
+    .optional()
+    .transform((v) => v || undefined),
+  dealerCode: optionalText(60),
+  creditLimit: optionalMoneySchema,
+  paymentTermsDays: z.preprocess(
+    (v) => (v === null || v === undefined || String(v).trim() === "" ? 0 : v),
+    z.coerce.number().int("Payment terms must be whole days").min(0).max(365, "Payment terms can be at most 365 days")
+  ),
 });
+
+function supplierExtras(data: z.output<typeof partySchema>) {
+  if (data.creditLimit.isNegative()) throw new UserFacingError("Credit limit cannot be negative.");
+  return {
+    contactPerson: data.contactPerson ?? null,
+    email: data.email ?? null,
+    dealerCode: data.dealerCode ?? null,
+    creditLimit: data.creditLimit,
+    paymentTermsDays: data.paymentTermsDays,
+  };
+}
 
 export type PartyInput = z.input<typeof partySchema>;
 
@@ -68,7 +94,7 @@ export async function createParty(
     };
     const row =
       kind === "supplier"
-        ? await tx.supplier.create({ data: fields, select: { id: true, name: true } })
+        ? await tx.supplier.create({ data: { ...fields, ...supplierExtras(data) }, select: { id: true, name: true } })
         : await tx.customer.create({
             data: { ...fields, approvalStatus: options.pendingApproval ? "PENDING" : "APPROVED" },
             select: { id: true, name: true },
@@ -104,7 +130,7 @@ export async function updateParty(kind: PartyKind, actor: { id: string; ip?: str
     openingBalance: data.openingBalance,
   };
   await prisma.$transaction(async (tx) => {
-    if (kind === "supplier") await tx.supplier.update({ where: { id }, data: fields });
+    if (kind === "supplier") await tx.supplier.update({ where: { id }, data: { ...fields, ...supplierExtras(data) } });
     else await tx.customer.update({ where: { id }, data: fields });
     await tx.auditLog.create({
       data: {

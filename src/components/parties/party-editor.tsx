@@ -13,9 +13,15 @@ export interface PartyValues {
   address: string;
   note: string;
   openingBalance: string;
+  /** Company account details (suppliers only). */
+  contactPerson?: string;
+  email?: string;
+  dealerCode?: string;
+  creditLimit?: string;
+  paymentTermsDays?: string;
 }
 
-const EMPTY: PartyValues = { name: "", phone: "", address: "", note: "", openingBalance: "" };
+const EMPTY: PartyValues = { name: "", phone: "", address: "", note: "", openingBalance: "", contactPerson: "", email: "", dealerCode: "", creditLimit: "", paymentTermsDays: "" };
 
 /** Add or edit a supplier/customer in a small dialog. */
 export function PartyEditor({
@@ -24,26 +30,30 @@ export function PartyEditor({
   initial,
   allowOpeningBalance,
   currency,
+  buttonLabel,
 }: {
   kind: "supplier" | "customer";
   id?: string;
   initial?: PartyValues;
   allowOpeningBalance: boolean;
   currency: string;
+  /** Overrides the button text, e.g. "Set up company". */
+  buttonLabel?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<PartyValues>(initial ?? EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const label = kind === "supplier" ? "supplier" : "customer";
+  const label = kind === "supplier" ? "company" : "customer";
+  const isCompany = kind === "supplier";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const input = allowOpeningBalance ? v : { ...v, openingBalance: undefined };
+      const input = allowOpeningBalance ? v : { ...v, openingBalance: undefined, creditLimit: undefined };
       const res = id ? await updatePartyAction(kind, id, input) : await createPartyAction(kind, input);
       if (!res.ok) {
         setError(res.error ?? "Could not save.");
@@ -68,7 +78,7 @@ export function PartyEditor({
             : "inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-800"
         }
       >
-        {id ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {id ? "Edit" : `New ${label}`}
+        {id ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {buttonLabel ?? (id ? "Edit" : `New ${label}`)}
       </button>
       {open && (
         <div
@@ -82,8 +92,8 @@ export function PartyEditor({
               <div>
                 <h2 className="text-xl font-bold text-slate-900">{id ? `Edit ${label}` : `New ${label}`}</h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  {kind === "supplier"
-                    ? "The company you buy stock from. Purchases and payments build its payable balance."
+                  {isCompany
+                    ? "The company you are a dealer of. Purchases and payments build what you owe it."
                     : "Someone you sell to. Sales and payments build their due balance."}
                 </p>
               </div>
@@ -99,20 +109,41 @@ export function PartyEditor({
                   autoFocus
                   value={v.name}
                   onChange={(e) => setV({ ...v, name: e.target.value })}
-                  placeholder={kind === "supplier" ? "Company name" : "Customer name"}
+                  placeholder={isCompany ? "e.g. ABC Flooring Ltd." : "Customer name"}
                   className={inputCls}
                 />
               </Field>
               <Field label="Phone">
                 <input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="01XXXXXXXXX" inputMode="tel" className={inputCls} />
               </Field>
+              {isCompany && (
+                <>
+                  <Field label="Contact person" hint="Your sales officer or area manager">
+                    <input value={v.contactPerson ?? ""} onChange={(e) => setV({ ...v, contactPerson: e.target.value })} className={inputCls} />
+                  </Field>
+                  <Field label="Email">
+                    <input type="email" value={v.email ?? ""} onChange={(e) => setV({ ...v, email: e.target.value })} placeholder="name@company.com" className={inputCls} />
+                  </Field>
+                  <Field label="Dealer code / account no." hint="Your ID with the company">
+                    <input value={v.dealerCode ?? ""} onChange={(e) => setV({ ...v, dealerCode: e.target.value })} className={`${inputCls} font-mono`} />
+                  </Field>
+                  <Field label="Payment terms (days)" hint="Days after a purchase that payment is due. Blank = not set.">
+                    <input type="number" min="0" max="365" step="1" value={v.paymentTermsDays ?? ""} onChange={(e) => setV({ ...v, paymentTermsDays: e.target.value })} placeholder="e.g. 30" className={inputCls} />
+                  </Field>
+                  {allowOpeningBalance && (
+                    <Field label={`Credit limit (${currency})`} hint="How much the company lets you owe. Blank = no limit." className="sm:col-span-2">
+                      <input inputMode="decimal" value={v.creditLimit ?? ""} onChange={(e) => setV({ ...v, creditLimit: e.target.value })} placeholder="e.g. 500000" className={inputCls} />
+                    </Field>
+                  )}
+                </>
+              )}
               <Field label="Address" className="sm:col-span-2">
                 <input value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} placeholder="Street, area, city" className={inputCls} />
               </Field>
               {allowOpeningBalance && (
                 <Field
                   label={`Opening balance (${currency})`}
-                  hint={kind === "customer" ? "What the customer already owed before using this system. Leave blank if nothing." : "What you already owed this supplier before using this system. Leave blank if nothing."}
+                  hint={kind === "customer" ? "What the customer already owed before using this system. Leave blank if nothing." : "What you already owed the company before using this system. Leave blank if nothing."}
                   className="sm:col-span-2"
                 >
                   <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} placeholder="0.00" className={inputCls} />

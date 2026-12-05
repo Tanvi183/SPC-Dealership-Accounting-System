@@ -70,7 +70,7 @@ export function PaymentForm({
             {(
               [
                 ["CUSTOMER_IN", "Received from customer"],
-                ["SUPPLIER_OUT", "Paid to supplier"],
+                ["SUPPLIER_OUT", suppliers.length === 1 ? "Paid to company" : "Paid to supplier"],
               ] as const
             ).map(([t, label]) => (
               <button
@@ -87,14 +87,20 @@ export function PaymentForm({
         <Field label="Date *">
           <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
         </Field>
-        <Field label={isCustomer ? "Customer *" : "Supplier *"}>
-          <SearchSelect
-            options={isCustomer ? customers : suppliers}
-            value={v.partyId}
-            onChange={(partyId) => set({ partyId, saleId: "" })}
-            placeholder={isCustomer ? "Search customers" : "Search suppliers"}
-          />
-        </Field>
+        {!isCustomer && suppliers.length === 1 ? (
+          <Field label="Company">
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{suppliers[0]!.label}</p>
+          </Field>
+        ) : (
+          <Field label={isCustomer ? "Customer *" : "Supplier *"}>
+            <SearchSelect
+              options={isCustomer ? customers : suppliers}
+              value={v.partyId}
+              onChange={(partyId) => set({ partyId, saleId: "" })}
+              placeholder={isCustomer ? "Search customers" : "Search suppliers"}
+            />
+          </Field>
+        )}
         {isCustomer && (
           <Field label="Against invoice" hint="Optional; the payment reduces the customer's total due either way">
             <select value={v.saleId} onChange={(e) => set({ saleId: e.target.value })} className={inputCls}>

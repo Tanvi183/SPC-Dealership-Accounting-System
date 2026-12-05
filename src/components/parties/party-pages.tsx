@@ -11,6 +11,7 @@ import { customerLedger, supplierLedger } from "@/lib/party-ledger";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, LinkButton, Stat, Table, td, tdNum, th } from "@/components/entries/ui";
 import { ArchivePartyButton, PartyEditor } from "./party-editor";
+import { companyFormValues } from "@/lib/company-values";
 
 type Kind = "supplier" | "customer";
 
@@ -167,13 +168,17 @@ export async function PartyDetailPage({ kind, params }: { kind: Kind; params: Pr
                 id={party.id}
                 allowOpeningBalance
                 currency={currency}
-                initial={{
-                  name: party.name,
-                  phone: party.phone ?? "",
-                  address: party.address ?? "",
-                  note: party.note ?? "",
-                  openingBalance: party.openingBalance.isZero() ? "" : party.openingBalance.toFixed(2),
-                }}
+                initial={
+                  "creditLimit" in party
+                    ? companyFormValues(party)
+                    : {
+                        name: party.name,
+                        phone: party.phone ?? "",
+                        address: party.address ?? "",
+                        note: party.note ?? "",
+                        openingBalance: party.openingBalance.isZero() ? "" : party.openingBalance.toFixed(2),
+                      }
+                }
               />
             )}
             {canManage && <ArchivePartyButton kind={kind} id={party.id} archived={archived} />}

@@ -33,7 +33,7 @@ export const REPORTS = {
   "sales-by-product": { title: "Sales by product", full: false },
   stock: { title: "Stock", full: false },
   "customer-dues": { title: "Customer dues", full: false },
-  "supplier-payables": { title: "Supplier payables", full: true },
+  "supplier-payables": { title: "Payable to company", full: true },
   expenses: { title: "Expenses by category", full: false },
   payments: { title: "Payments", full: false },
   cash: { title: "Cash, bank & mobile", full: true },

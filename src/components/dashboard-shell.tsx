@@ -48,7 +48,7 @@ const ROLE_BADGE_STYLES: Record<Role, string> = {
 const NAV_GROUPS: Array<{ label: string | null; hrefs: string[] }> = [
   { label: null, hrefs: ["/stock-lookup", "/dashboard"] },
   { label: "Catalog & stock", hrefs: ["/products", "/stock-in", "/stock", "/stock-adjustments", "/returns"] },
-  { label: "Sales & money", hrefs: ["/sales", "/customers", "/payments", "/suppliers", "/expenses", "/partners"] },
+  { label: "Sales & money", hrefs: ["/sales", "/customers", "/payments", "/company", "/suppliers", "/expenses", "/partners"] },
   { label: "Control", hrefs: ["/approvals", "/reports", "/month-closing", "/audit-log", "/sync", "/users"] },
 ];
 

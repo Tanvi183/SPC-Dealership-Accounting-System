@@ -438,6 +438,14 @@ model Supplier {
   // Balance carried over from before the system (positive = they owe us / we owe them).
   openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
   note           String?
+  // Company account details (the dealer's one supplying company).
+  contactPerson    String?   @map("contact_person")
+  email            String?
+  dealerCode       String?   @map("dealer_code")
+  // How much the company lets us owe; 0 = no limit set.
+  creditLimit      Decimal   @default(0) @map("credit_limit") @db.Decimal(14, 2)
+  // Days after a purchase that payment is due; 0 = not set.
+  paymentTermsDays Int       @default(0) @map("payment_terms_days")
   isActive       Boolean   @default(true) @map("is_active")
   deletedAt      DateTime? @map("deleted_at")
   createdById    String    @map("created_by")

@@ -116,7 +116,7 @@ export const DASHBOARD_NAV_ITEMS: NavItemConfig[] = [
   { href: "/payments", label: "Payments", icon: "Banknote", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/stock", label: "Stock & Ledger", icon: "Warehouse", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/expenses", label: "Expenses", icon: "Wallet", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
-  { href: "/suppliers", label: "Suppliers & Payables", icon: "Truck", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
+  { href: "/company", label: "Company Account", icon: "Building2", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/partners", label: "Partners & Profit", icon: "Handshake", roles: ["ADMIN", "SHAREHOLDER"] },
   {
     href: "/approvals",

@@ -87,10 +87,17 @@ export function StockInForm({
         <Field label="Date *">
           <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
         </Field>
-        <Field label="Supplier / factory *" className="lg:col-span-2">
-          <SearchSelect options={suppliers} value={v.supplierId} onChange={(supplierId) => set({ supplierId })} placeholder="Search suppliers" />
-        </Field>
-        <Field label="Supplier invoice no.">
+        {suppliers.length === 1 ? (
+          // One company: nothing to choose.
+          <Field label="Company" className="lg:col-span-2">
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{suppliers[0]!.label}</p>
+          </Field>
+        ) : (
+          <Field label="Supplier / factory *" className="lg:col-span-2">
+            <SearchSelect options={suppliers} value={v.supplierId} onChange={(supplierId) => set({ supplierId })} placeholder="Search suppliers" />
+          </Field>
+        )}
+        <Field label={suppliers.length === 1 ? "Company invoice no." : "Supplier invoice no."}>
           <input value={v.supplierRef} onChange={(e) => set({ supplierRef: e.target.value })} className={inputCls} />
         </Field>
       </div>
@@ -101,7 +108,7 @@ export function StockInForm({
         <Field label={`Transport / unloading (${currency})`} hint="Added to landed cost">
           <input inputMode="decimal" value={v.transportCost} onChange={(e) => set({ transportCost: e.target.value })} placeholder="0" className={inputCls} />
         </Field>
-        <Field label={`Paid to supplier now (${currency})`} hint="The rest is payable">
+        <Field label={`Paid ${suppliers.length === 1 ? "to company" : "to supplier"} now (${currency})`} hint="The rest is added to what you owe">
           <input inputMode="decimal" value={v.paidAmount} onChange={(e) => set({ paidAmount: e.target.value })} placeholder="0" className={inputCls} />
         </Field>
         <Field label="Paid by">
