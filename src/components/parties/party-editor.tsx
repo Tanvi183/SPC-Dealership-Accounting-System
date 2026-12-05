@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, X } from "lucide-react";
 import { archivePartyAction, createPartyAction, updatePartyAction } from "@/app/(dashboard)/entries/actions";
 import { Field, inputCls } from "@/components/entries/form-kit";
 
@@ -71,36 +71,65 @@ export function PartyEditor({
         {id ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {id ? "Edit" : `New ${label}`}
       </button>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true">
-          <form onSubmit={submit} className="w-full max-w-lg space-y-3 rounded-xl bg-white p-5 shadow-xl">
-            <h2 className="text-lg font-semibold">{id ? `Edit ${label}` : `New ${label}`}</h2>
-            <Field label="Name *">
-              <input required value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} className={inputCls} />
-            </Field>
-            <Field label="Phone">
-              <input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} className={inputCls} />
-            </Field>
-            <Field label="Address">
-              <input value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} className={inputCls} />
-            </Field>
-            {allowOpeningBalance && (
-              <Field
-                label={`Opening balance (${currency})`}
-                hint={kind === "customer" ? "What the customer already owed before using this system" : "What you already owed this supplier"}
-              >
-                <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} className={inputCls} />
-              </Field>
-            )}
-            <Field label="Note">
-              <textarea rows={2} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} className={inputCls} />
-            </Field>
-            {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-800">{error}</p>}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
-                Close
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
+        >
+          <form onSubmit={submit} className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-8 py-5">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">{id ? `Edit ${label}` : `New ${label}`}</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  {kind === "supplier"
+                    ? "The company you buy stock from. Purchases and payments build its payable balance."
+                    : "Someone you sell to. Sales and payments build their due balance."}
+                </p>
+              </div>
+              <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
+                <X className="h-5 w-5" />
               </button>
-              <button disabled={busy} className="rounded-lg bg-indigo-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
-                {busy ? "Saving…" : "Save"}
+            </div>
+
+            <div className="grid gap-x-5 gap-y-5 px-8 py-6 text-[15px] sm:grid-cols-2 [&_input]:py-2.5 [&_textarea]:py-2.5">
+              <Field label="Name *">
+                <input
+                  required
+                  autoFocus
+                  value={v.name}
+                  onChange={(e) => setV({ ...v, name: e.target.value })}
+                  placeholder={kind === "supplier" ? "Company name" : "Customer name"}
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="Phone">
+                <input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="01XXXXXXXXX" inputMode="tel" className={inputCls} />
+              </Field>
+              <Field label="Address" className="sm:col-span-2">
+                <input value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} placeholder="Street, area, city" className={inputCls} />
+              </Field>
+              {allowOpeningBalance && (
+                <Field
+                  label={`Opening balance (${currency})`}
+                  hint={kind === "customer" ? "What the customer already owed before using this system. Leave blank if nothing." : "What you already owed this supplier before using this system. Leave blank if nothing."}
+                  className="sm:col-span-2"
+                >
+                  <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} placeholder="0.00" className={inputCls} />
+                </Field>
+              )}
+              <Field label="Note" className="sm:col-span-2">
+                <textarea rows={3} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="Optional" className={inputCls} />
+              </Field>
+              {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 sm:col-span-2">{error}</p>}
+            </div>
+
+            <div className="flex justify-end gap-3 border-t border-slate-100 px-8 py-4">
+              <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button disabled={busy} className="rounded-lg bg-indigo-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50">
+                {busy ? "Saving…" : id ? "Save changes" : `Add ${label}`}
               </button>
             </div>
           </form>
