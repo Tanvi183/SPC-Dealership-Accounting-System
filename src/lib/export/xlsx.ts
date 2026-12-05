@@ -4,12 +4,48 @@
  * LibreOffice and Google Sheets.
  */
 
-export type Cell = string | number | null | undefined;
+/** A value, or a value with a style id from XS (styled sheets). */
+export type Cell = string | number | null | undefined | { v: string | number | null; s: number };
 
 export interface Sheet {
   name: string;
   rows: Cell[][];
+  /** Styled sheets: no automatic bold first row; use XS style ids on cells instead. */
+  styled?: boolean;
+  /** Column widths in characters. */
+  cols?: number[];
+  /** Merged ranges, e.g. "A1:E1". */
+  merges?: string[];
+  /** Rows above this (1-based row number of the first scrolling row) stay frozen. Default 2. */
+  freezeAt?: number;
 }
+
+/** Style ids for styled sheets (see styles.xml below). */
+export const XS = {
+  plain: 0,
+  bold: 1,
+  title: 2,
+  muted: 3,
+  head: 4,
+  headRight: 5,
+  text: 6,
+  money: 7,
+  balance: 8,
+  openText: 9,
+  openBalance: 10,
+  totalLabel: 11,
+  totalMoney: 12,
+  totalBalance: 13,
+  label: 14,
+  value: 15,
+  valueText: 16,
+  owedMoney: 17,
+  advanceMoney: 18,
+  owedLabel: 19,
+  advanceLabel: 20,
+  heading: 21,
+  textMuted: 22,
+} as const;
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -118,14 +154,18 @@ function sheetName(name: string, used: Set<string>): string {
   return n;
 }
 
-function sheetXml(rows: Cell[][]): string {
+function sheetXml(sheet: Sheet): string {
+  const { rows } = sheet;
   const body = rows
     .map((row, r) => {
       const cells = row
-        .map((v, c) => {
+        .map((cell, c) => {
           const ref = `${colName(c)}${r + 1}`;
-          const style = r === 0 ? ' s="1"' : "";
-          if (v === null || v === undefined || v === "") return "";
+          const styled = cell !== null && typeof cell === "object";
+          const v = styled ? cell.v : cell;
+          const sid = styled ? cell.s : !sheet.styled && r === 0 ? 1 : 0;
+          const style = sid ? ` s="${sid}"` : "";
+          if (v === null || v === undefined || v === "") return styled ? `<c r="${ref}"${style}/>` : "";
           if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"${style}><v>${v}</v></c>`;
           // Guard against formula injection when the file is opened in a spreadsheet.
           const s = String(v);
@@ -136,8 +176,43 @@ function sheetXml(rows: Cell[][]): string {
       return `<row r="${r + 1}">${cells}</row>`;
     })
     .join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>${body}</sheetData></worksheet>`;
+  const freeze = sheet.freezeAt ?? 2;
+  const pane = freeze > 1 ? `<pane ySplit="${freeze - 1}" topLeftCell="A${freeze}" activePane="bottomLeft" state="frozen"/>` : "";
+  const grid = sheet.styled ? ' showGridLines="0"' : "";
+  const cols = sheet.cols?.length ? `<cols>${sheet.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` : "";
+  const merges = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${grid}>${pane}</sheetView></sheetViews>${cols}<sheetData>${body}</sheetData>${merges}</worksheet>`;
 }
+
+const fill = (rgb: string) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${rgb}"/><bgColor indexed="64"/></patternFill></fill>`;
+const font = (o: { b?: boolean; sz?: number; color?: string } = {}) => `<font>${o.b ? "<b/>" : ""}<sz val="${o.sz ?? 11}"/>${o.color ? `<color rgb="FF${o.color}"/>` : ""}<name val="Calibri"/></font>`;
+const xf = (numFmt: number, fontId: number, fillId: number, borderId: number, align?: "left" | "right" | "center") =>
+  `<xf numFmtId="${numFmt}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${align ? ` applyAlignment="1"><alignment horizontal="${align}" vertical="center"/></xf>` : "/>"}`;
+
+// fonts: 0 normal, 1 bold, 2 title, 3 muted, 4 bold white, 5 bold 12, 6 bold green, 7 bold amber
+const FONTS = [font(), font({ b: true }), font({ b: true, sz: 16, color: "1E1B4B" }), font({ sz: 10, color: "6B7280" }), font({ b: true, color: "FFFFFF" }), font({ b: true, sz: 12, color: "111827" }), font({ b: true, sz: 12, color: "047857" }), font({ b: true, sz: 12, color: "B45309" })];
+// fills: 0 none, 1 gray125, 2 dark, 3 light gray, 4 indigo tint, 5 green tint, 6 amber tint
+const FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', fill("1F2937"), fill("F3F4F6"), fill("EEF2FF"), fill("ECFDF5"), fill("FFFBEB")];
+// borders: 0 none, 1 thin bottom, 2 thin top + double bottom
+const BORDERS = [
+  "<border><left/><right/><top/><bottom/><diagonal/></border>",
+  '<border><left/><right/><top/><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border>',
+  '<border><left/><right/><top style="thin"><color rgb="FF374151"/></top><bottom style="double"><color rgb="FF374151"/></bottom><diagonal/></border>',
+];
+// 164 money, 165 balance (negative shown as an advance)
+const NUMFMTS = '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.00;#,##0.00&quot; advance&quot;;0.00"/></numFmts>';
+// Order matches XS.
+const XFS = [
+  xf(0, 0, 0, 0), xf(0, 1, 0, 0), xf(0, 2, 0, 0), xf(0, 3, 0, 0),
+  xf(0, 4, 2, 0, "left"), xf(0, 4, 2, 0, "right"),
+  xf(0, 0, 0, 1), xf(164, 0, 0, 1), xf(165, 1, 0, 1),
+  xf(0, 1, 4, 1), xf(165, 1, 4, 1),
+  xf(0, 1, 3, 2), xf(164, 1, 3, 2), xf(165, 1, 3, 2),
+  xf(0, 3, 0, 0), xf(164, 1, 0, 0, "right"), xf(0, 1, 0, 0, "right"),
+  xf(164, 7, 6, 0, "right"), xf(164, 6, 5, 0, "right"), xf(0, 7, 6, 0), xf(0, 6, 5, 0),
+  xf(0, 5, 0, 0), xf(0, 3, 0, 1),
+];
+const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${NUMFMTS}<fonts count="${FONTS.length}">${FONTS.join("")}</fonts><fills count="${FILLS.length}">${FILLS.join("")}</fills><borders count="${BORDERS.length}">${BORDERS.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${XFS.length}">${XFS.join("")}</cellXfs></styleSheet>`;
 
 export function buildXlsx(sheets: Sheet[]): Uint8Array {
   const enc = new TextEncoder();
@@ -177,10 +252,10 @@ export function buildXlsx(sheets: Sheet[]): Uint8Array {
     {
       name: "xl/styles.xml",
       data: enc.encode(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>`
+        STYLES
       ),
     },
-    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(sheetXml(s.rows)) })),
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(sheetXml(s)) })),
   ];
   return zipStore(files);
 }

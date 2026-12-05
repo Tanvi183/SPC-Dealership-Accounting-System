@@ -10,7 +10,7 @@ import { boxNote, formatPieces } from "@/lib/ledger";
 import { roundMoney, sum } from "@/lib/money";
 import { canSeeEntry } from "@/lib/entries/access";
 import { invoiceBalance } from "@/lib/balances";
-import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
+import { PAYMENT_METHOD_LABEL, perLabel, sqftNote } from "@/lib/entries/lines";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, LinkButton, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
@@ -118,7 +118,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
               <th className={th}>Product</th>
               <th className={th}>Batch</th>
               <th className={`${th} text-right`}>Quantity</th>
-              <th className={`${th} text-right`}>Price / pc</th>
+              <th className={`${th} text-right`}>Rate</th>
               <th className={`${th} text-right`}>Discount</th>
               {canCost && <th className={`${th} text-right`}>Cost / pc</th>}
               <th className={`${th} text-right`}>Amount</th>
@@ -137,10 +137,11 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                 <td className={td}>{i.batch ? <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{i.batch}</span> : "—"}</td>
                 <td className={tdNum}>
                   <span className="font-semibold">{formatPieces(i.quantity)}</span>
+                  {sqftNote(i.quantity, i.priceBasis, i.unitsPerBox, i.sqftPerBox) && <span className="block text-xs font-medium text-indigo-700">{sqftNote(i.quantity, i.priceBasis, i.unitsPerBox, i.sqftPerBox)}</span>}
                   {boxes && <span className="block text-xs text-slate-500">{boxes}</span>}
                 </td>
                 <td className={tdNum}>
-                  <span className={changed ? "font-semibold text-amber-700" : ""}>{money(i.unitPrice)}</span>
+                  <span className={changed ? "font-semibold text-amber-700" : ""}>{money(i.unitPrice)}<span className="text-xs font-normal text-slate-400">{perLabel(i.priceBasis)}</span></span>
                   {changed && <span className="block text-xs text-slate-400 line-through">{money(i.listUnitPrice)}</span>}
                 </td>
                 <td className={tdNum}>{i.discount.isZero() ? <span className="text-slate-300">—</span> : <span className="text-amber-700">{money(i.discount)}</span>}</td>

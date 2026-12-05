@@ -7,7 +7,7 @@ import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 import { formatPieces } from "@/lib/ledger";
 import { canSeeCostOf, canSeeEntry } from "@/lib/entries/access";
-import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
+import { PAYMENT_METHOD_LABEL, perLabel, sqftNote } from "@/lib/entries/lines";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
@@ -79,7 +79,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
             <th className={th}>Batch</th>
             <th className={th}>Entered</th>
             <th className={`${th} text-right`}>Pieces</th>
-            {showCost && <th className={`${th} text-right`}>Cost / pc</th>}
+            {showCost && <th className={`${th} text-right`}>Rate</th>}
             {showCost && <th className={`${th} text-right`}>Line total</th>}
             {showCost && hasPermission(session.user.role, "catalog:view_cost") && <th className={`${th} text-right`}>Landed / pc</th>}
           </tr>
@@ -95,8 +95,16 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
             <td className={td}>
               {i.entryQuantity.toString()} {i.entryUnit.toLowerCase()}
             </td>
-            <td className={tdNum}>{formatPieces(i.quantity)}</td>
-            {showCost && <td className={tdNum}>{formatCurrency(i.unitPrice, currency)}</td>}
+            <td className={tdNum}>
+              {formatPieces(i.quantity)}
+              {sqftNote(i.quantity, i.priceBasis, i.unitsPerBox, i.sqftPerBox) && <span className="block text-xs font-medium text-indigo-700">{sqftNote(i.quantity, i.priceBasis, i.unitsPerBox, i.sqftPerBox)}</span>}
+            </td>
+            {showCost && (
+              <td className={tdNum}>
+                {formatCurrency(i.unitPrice, currency)}
+                <span className="text-xs text-slate-400">{perLabel(i.priceBasis)}</span>
+              </td>
+            )}
             {showCost && <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>}
             {showCost && hasPermission(session.user.role, "catalog:view_cost") && (
               <td className={tdNum}>{i.landedUnitCost ? i.landedUnitCost.toFixed(4) : "on approval"}</td>

@@ -13,6 +13,8 @@ import {
   money,
   newLine,
   previewPieces,
+  sqftFor,
+  sqftLabel,
   serializeLines,
   type LineState,
   type Option,
@@ -59,6 +61,11 @@ export function StockInForm({
   const filled = v.lines.filter((l) => l.variant);
   const goods = useMemo(() => v.lines.reduce((a, l) => a + (lineAmount(l) ?? 0), 0), [v.lines]);
   const pieces = useMemo(() => v.lines.reduce((a, l) => a + (l.variant ? (previewPieces(l.quantity).pieces ?? 0) : 0), 0), [v.lines]);
+  // Sq ft of the lines priced per sq ft.
+  const sqft = useMemo(
+    () => v.lines.reduce((a, l) => a + (l.variant?.priceBasis === "SQFT" ? sqftFor(l.variant, previewPieces(l.quantity).pieces ?? 0) : 0), 0),
+    [v.lines]
+  );
   const transport = Number(v.transportCost) || 0;
   const paid = Number(v.paidAmount) || 0;
   const payable = Math.round((goods - paid) * 100) / 100;
@@ -128,7 +135,7 @@ export function StockInForm({
           </div>
         </Step>
 
-        <Step n={2} title="Products received" done={linesReady} hint="Enter boxes or pieces and the cost per piece from the company invoice.">
+        <Step n={2} title="Products received" done={linesReady} hint="Enter the sq ft (or pieces) and the cost from the company invoice: the pieces are worked out for you.">
           <LineEditor mode="stock-in" lines={v.lines} onChange={(lines) => set({ lines })} currency={currency} />
         </Step>
 
@@ -177,6 +184,7 @@ export function StockInForm({
           <dl className="space-y-2 px-5 py-4 text-sm">
             <Row label="Products">{filled.length}</Row>
             <Row label="Pieces">{pieces.toLocaleString("en-US")}</Row>
+            {sqft > 0 && <Row label="Square feet">{sqftLabel(sqft)}</Row>}
             <div className="flex items-baseline justify-between border-t border-slate-100 pt-3">
               <dt className="font-semibold text-slate-900">Goods value</dt>
               <dd className="text-xl font-bold tabular-nums text-slate-900">

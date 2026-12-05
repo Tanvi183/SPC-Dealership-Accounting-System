@@ -101,6 +101,12 @@ export const updateSettingsSchema = z.object({
   businessName: z.string().trim().min(2, "Business name must be at least 2 characters").max(120),
   address: z.string().trim().max(300).optional().or(z.literal("")),
   phone: z.string().trim().max(40).optional().or(z.literal("")),
+  tagline: z.string().trim().max(120).optional().or(z.literal("")),
+  website: z.string().trim().max(120).optional().or(z.literal("")),
+  bankDetails: z.string().trim().max(400).optional().or(z.literal("")),
+  signatoryName: z.string().trim().max(80).optional().or(z.literal("")),
+  signatoryTitle: z.string().trim().max(80).optional().or(z.literal("")),
+  signatoryPhone: z.string().trim().max(40).optional().or(z.literal("")),
   invoicePrefix: z
     .string()
     .trim()
@@ -159,10 +165,14 @@ export const createProductSchema = z.object({
 
 export const updateProductSchema = createProductSchema;
 
+/** What a product's prices are per. */
+export const priceBasisSchema = z.enum(["PIECE", "SQFT"]).default("PIECE");
+
 export const createVariantSchema = z.object({
   productId: z.string().min(1, "Product is required"),
   sku: z.string().trim().min(2, "SKU is required").transform((v) => v.toUpperCase()),
   baseUnit: z.literal("PIECE").default("PIECE"),
+  priceBasis: priceBasisSchema,
   unitsPerBox: piecesPerBoxSchema,
   sqftPerBox: sqftPerBoxSchema,
   purchasePrice: purchasePriceSchema,
@@ -174,6 +184,8 @@ export const createVariantSchema = z.object({
 export const updateVariantSchema = z.object({
   sku: z.string().trim().min(2, "SKU is required").transform((v) => v.toUpperCase()),
   baseUnit: z.literal("PIECE").default("PIECE"),
+  /** Omitted: keep the current basis. */
+  priceBasis: z.enum(["PIECE", "SQFT"]).optional(),
   unitsPerBox: piecesPerBoxSchema,
   sqftPerBox: sqftPerBoxSchema,
   lowStockLevel: z.coerce.number().nonnegative("Low stock level cannot be negative").refine(maxDp(4), QTY_DP_MSG).default(10),

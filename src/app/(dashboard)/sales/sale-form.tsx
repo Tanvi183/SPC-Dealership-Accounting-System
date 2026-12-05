@@ -14,6 +14,8 @@ import {
   money,
   newLine,
   previewPieces,
+  sqftFor,
+  sqftLabel,
   serializeLines,
   type LineState,
   type Option,
@@ -58,6 +60,11 @@ export function SaleForm({
   const total = useMemo(() => v.lines.reduce((a, l) => a + (lineAmount(l) ?? 0), 0), [v.lines]);
   const discounts = useMemo(() => v.lines.reduce((a, l) => a + (l.variant ? Number(l.discount) || 0 : 0), 0), [v.lines]);
   const pieces = useMemo(() => v.lines.reduce((a, l) => a + (l.variant ? (previewPieces(l.quantity).pieces ?? 0) : 0), 0), [v.lines]);
+  // Sq ft of the lines priced per sq ft.
+  const sqft = useMemo(
+    () => v.lines.reduce((a, l) => a + (l.variant?.priceBasis === "SQFT" ? sqftFor(l.variant, previewPieces(l.quantity).pieces ?? 0) : 0), 0),
+    [v.lines]
+  );
   const paid = Number(v.paidAmount) || 0;
   const due = Math.round((total - paid) * 100) / 100;
   const customer = customers.find((c) => c.value === v.customerId);
@@ -168,7 +175,7 @@ export function SaleForm({
           )}
         </Step>
 
-        <Step n={2} title="Products" done={linesReady} hint="Search a product, enter pieces. Price comes from the catalog; change it only if agreed.">
+        <Step n={2} title="Products" done={linesReady} hint="Search a product and enter the sq ft (or pieces): the pieces are worked out for you. Price comes from the catalog; change it only if agreed.">
           <LineEditor mode="sale" lines={v.lines} onChange={(lines) => set({ lines })} currency={currency} />
         </Step>
 
@@ -207,6 +214,7 @@ export function SaleForm({
           <dl className="space-y-2 px-5 py-4 text-sm">
             <Row label="Products">{filled.length}</Row>
             <Row label="Pieces">{pieces.toLocaleString("en-US")}</Row>
+            {sqft > 0 && <Row label="Square feet">{sqftLabel(sqft)}</Row>}
             {discounts > 0 && <Row label="Discounts">− {money(discounts)}</Row>}
             <div className="flex items-baseline justify-between border-t border-slate-100 pt-3">
               <dt className="font-semibold text-slate-900">Invoice total</dt>

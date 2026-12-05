@@ -85,7 +85,7 @@ model User {
   decidedChanges           ChangeRequest[]      @relation("ChangeDecidedBy")
   entryChangesRequested    EntryChangeRequest[] @relation("EntryChangeRequestedBy")
   entryChangesDecided      EntryChangeRequest[] @relation("EntryChangeDecidedBy")
-  receipts                Receipt[] @relation("ReceiptCreatedBy")
+  receipts                 Receipt[]            @relation("ReceiptCreatedBy")
   stockMovements           StockMovement[]
   periodsLocked            PeriodLock[]         @relation("PeriodLockedBy")
   periodsReopened          PeriodLock[]         @relation("PeriodReopenedBy")
@@ -160,28 +160,29 @@ model Product {
 }
 
 model Variant {
-  id            String    @id @default(cuid())
-  productId     String    @map("product_id")
-  sku           String    @unique
+  id            String     @id @default(cuid())
+  productId     String     @map("product_id")
+  sku           String     @unique
   // Optional scannable code (EAN/QR text) and a photo (a /api/receipts/... URL of kind PHOTO).
-  barcode       String?   @unique
-  imageUrl      String?   @map("image_url")
-  attributes    Json      @default("{}")
+  barcode       String?    @unique
+  imageUrl      String?    @map("image_url")
+  attributes    Json       @default("{}")
   // Ledger unit: stock_movements quantities are whole PIECES (docs/BUILD_PLAN.md).
-  baseUnit      String    @default("PIECE") @map("base_unit")
+  baseUnit      String     @default("PIECE") @map("base_unit")
   // Whole number of pieces in one box (CHECK constraint in migration 20261203030000).
-  unitsPerBox   Decimal   @default(1) @map("units_per_box") @db.Decimal(14, 4)
-  sqftPerBox    Decimal   @default(1) @map("sqft_per_box") @db.Decimal(14, 4)
-  // Prices are per BOX.
-  purchasePrice Decimal   @map("purchase_price") @db.Decimal(14, 2)
-  sellingPrice  Decimal   @map("selling_price") @db.Decimal(14, 2)
+  unitsPerBox   Decimal    @default(1) @map("units_per_box") @db.Decimal(14, 4)
+  sqftPerBox    Decimal    @default(1) @map("sqft_per_box") @db.Decimal(14, 4)
+  // Prices are per piece or per sq ft (priceBasis). A line is priced on pieces x sq ft per piece for SQFT.
+  priceBasis    PriceBasis @default(PIECE) @map("price_basis")
+  purchasePrice Decimal    @map("purchase_price") @db.Decimal(14, 2)
+  sellingPrice  Decimal    @map("selling_price") @db.Decimal(14, 2)
   // Threshold in BOXES (compared as pieces < level x unitsPerBox).
   /// In PIECES (it was boxes before migration 20261204000000_low_stock_in_pieces).
-  lowStockLevel Decimal   @default(10) @map("low_stock_level") @db.Decimal(14, 4)
-  isActive      Boolean   @default(true) @map("is_active")
-  deletedAt     DateTime? @map("deleted_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  lowStockLevel Decimal    @default(10) @map("low_stock_level") @db.Decimal(14, 4)
+  isActive      Boolean    @default(true) @map("is_active")
+  deletedAt     DateTime?  @map("deleted_at")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
 
   product         Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
   priceHistory    PriceHistory[]
@@ -198,13 +199,14 @@ model Variant {
 }
 
 model PriceHistory {
-  id            String   @id @default(cuid())
-  variantId     String   @map("variant_id")
-  purchasePrice Decimal  @map("purchase_price") @db.Decimal(14, 2)
-  sellingPrice  Decimal  @map("selling_price") @db.Decimal(14, 2)
-  effectiveFrom DateTime @default(now()) @map("effective_from")
-  changedById   String   @map("changed_by")
-  createdAt     DateTime @default(now()) @map("created_at")
+  id            String     @id @default(cuid())
+  variantId     String     @map("variant_id")
+  purchasePrice Decimal    @map("purchase_price") @db.Decimal(14, 2)
+  sellingPrice  Decimal    @map("selling_price") @db.Decimal(14, 2)
+  priceBasis    PriceBasis @default(PIECE) @map("price_basis")
+  effectiveFrom DateTime   @default(now()) @map("effective_from")
+  changedById   String     @map("changed_by")
+  createdAt     DateTime   @default(now()) @map("created_at")
 
   variant   Variant @relation(fields: [variantId], references: [id], onDelete: Restrict)
   changedBy User    @relation(fields: [changedById], references: [id], onDelete: Restrict)
@@ -261,19 +263,26 @@ model EntryChangeRequest {
 }
 
 model Setting {
-  id            String   @id @default("default")
-  businessName  String   @default("SPC Dealership") @map("business_name")
-  address       String?
-  phone         String?
-  invoicePrefix String   @default("SPC") @map("invoice_prefix")
-  currency      String   @default("BDT")
-  language      String   @default("en")
-  taxEnabled    Boolean  @default(false) @map("tax_enabled")
-  taxRate       Decimal  @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  id             String   @id @default("default")
+  businessName   String   @default("SPC Dealership") @map("business_name")
+  address        String?
+  phone          String?
+  // Printed on invoices (letterhead, bank details, signature block).
+  tagline        String?
+  website        String?
+  bankDetails    String?  @map("bank_details")
+  signatoryName  String?  @map("signatory_name")
+  signatoryTitle String?  @map("signatory_title")
+  signatoryPhone String?  @map("signatory_phone")
+  invoicePrefix  String   @default("SPC") @map("invoice_prefix")
+  currency       String   @default("BDT")
+  language       String   @default("en")
+  taxEnabled     Boolean  @default(false) @map("tax_enabled")
+  taxRate        Decimal  @default(0) @map("tax_rate") @db.Decimal(5, 2)
   // IANA zone that defines business days/months (reports, filters, month closing, invoice year).
   // Not editable in the UI: changing it after go-live would move entries between months.
-  timezone      String   @default("Asia/Dhaka")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  timezone       String   @default("Asia/Dhaka")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@map("settings")
 }
@@ -407,6 +416,12 @@ enum PaymentType {
   SUPPLIER_OUT
 }
 
+/// What a product price is per: one piece, or one square foot of coverage.
+enum PriceBasis {
+  PIECE
+  SQFT
+}
+
 enum EntryUnit {
   BOX
   PIECE
@@ -431,13 +446,13 @@ enum PartnerTransactionType {
 }
 
 model Supplier {
-  id             String    @id @default(cuid())
-  name           String
-  phone          String?
-  address        String?
+  id               String    @id @default(cuid())
+  name             String
+  phone            String?
+  address          String?
   // Balance carried over from before the system (positive = they owe us / we owe them).
-  openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
-  note           String?
+  openingBalance   Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  note             String?
   // Company account details (the dealer's one supplying company).
   contactPerson    String?   @map("contact_person")
   email            String?
@@ -446,11 +461,11 @@ model Supplier {
   creditLimit      Decimal   @default(0) @map("credit_limit") @db.Decimal(14, 2)
   // Days after a purchase that payment is due; 0 = not set.
   paymentTermsDays Int       @default(0) @map("payment_terms_days")
-  isActive       Boolean   @default(true) @map("is_active")
-  deletedAt      DateTime? @map("deleted_at")
-  createdById    String    @map("created_by")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  isActive         Boolean   @default(true) @map("is_active")
+  deletedAt        DateTime? @map("deleted_at")
+  createdById      String    @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   createdBy User      @relation("SupplierCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   stockIns  StockIn[]
@@ -530,21 +545,23 @@ model StockIn {
 }
 
 model StockInItem {
-  id             String    @id @default(cuid())
-  stockInId      String    @map("stock_in_id")
-  variantId      String    @map("variant_id")
-  batch          String    @default("")
+  id             String     @id @default(cuid())
+  stockInId      String     @map("stock_in_id")
+  variantId      String     @map("variant_id")
+  batch          String     @default("")
   // What the user typed (e.g. 12 BOX) and the whole pieces it converts to.
-  entryUnit      EntryUnit @map("entry_unit")
-  entryQuantity  Decimal   @map("entry_quantity") @db.Decimal(14, 4)
-  quantity       Decimal   @db.Decimal(14, 4)
+  entryUnit      EntryUnit  @map("entry_unit")
+  entryQuantity  Decimal    @map("entry_quantity") @db.Decimal(14, 4)
+  quantity       Decimal    @db.Decimal(14, 4)
   // Variant conversion at the time of entry, so old documents never change.
-  unitsPerBox    Decimal   @map("units_per_box") @db.Decimal(14, 4)
-  sqftPerBox     Decimal   @map("sqft_per_box") @db.Decimal(14, 4)
-  unitPrice       Decimal   @map("unit_price") @db.Decimal(14, 2)
-  lineTotal      Decimal   @map("line_total") @db.Decimal(14, 2)
+  unitsPerBox    Decimal    @map("units_per_box") @db.Decimal(14, 4)
+  sqftPerBox     Decimal    @map("sqft_per_box") @db.Decimal(14, 4)
+  // Basis the price of this line is per (snapshot of the product at entry).
+  priceBasis     PriceBasis @default(PIECE) @map("price_basis")
+  unitPrice      Decimal    @map("unit_price") @db.Decimal(14, 2)
+  lineTotal      Decimal    @map("line_total") @db.Decimal(14, 2)
   // (line total + share of transport) / pieces, set on approval.
-  landedUnitCost Decimal?  @map("landed_unit_cost") @db.Decimal(14, 4)
+  landedUnitCost Decimal?   @map("landed_unit_cost") @db.Decimal(14, 4)
 
   stockIn StockIn @relation(fields: [stockInId], references: [id], onDelete: Cascade)
   variant Variant @relation(fields: [variantId], references: [id], onDelete: Restrict)
@@ -596,22 +613,24 @@ model Sale {
 }
 
 model SaleItem {
-  id            String    @id @default(cuid())
-  saleId        String    @map("sale_id")
-  variantId     String    @map("variant_id")
-  batch         String    @default("")
-  entryUnit     EntryUnit @map("entry_unit")
-  entryQuantity Decimal   @map("entry_quantity") @db.Decimal(14, 4)
-  quantity      Decimal   @db.Decimal(14, 4)
-  unitsPerBox   Decimal   @map("units_per_box") @db.Decimal(14, 4)
-  sqftPerBox    Decimal   @map("sqft_per_box") @db.Decimal(14, 4)
+  id            String     @id @default(cuid())
+  saleId        String     @map("sale_id")
+  variantId     String     @map("variant_id")
+  batch         String     @default("")
+  entryUnit     EntryUnit  @map("entry_unit")
+  entryQuantity Decimal    @map("entry_quantity") @db.Decimal(14, 4)
+  quantity      Decimal    @db.Decimal(14, 4)
+  unitsPerBox   Decimal    @map("units_per_box") @db.Decimal(14, 4)
+  sqftPerBox    Decimal    @map("sqft_per_box") @db.Decimal(14, 4)
   // Catalog selling price when entered, so the Admin sees any price change at approval.
-  listUnitPrice  Decimal   @map("list_unit_price") @db.Decimal(14, 2)
-  unitPrice      Decimal   @map("unit_price") @db.Decimal(14, 2)
-  discount      Decimal   @default(0) @db.Decimal(14, 2)
-  lineTotal     Decimal   @map("line_total") @db.Decimal(14, 2)
+  // Basis the prices of this line are per (snapshot of the product at entry).
+  priceBasis    PriceBasis @default(PIECE) @map("price_basis")
+  listUnitPrice Decimal    @map("list_unit_price") @db.Decimal(14, 2)
+  unitPrice     Decimal    @map("unit_price") @db.Decimal(14, 2)
+  discount      Decimal    @default(0) @db.Decimal(14, 2)
+  lineTotal     Decimal    @map("line_total") @db.Decimal(14, 2)
   // Weighted average cost per piece at approval (System Design 5.2).
-  costAtSale    Decimal?  @map("cost_at_sale") @db.Decimal(14, 4)
+  costAtSale    Decimal?   @map("cost_at_sale") @db.Decimal(14, 4)
 
   sale        Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
   variant     Variant          @relation(fields: [variantId], references: [id], onDelete: Restrict)

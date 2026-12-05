@@ -8,7 +8,7 @@ import { formatCurrency, formatDate } from "@/lib/format";
 import { companySummary, getCompany } from "@/lib/company";
 import { buildStatementPdf } from "@/lib/export/statement-pdf";
 import { sum, type Decimal } from "@/lib/money";
-import { buildXlsx } from "@/lib/export/xlsx";
+import { buildStatementXlsx } from "@/lib/export/statement-xlsx";
 
 export const dynamic = "force-dynamic";
 
@@ -32,15 +32,14 @@ export async function GET(req: NextRequest) {
     prisma.setting.findUnique({ where: { id: "default" }, select: { businessName: true, address: true, phone: true } }),
   ]);
   const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);
-  const title = `Statement with ${company.name}${company.dealerCode ? ` (dealer code ${company.dealerCode})` : ""}`;
   const stamp = new Date().toISOString().slice(0, 10);
 
   let file: Uint8Array;
+  const purchases = sum(summary.rows.map((r) => r.debit));
+  const paid = sum(summary.rows.map((r) => r.credit));
+  const advance = summary.owed.lt(0);
   if (asPdf) {
     const bal = (v: Decimal) => (v.lt(0) ? `${money(v.negated())} adv.` : money(v));
-    const purchases = sum(summary.rows.map((r) => r.debit));
-    const paid = sum(summary.rows.map((r) => r.credit));
-    const advance = summary.owed.lt(0);
     file = buildStatementPdf({
       business: { name: setting?.businessName ?? "SPC Dealership", address: setting?.address, phone: setting?.phone },
       asOf: formatDate(new Date()),
@@ -65,20 +64,26 @@ export async function GET(req: NextRequest) {
         : { label: "Closing balance - you owe", value: money(summary.owed), advance: false },
     });
   } else {
-    file = buildXlsx([
-      {
-        name: "Statement",
-        rows: [
-          [title],
-          [`As of ${stamp}`],
-          [],
-          ["Date", "Detail", "Purchase", "Paid", "Balance"],
-          [formatDate(company.createdAt), "Opening balance", null, null, company.openingBalance.toNumber()],
-          ...summary.rows.map((r) => [formatDate(r.date), r.label, r.debit.isZero() ? null : r.debit.toNumber(), r.credit.isZero() ? null : r.credit.toNumber(), r.balance.toNumber()]),
-          [null, summary.owed.lt(0) ? "Advance with company" : "Total owed", null, null, summary.owed.abs().toNumber()],
-        ],
-      },
-    ]);
+    file = buildStatementXlsx({
+      business: setting?.businessName ?? "SPC Dealership",
+      currency,
+      companyName: company.name,
+      details: [company.dealerCode ? `Dealer code ${company.dealerCode}` : "", company.contactPerson ? `Contact ${company.contactPerson}` : "", company.phone ?? ""].filter(Boolean),
+      asOf: formatDate(new Date()),
+      period: `${formatDate(company.createdAt)} to ${formatDate(new Date())}`,
+      summary: [
+        { label: company.openingBalance.lt(0) ? "Opening advance" : "Opening balance", value: company.openingBalance.abs().toNumber() },
+        { label: "Total purchases", value: purchases.toNumber() },
+        { label: "Total paid", value: paid.toNumber() },
+        { label: "Credit limit", value: company.creditLimit.gt(0) ? company.creditLimit.toNumber() : "Not set" },
+        { label: "Payment terms", value: company.paymentTermsDays > 0 ? `${company.paymentTermsDays} days` : "Not set" },
+        { label: advance ? "Advance with company" : "Closing balance (you owe)", value: summary.owed.abs().toNumber() },
+      ],
+      opening: { date: formatDate(company.createdAt), balance: company.openingBalance.toNumber() },
+      rows: summary.rows.map((r) => ({ date: formatDate(r.date), detail: r.label, purchase: r.debit.isZero() ? null : r.debit.toNumber(), paid: r.credit.isZero() ? null : r.credit.toNumber(), balance: r.balance.toNumber() })),
+      totals: { purchase: purchases.toNumber(), paid: paid.toNumber() },
+      closing: summary.owed.toNumber(),
+    });
   }
   await prisma.auditLog.create({
     data: { userId: session.user.id, action: "COMPANY_STATEMENT_EXPORTED", entity: "Supplier", entityId: company.id, after: { format: asPdf ? "pdf" : "xlsx" }, ip: await getRequestIp() },

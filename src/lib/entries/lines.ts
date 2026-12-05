@@ -68,9 +68,32 @@ export function resolveQuantity(variant: LineVariant, unit: EntryUnit, quantity:
   }
 }
 
-/** Value of `pieces` at a per-piece price, rounded once to money. */
-export function lineValue(unitPrice: DecimalLike, pieces: DecimalLike): Decimal {
-  return roundMoney(dec(unitPrice).times(dec(pieces)));
+/** Value of `quantity` (pieces, or sq ft for SQFT pricing) at a unit price, rounded once to money. */
+export function lineValue(unitPrice: DecimalLike, quantity: DecimalLike): Decimal {
+  return roundMoney(dec(unitPrice).times(dec(quantity)));
+}
+
+export type PriceBasis = "PIECE" | "SQFT";
+
+/** Sq ft covered by `pieces` (sq ft per box / pieces per box, kept exact). */
+export function sqftOf(pieces: DecimalLike, unitsPerBox: DecimalLike, sqftPerBox: DecimalLike): Decimal {
+  const per = dec(unitsPerBox);
+  return per.gt(0) ? dec(pieces).times(dec(sqftPerBox)).div(per) : ZERO;
+}
+
+/** What the price multiplies: pieces, or the sq ft those pieces cover. */
+export function billedQuantity(pieces: DecimalLike, basis: PriceBasis, unitsPerBox: DecimalLike, sqftPerBox: DecimalLike): Decimal {
+  return basis === "SQFT" ? sqftOf(pieces, unitsPerBox, sqftPerBox) : dec(pieces);
+}
+
+/** A catalog price turned into a per-piece cost (for valuing stock when there is no average cost yet). */
+export function pricePerPiece(price: DecimalLike, basis: PriceBasis, unitsPerBox: DecimalLike, sqftPerBox: DecimalLike): Decimal {
+  return roundUnitCost(billedQuantity(1, basis, unitsPerBox, sqftPerBox).times(dec(price)));
+}
+
+/** Short unit label for a price: "/sq ft" or "/pc". */
+export function perLabel(basis: PriceBasis): string {
+  return basis === "SQFT" ? "/sq ft" : "/pc";
 }
 
 /**
@@ -151,4 +174,11 @@ export function assertNoDuplicateLines(lines: Array<{ key: string; label: string
     }
     seen.add(l.key);
   }
+}
+
+/** "300 sq ft" for the pieces of a SQFT-priced line, else null. */
+export function sqftNote(pieces: DecimalLike, basis: PriceBasis, unitsPerBox: DecimalLike, sqftPerBox: DecimalLike): string | null {
+  if (basis !== "SQFT") return null;
+  const n = sqftOf(pieces, unitsPerBox, sqftPerBox).toDecimalPlaces(2).toNumber();
+  return `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} sq ft`;
 }

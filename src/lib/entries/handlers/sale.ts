@@ -1,6 +1,7 @@
 import { getStockValuation, lockVariantsForUpdate, postStockMovements, reverseStockMovementsForSource } from "@/lib/stock-ledger";
 import { UserFacingError } from "@/lib/errors";
 import { ZERO, roundUnitCost } from "@/lib/money";
+import { pricePerPiece } from "@/lib/entries/lines";
 import { allocateDocumentNumber, assertVariantsActive, movementSummary, standardHandler } from "./common";
 
 /**
@@ -19,7 +20,7 @@ export const saleHandler = standardHandler({
     const sale = await ctx.tx.sale.findUniqueOrThrow({
       where: { id: entry.id },
       include: {
-        items: { orderBy: { id: "asc" }, include: { variant: { select: { purchasePrice: true, unitsPerBox: true } } } },
+        items: { orderBy: { id: "asc" }, include: { variant: { select: { purchasePrice: true, priceBasis: true, unitsPerBox: true, sqftPerBox: true } } } },
         customer: { select: { isActive: true, deletedAt: true, name: true, approvalStatus: true } },
       },
     });
@@ -42,7 +43,7 @@ export const saleHandler = standardHandler({
         item.variantId,
         valuation.averageUnitCost ??
           // Nothing on hand: the ledger below will refuse the sale anyway; keep a sane value.
-          roundUnitCost(item.variant.purchasePrice.div(item.variant.unitsPerBox))
+          pricePerPiece(item.variant.purchasePrice, item.variant.priceBasis, item.variant.unitsPerBox, item.variant.sqftPerBox)
       );
     }
     for (const item of sale.items) {

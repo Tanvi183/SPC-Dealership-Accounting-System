@@ -177,7 +177,12 @@ export interface LineState {
   variant: VariantOption | null;
   batch: string;
   unit: Unit;
+  /** Whole pieces; what is saved. When entering by sq ft it is worked out from `sqft`. */
   quantity: string;
+  /** How the quantity is typed: sq ft (sq-ft priced products) or pieces. */
+  entry: "SQFT" | "PIECE";
+  /** The sq ft typed when entry is SQFT. */
+  sqft: string;
   unitPrice: string;
   discount: string;
   bucket: "SELLABLE" | "DAMAGED";
@@ -194,6 +199,8 @@ export function newLine(partial: Partial<LineState> = {}): LineState {
     batch: "",
     unit: "PIECE",
     quantity: "",
+    entry: "PIECE",
+    sqft: "",
     unitPrice: "",
     discount: "",
     bucket: "SELLABLE",
@@ -205,13 +212,45 @@ export function newLine(partial: Partial<LineState> = {}): LineState {
 
 export type LineMode = "stock-in" | "sale" | "adjustment";
 
-/** Value preview of a line: price x pieces - discount. */
+/** Sq ft covered by some pieces of a product. */
+export function sqftFor(v: { unitsPerBox: number; sqftPerBox: number }, pieces: number): number {
+  return v.unitsPerBox > 0 ? (pieces * v.sqftPerBox) / v.unitsPerBox : 0;
+}
+
+/** What the price multiplies on a line: pieces, or the sq ft they cover (SQFT pricing). */
+export function billedFor(v: { priceBasis: "PIECE" | "SQFT"; unitsPerBox: number; sqftPerBox: number }, pieces: number): number {
+  return v.priceBasis === "SQFT" ? sqftFor(v, pieces) : pieces;
+}
+
+/** Sq ft covered by one piece (0 when not measured). */
+export function sqftPerPiece(v: { unitsPerBox: number; sqftPerBox: number }): number {
+  return v.unitsPerBox > 0 ? v.sqftPerBox / v.unitsPerBox : 0;
+}
+
+/** Whole pieces needed to cover some sq ft (rounded up: tiles are not cut at the counter). */
+export function piecesForSqft(v: { unitsPerBox: number; sqftPerBox: number }, sqft: string): number | undefined {
+  const n = Number(sqft);
+  const per = sqftPerPiece(v);
+  if (!sqft.trim() || !Number.isFinite(n) || n <= 0 || per <= 0) return undefined;
+  return Math.ceil(n / per - 1e-9);
+}
+
+export function perUnit(basis: "PIECE" | "SQFT"): string {
+  return basis === "SQFT" ? "sq ft" : "piece";
+}
+
+/** Rounds a sq ft figure for display (at most 2 decimals). */
+export function sqftLabel(n: number): string {
+  return `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} sq ft`;
+}
+
+/** Value preview of a line: price x (pieces or sq ft) - discount. */
 export function lineAmount(line: LineState): number | null {
   if (!line.variant) return null;
   const { pieces } = previewPieces(line.quantity);
   const price = Number(line.unitPrice);
   if (pieces === undefined || !Number.isFinite(price)) return null;
-  const gross = Math.round((price * pieces) * 100) / 100;
+  const gross = Math.round(price * billedFor(line.variant, pieces) * 100) / 100;
   return gross - (Number(line.discount) || 0);
 }
 
@@ -233,6 +272,9 @@ export function LineEditor({
     const firstBatch = v.batches.find((b) => b.quantity > 0)?.batch ?? "";
     update(key, {
       variant: v,
+      entry: mode !== "adjustment" && v.priceBasis === "SQFT" && sqftPerPiece(v) > 0 ? "SQFT" : "PIECE",
+      sqft: "",
+      quantity: "",
       batch: mode === "sale" ? firstBatch : mode === "stock-in" ? "" : "",
       unitPrice: mode === "sale" ? v.sellingPrice : mode === "stock-in" ? (v.purchasePrice ?? "") : "",
     });
@@ -269,6 +311,11 @@ export function LineEditor({
                   <span className="block text-xs text-slate-500">
                     In stock {formatPiecesLabel(v.available)}
                     {v.unitsPerBox > 1 && <span className="text-slate-400"> (1 box = {v.unitsPerBox} pcs)</span>}
+                    {v.priceBasis === "SQFT" && (
+                      <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                        Priced per sq ft · {sqftLabel(sqftFor(v, 1))}/pc
+                      </span>
+                    )}
                   </span>
                 </span>
                 <button type="button" onClick={() => update(line.key, { variant: null })} className="text-xs font-medium text-indigo-700 hover:underline">
@@ -328,20 +375,72 @@ export function LineEditor({
                   )}
                 </Field>
 
-                <Field label="Quantity (pieces)" hint={preview.error}>
-                  <input
-                    inputMode="numeric"
-                    value={line.quantity}
-                    onChange={(e) => update(line.key, { quantity: e.target.value })}
-                    className={cn(inputCls, overStock && "border-red-400")}
-                    placeholder="0"
-                  />
-                </Field>
+                {(() => {
+                  const canSqft = mode !== "adjustment" && sqftPerPiece(v) > 0;
+                  const bySqft = canSqft && line.entry === "SQFT";
+                  const toggle = canSqft ? (
+                    <span className="ml-auto inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+                      {(["SQFT", "PIECE"] as const).map((u) => (
+                        <button
+                          key={u}
+                          type="button"
+                          aria-pressed={line.entry === u}
+                          onClick={() =>
+                            update(line.key, {
+                              entry: u,
+                              // Carry the figure over so switching never loses what was typed.
+                              sqft: u === "SQFT" && preview.pieces ? String(Number(sqftFor(v, preview.pieces).toFixed(2))) : line.sqft,
+                            })
+                          }
+                          className={cn("rounded px-1.5 py-0.5", line.entry === u ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100")}
+                        >
+                          {u === "SQFT" ? "sq ft" : "pcs"}
+                        </button>
+                      ))}
+                    </span>
+                  ) : null;
+                  const typed = Number(line.sqft);
+                  const covered = preview.pieces ? sqftFor(v, preview.pieces) : 0;
+                  const hint = bySqft
+                    ? preview.pieces
+                      ? `= ${formatPiecesLabel(preview.pieces)}${covered - typed > 0.005 ? ` (covers ${sqftLabel(covered)})` : ""}`
+                      : `1 pc = ${sqftLabel(sqftPerPiece(v))}`
+                    : (preview.error ?? (canSqft && preview.pieces ? `= ${sqftLabel(covered)}` : undefined));
+                  return (
+                    <div>
+                      <div className="mb-1 flex items-center gap-2">
+                        <span className="text-xs font-medium text-slate-700">Quantity ({bySqft ? "sq ft" : "pieces"})</span>
+                        {toggle}
+                      </div>
+                      {bySqft ? (
+                        <input
+                          inputMode="decimal"
+                          value={line.sqft}
+                          onChange={(e) => {
+                            const pcs = piecesForSqft(v, e.target.value);
+                            update(line.key, { sqft: e.target.value, quantity: pcs ? String(pcs) : "" });
+                          }}
+                          className={cn(inputCls, overStock && "border-red-400")}
+                          placeholder="0"
+                        />
+                      ) : (
+                        <input
+                          inputMode="numeric"
+                          value={line.quantity}
+                          onChange={(e) => update(line.key, { quantity: e.target.value })}
+                          className={cn(inputCls, overStock && "border-red-400")}
+                          placeholder="0"
+                        />
+                      )}
+                      {hint && <p className={cn("mt-1 text-xs", preview.error && !bySqft ? "text-red-600" : "text-slate-500")}>{hint}</p>}
+                    </div>
+                  );
+                })()}
 
                 {(mode === "sale" || mode === "stock-in") && (
                   <Field
-                    label={`${mode === "sale" ? "Price" : "Cost"} per piece (${currency})`}
-                    hint={mode === "sale" && line.unitPrice !== v.sellingPrice ? `List price ${v.sellingPrice}` : undefined}
+                    label={`${mode === "sale" ? "Price" : "Cost"} per ${perUnit(v.priceBasis)} (${currency})`}
+                    hint={mode === "sale" && line.unitPrice !== v.sellingPrice ? `List price ${v.sellingPrice}/${perUnit(v.priceBasis)}` : undefined}
                   >
                     <input inputMode="decimal" value={line.unitPrice} onChange={(e) => update(line.key, { unitPrice: e.target.value })} className={inputCls} />
                   </Field>
@@ -364,7 +463,14 @@ export function LineEditor({
 
             {overStock && <p className="mt-2 text-xs font-medium text-red-700">More than the stock available in this batch.</p>}
             {(mode === "sale" || mode === "stock-in") && amount !== null && (
-              <p className="mt-2 text-right text-sm font-semibold tabular-nums text-slate-900">Line total {money(amount)}</p>
+              <p className="mt-2 text-right text-sm font-semibold tabular-nums text-slate-900">
+                {v?.priceBasis === "SQFT" && preview.pieces ? (
+                  <span className="mr-2 font-normal text-slate-500">
+                    {formatPiecesLabel(preview.pieces)} = {sqftLabel(sqftFor(v, preview.pieces))} × {money(Number(line.unitPrice) || 0)}
+                  </span>
+                ) : null}
+                Line total {money(amount)}
+              </p>
             )}
           </div>
         );
@@ -429,6 +535,7 @@ export function serializeLines(mode: LineMode, lines: LineState[]) {
     variantId: l.variant?.id ?? "",
     batch: l.batch,
     unit: l.unit,
+    // Always whole pieces: a sq ft entry was already rounded up to pieces above.
     quantity: l.quantity,
     ...(mode !== "adjustment" ? { unitPrice: l.unitPrice } : {}),
     ...(mode === "sale" ? { discount: l.discount } : {}),

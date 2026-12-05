@@ -10,7 +10,7 @@ import {
 } from "@/components/field-definition-builder";
 import { Field, inputCls } from "@/components/entries/form-kit";
 import { formatCurrency, formatDateTime } from "@/lib/format";
-import type { CatalogCategoryNode, CatalogEntity, CatalogProductNode, CatalogVariantNode } from "./catalog-types";
+import type { CatalogCategoryNode, CatalogEntity, CatalogProductNode, CatalogVariantNode, PriceBasis } from "./catalog-types";
 
 type Currency = "BDT" | "USD";
 /** Runs the server action; resolves to an error message, or null on success. */
@@ -209,8 +209,16 @@ export function ItemModal({
     seed && seed.sqftPerBox !== 1 && seed.unitsPerBox > 0 ? String(Number((seed.sqftPerBox / seed.unitsPerBox).toFixed(4))) : ""
   );
   const [selling, setSelling] = useState("");
+  const [basis, setBasis] = useState<PriceBasis>(item?.priceBasis ?? seed?.priceBasis ?? "PIECE");
   const sqftBox = Number(sqft) > 0 && perBox > 0 ? Number((Number(sqft) * perBox).toFixed(4)) : 0;
   const sellingNum = Number(selling);
+  const perPieceSqft = Number(sqft) > 0 ? Number(sqft) : 0;
+  const unitWord = basis === "SQFT" ? "sq ft" : "piece";
+  // No separate name: built from the category and its details (e.g. "SPC Floor white 5mm 122x18").
+  const autoName = [category?.name, ...(category?.fieldDefinitions ?? []).map((f) => attrs[f.key]?.trim())].filter(Boolean).join(" ") || code || "Product";
+  // Editing an existing product and switching basis: show how its prices will be converted.
+  const switching = !creating && item && basis !== item.priceBasis && perPieceSqft > 0;
+  const conv = (p: number) => (basis === "SQFT" ? p / perPieceSqft : p * perPieceSqft);
 
   return (
     <ModalShell
@@ -220,7 +228,7 @@ export function ItemModal({
       wide
     >
       <form onSubmit={handle} className="space-y-5">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Category *">
             <select name="categoryId" required value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputCls}>
               <option value="">Choose…</option>
@@ -241,10 +249,8 @@ export function ItemModal({
               className={`${inputCls} font-mono uppercase`}
             />
           </Field>
-          <Field label="Product name *">
-            <input name="name" required defaultValue={product?.name} placeholder="Oak" className={inputCls} />
-          </Field>
         </div>
+        <input type="hidden" name="name" value={autoName} />
 
         {!category && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">Choose a category to fill in its details, such as Colour, Thickness and Size.</p>}
         {category && category.fieldDefinitions.length > 0 && (
@@ -278,8 +284,8 @@ export function ItemModal({
               className={inputCls}
             />
           </Field>
-          <Field label="Coverage (sq ft per piece)" hint="Leave blank if not measured.">
-            <input type="number" step="any" min="0" value={sqft} onChange={(e) => setSqft(e.target.value)} placeholder="e.g. 1.96" className={inputCls} />
+          <Field label={`Coverage (sq ft per piece)${basis === "SQFT" ? " *" : ""}`} hint={basis === "SQFT" ? "Needed: prices are per sq ft." : "Leave blank if not measured."}>
+            <input type="number" step="any" min="0" required={basis === "SQFT"} value={sqft} onChange={(e) => setSqft(e.target.value)} placeholder="e.g. 2.5" className={inputCls} />
             <input type="hidden" name="sqftPerBox" value={sqftBox || ""} />
           </Field>
           <Field label="Low stock alert (pieces)" hint="Warn when stock falls to this.">
@@ -287,16 +293,54 @@ export function ItemModal({
           </Field>
         </div>
 
-        {creating && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={`Selling price per piece (${currency}) *`}>
-              <input name="sellingPrice" type="number" step="0.01" min="0.01" required value={selling} onChange={(e) => setSelling(e.target.value)} className={inputCls} />
-            </Field>
-            <Field label={`Purchase price per piece (${currency}) *`}>
-              <input name="purchasePrice" type="number" step="0.01" min="0" required className={inputCls} />
-            </Field>
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-slate-800">Priced per</p>
+              <p className="text-xs text-slate-500">How you buy and sell it. Stock is always counted in pieces.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-1">
+              {(["SQFT", "PIECE"] as const).map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBasis(b)}
+                  aria-pressed={basis === b}
+                  className={`rounded-md px-4 py-1.5 text-sm font-medium ${basis === b ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                >
+                  {b === "SQFT" ? "Square foot" : "Piece"}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
+          <input type="hidden" name="priceBasis" value={basis} />
+          {creating && (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field label={`Selling price per ${unitWord} (${currency}) *`}>
+                <input name="sellingPrice" type="number" step="0.01" min="0.01" required value={selling} onChange={(e) => setSelling(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label={`Purchase price per ${unitWord} (${currency}) *`}>
+                <input name="purchasePrice" type="number" step="0.01" min="0" required className={inputCls} />
+              </Field>
+            </div>
+          )}
+          {switching && item && (
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Prices will be converted to per {unitWord}: selling {formatCurrency(item.sellingPrice, currency)} → <strong>{formatCurrency(conv(item.sellingPrice), currency)}</strong>
+              {item.purchasePrice !== null && (
+                <>
+                  , purchase {formatCurrency(item.purchasePrice, currency)} → <strong>{formatCurrency(conv(item.purchasePrice), currency)}</strong>
+                </>
+              )}
+              . Past invoices keep their prices.
+            </p>
+          )}
+          {!creating && item && !switching && (
+            <p className="mt-3 text-xs text-slate-500">
+              Current price: {formatCurrency(item.sellingPrice, currency)} per {item.priceBasis === "SQFT" ? "sq ft" : "piece"}. Use <strong>Change price</strong> to change it.
+            </p>
+          )}
+        </div>
 
         <Field label="Description">
           <textarea name="description" rows={2} defaultValue={product?.description ?? ""} placeholder="Optional: material, finish, where it is used…" className={inputCls} />
@@ -315,9 +359,15 @@ export function ItemModal({
               {" "}· 1 piece covers <strong>{sqft} sq ft</strong>, so 1 box covers <strong>{sqftBox} sq ft</strong>
             </>
           )}
-          {creating && sellingNum > 0 && perBox > 0 && (
+          {creating && sellingNum > 0 && perBox > 0 && basis === "PIECE" && (
             <>
               {" "}· selling {formatCurrency(sellingNum, currency)}/pc = <strong>{formatCurrency(sellingNum * perBox, currency)}/box</strong>
+            </>
+          )}
+          {creating && sellingNum > 0 && perBox > 0 && basis === "SQFT" && perPieceSqft > 0 && (
+            <>
+              {" "}· selling {formatCurrency(sellingNum, currency)}/sq ft = {formatCurrency(sellingNum * perPieceSqft, currency)}/pc ={" "}
+              <strong>{formatCurrency(sellingNum * sqftBox, currency)}/box</strong>
             </>
           )}
         </p>
@@ -441,6 +491,8 @@ export function VariantModal({
   const [skuTouched, setSkuTouched] = useState(false);
   const { busy, error, handle } = useSubmit(onSubmit);
   const sellingNum = Number(selling);
+  const vBasis: PriceBasis = (variant ?? template ?? product.variants[0])?.priceBasis ?? "PIECE";
+  const vWord = vBasis === "SQFT" ? "sq ft" : "piece";
 
   const title = creating
     ? request
@@ -521,7 +573,8 @@ export function VariantModal({
 
         {showPrices && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={`Selling price per piece (${currency}) *`}>
+            <input type="hidden" name="priceBasis" value={vBasis} />
+            <Field label={`Selling price per ${vWord} (${currency}) *`}>
               <input
                 name="sellingPrice"
                 type="number"
@@ -535,7 +588,7 @@ export function VariantModal({
             </Field>
             {(canViewCost || (creating && request)) && (
               <Field
-                label={`Purchase price per piece (${currency})${creating && request ? "" : " *"}`}
+                label={`Purchase price per ${vWord} (${currency})${creating && request ? "" : " *"}`}
                 hint={creating && request ? "Optional; the Admin can fill it in." : undefined}
               >
                 <input
@@ -591,12 +644,12 @@ export function PriceModal({
 }) {
   const { busy, error, handle } = useSubmit(onSubmit);
   return (
-    <ModalShell title="Change price" subtitle={`${variant.sku} · per piece`} onClose={onClose}>
+    <ModalShell title="Change price" subtitle={`${variant.sku} · per ${variant.priceBasis === "SQFT" ? "sq ft" : "piece"}`} onClose={onClose}>
       <form onSubmit={handle} className="space-y-4">
-        <Field label={`Purchase price per piece (${currency}) *`}>
+        <Field label={`Purchase price per ${variant.priceBasis === "SQFT" ? "sq ft" : "piece"} (${currency}) *`}>
           <input name="purchasePrice" type="number" step="0.01" min="0" required defaultValue={variant.purchasePrice ?? ""} className={inputCls} />
         </Field>
-        <Field label={`Selling price per piece (${currency}) *`}>
+        <Field label={`Selling price per ${variant.priceBasis === "SQFT" ? "sq ft" : "piece"} (${currency}) *`}>
           <input name="sellingPrice" type="number" step="0.01" min="0.01" required defaultValue={variant.sellingPrice} className={inputCls} />
         </Field>
         <p className="rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
@@ -681,7 +734,7 @@ export function HistoryModal({
   onClose: () => void;
 }) {
   return (
-    <ModalShell title="Price history" subtitle={`${variant.sku} · per piece · last 10 changes`} onClose={onClose} wide>
+    <ModalShell title="Price history" subtitle={`${variant.sku} · last 10 changes`} onClose={onClose} wide>
       {variant.priceHistory.length === 0 ? (
         <p className="py-4 text-center text-sm text-slate-500">No price changes yet.</p>
       ) : (
@@ -703,7 +756,10 @@ export function HistoryModal({
                     {row.purchasePrice === null ? "—" : formatCurrency(row.purchasePrice, currency)}
                   </td>
                 )}
-                <td className="py-2 pr-3 text-right font-semibold tabular-nums text-slate-900">{formatCurrency(row.sellingPrice, currency)}</td>
+                <td className="py-2 pr-3 text-right font-semibold tabular-nums text-slate-900">
+                  {formatCurrency(row.sellingPrice, currency)}
+                  <span className="text-xs font-normal text-slate-400">{row.priceBasis === "SQFT" ? "/sq ft" : "/pc"}</span>
+                </td>
                 <td className="py-2 text-slate-600">{row.changedByName}</td>
               </tr>
             ))}

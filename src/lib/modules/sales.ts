@@ -9,6 +9,7 @@ import {
   batchSchema,
   entryDateSchema,
   entryUnitSchema,
+  billedQuantity,
   lineValue,
   moneyAmountSchema,
   optionalMoneySchema,
@@ -58,12 +59,14 @@ export async function saveSale(actor: EntryActor, input: unknown, existingId?: s
     const items = data.lines.map((l) => {
       const v = variants.get(l.variantId)!;
       const q = resolveLineQuantity(v, l.unit, l.quantity);
-      const gross = lineValue(l.unitPrice, q.quantity);
+      // Priced per piece, or per sq ft of what the pieces cover.
+      const gross = lineValue(l.unitPrice, billedQuantity(q.quantity, v.priceBasis, q.unitsPerBox, q.sqftPerBox));
       if (l.discount.gt(gross)) throw new UserFacingError(`${v.sku}: discount is more than the line amount.`);
       return {
         variantId: v.id,
         batch: l.batch,
         ...q,
+        priceBasis: v.priceBasis,
         listUnitPrice: v.sellingPrice,
         unitPrice: l.unitPrice,
         discount: l.discount,

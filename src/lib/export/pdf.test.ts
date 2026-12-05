@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { buildInvoiceView } from "@/lib/invoice";
 import { describe, expect, it } from "vitest";
 import { buildInvoicePdf, buildTablesPdf, fitText, pdfSafe, textWidth } from "./pdf";
 
@@ -32,23 +34,43 @@ describe("pdf writer", () => {
   });
 
   it("builds an invoice PDF with the totals", () => {
-    const pdf = buildInvoicePdf({
-      business: "SPC Dealership",
-      address: "Dhaka",
-      phone: "01700000000",
-      invoiceNo: "SPC-2026-0001",
-      date: "04 Dec 2026",
-      customer: { name: "Rahim Traders", phone: "01800000000" },
-      items: [{ product: "SPC-101 Oak", batch: "B1", qty: "24 pcs", rate: "Tk 50.00", discount: "Tk 0.00", total: "Tk 1,200.00" }],
-      subtotal: "Tk 1,200.00",
-      discount: "Tk 0.00",
-      total: "Tk 1,200.00",
-      paid: "Tk 500.00",
-      due: "Tk 700.00",
-    });
+    const pdf = buildInvoicePdf(
+      buildInvoiceView(
+        {
+          invoiceNo: "SPC-2026-0001",
+          date: "04 Dec 2026",
+          status: "APPROVED",
+          note: null,
+          subtotal: new Prisma.Decimal(1200),
+          discount: new Prisma.Decimal(0),
+          total: new Prisma.Decimal(1200),
+          paidAmount: new Prisma.Decimal(500),
+          customer: { name: "Rahim Traders", phone: "01800000000", address: null },
+          items: [
+            {
+              batch: "B1",
+              quantity: new Prisma.Decimal(24),
+              priceBasis: "SQFT",
+              unitsPerBox: new Prisma.Decimal(10),
+              sqftPerBox: new Prisma.Decimal(25),
+              unitPrice: new Prisma.Decimal(20),
+              discount: new Prisma.Decimal(0),
+              lineTotal: new Prisma.Decimal(1200),
+              variant: { sku: "SPC-101", product: { name: "Oak" } },
+            },
+          ],
+        },
+        { businessName: "Stonex", tagline: null, address: "Dhaka", phone: "01700000000", website: null, bankDetails: "City Bank\nA/C 123", signatoryName: "Karim", signatoryTitle: "Project Manager", signatoryPhone: null, currency: "BDT" }
+      )
+    );
     const text = asText(pdf);
     expect(text).toContain("SPC-2026-0001");
     expect(text).toContain("Rahim Traders");
-    expect(text).toContain("Tk 700.00");
+    expect(text).toContain("700.00");
+    expect(text).toContain("STONEX");
+    expect(text).toContain("60 sq ft");
+    expect(text).toContain("24 pcs");
+    expect(text).toContain("For Stonex");
+    expect(text).toContain("One Thousand Two Hundred Taka Only");
   });
 });

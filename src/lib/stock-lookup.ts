@@ -28,8 +28,9 @@ export interface StockLookupResult {
   /** Pieces in one box. */
   unitsPerBox: string;
   sqftPerBox: string;
-  /** Selling price per piece. */
+  /** Selling price per piece or per sq ft (see priceBasis). */
   sellingPrice: string;
+  priceBasis: "PIECE" | "SQFT";
   /** Sellable whole pieces. Damaged stock is not counted. */
   available: string;
   /** e.g. "1,250 pcs". */
@@ -134,6 +135,7 @@ export async function searchStock(rawQuery: string): Promise<StockLookupResponse
       unitsPerBox: true,
       sqftPerBox: true,
       sellingPrice: true,
+      priceBasis: true,
       lowStockLevel: true,
       product: { select: { code: true, name: true, category: { select: { name: true } } } },
     },
@@ -181,6 +183,7 @@ export async function searchStock(rawQuery: string): Promise<StockLookupResponse
       unitsPerBox: trimQty(dec(v.unitsPerBox)),
       sqftPerBox: trimQty(dec(v.sqftPerBox)),
       sellingPrice: dec(v.sellingPrice).toFixed(2),
+      priceBasis: v.priceBasis,
       available: trimQty(total),
       availableLabel: formatPieces(total),
       boxNote: boxNote(total, v),

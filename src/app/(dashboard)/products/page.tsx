@@ -1,6 +1,7 @@
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { HISTORY_REASON, variantsWithHistory } from "@/lib/catalog-history";
 import { PageHeader } from "@/components/page-header";
 import { LoadErrorBanner } from "@/components/load-error-banner";
 import {
@@ -89,6 +90,7 @@ export default async function ProductsPage() {
           baseUnit: "PIECE",
           unitsPerBox: Number(v.unitsPerBox),
           sqftPerBox: Number(v.sqftPerBox),
+          priceBasis: v.priceBasis,
           purchasePrice: canViewCost ? Number(v.purchasePrice) : null,
           sellingPrice: Number(v.sellingPrice),
           lowStockLevel: Number(v.lowStockLevel),
@@ -101,6 +103,7 @@ export default async function ProductsPage() {
             id: ph.id,
             purchasePrice: canViewCost ? Number(ph.purchasePrice) : null,
             sellingPrice: Number(ph.sellingPrice),
+            priceBasis: ph.priceBasis,
             effectiveFrom: ph.effectiveFrom.toISOString(),
             changedByName: ph.changedBy.name,
           })),
@@ -118,14 +121,25 @@ export default async function ProductsPage() {
         prisma.product.findMany({
           where: { OR: [{ isActive: false }, { deletedAt: { not: null } }] },
           orderBy: { updatedAt: "desc" },
-          select: { id: true, code: true, name: true, deletedAt: true },
+          select: { id: true, code: true, name: true, deletedAt: true, categoryId: true },
         }),
         prisma.variant.findMany({
           where: { OR: [{ isActive: false }, { deletedAt: { not: null } }] },
           orderBy: { updatedAt: "desc" },
-          select: { id: true, sku: true, deletedAt: true },
+          select: { id: true, sku: true, deletedAt: true, productId: true },
         }),
       ]);
+
+      // Which archived items were ever used (those can never be deleted, only kept or restored).
+      const underArchived = await prisma.variant.findMany({
+        where: { OR: [{ product: { categoryId: { in: archCats.map((c) => c.id) } } }, { productId: { in: archProds.map((p) => p.id) } }] },
+        select: { id: true, productId: true, product: { select: { categoryId: true } } },
+      });
+      const used = await variantsWithHistory([...underArchived.map((v) => v.id), ...archVars.map((v) => v.id)]);
+      const usedProducts = new Set(underArchived.filter((v) => used.has(v.id)).map((v) => v.productId));
+      const usedCats = new Set(underArchived.filter((v) => used.has(v.id)).map((v) => v.product.categoryId));
+      // A product's hidden item is archived with it: list the product only.
+      const archivedProductIds = new Set(archProds.map((p) => p.id));
 
       archivedItems = [
         ...archCats.map((c) => ({
@@ -133,18 +147,21 @@ export default async function ProductsPage() {
           id: c.id,
           label: c.name,
           deletedAt: c.deletedAt ? c.deletedAt.toISOString() : null,
+          locked: usedCats.has(c.id) ? HISTORY_REASON : undefined,
         })),
         ...archProds.map((p) => ({
           entity: "Product" as const,
           id: p.id,
           label: `${p.code} — ${p.name}`,
           deletedAt: p.deletedAt ? p.deletedAt.toISOString() : null,
+          locked: usedProducts.has(p.id) ? HISTORY_REASON : undefined,
         })),
-        ...archVars.map((v) => ({
+        ...archVars.filter((v) => !archivedProductIds.has(v.productId)).map((v) => ({
           entity: "Variant" as const,
           id: v.id,
           label: v.sku,
           deletedAt: v.deletedAt ? v.deletedAt.toISOString() : null,
+          locked: used.has(v.id) ? HISTORY_REASON : undefined,
         })),
       ];
     }

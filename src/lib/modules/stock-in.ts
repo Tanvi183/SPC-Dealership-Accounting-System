@@ -8,6 +8,7 @@ import {
   batchSchema,
   entryDateSchema,
   entryUnitSchema,
+  billedQuantity,
   lineValue,
   moneyAmountSchema,
   optionalMoneySchema,
@@ -58,8 +59,10 @@ export async function saveStockIn(actor: EntryActor, input: unknown, existingId?
         variantId: v.id,
         batch: l.batch,
         ...q,
+        priceBasis: v.priceBasis,
         unitPrice: l.unitPrice,
-        lineTotal: lineValue(l.unitPrice, q.quantity),
+        // Priced per piece, or per sq ft of what the pieces cover.
+        lineTotal: lineValue(l.unitPrice, billedQuantity(q.quantity, v.priceBasis, q.unitsPerBox, q.sqftPerBox)),
         label: `${v.sku}${l.batch ? ` (batch ${l.batch})` : ""}`,
       };
     });

@@ -63,7 +63,8 @@ export async function saveAdjustment(actor: EntryActor, input: unknown, existing
         entryQuantity: q.entryQuantity,
         quantity: l.direction === "ADD" ? q.quantity : q.quantity.negated(),
         unitsPerBox: q.unitsPerBox,
-        unitCost: l.direction === "ADD" && l.boxCost ? roundUnitCost(l.boxCost.div(q.unitsPerBox)) : null,
+        // The form field is per PIECE (it was per box before prices moved to pieces).
+        unitCost: l.direction === "ADD" && l.boxCost ? roundUnitCost(l.boxCost) : null,
         cfg: q,
         label: `${v.sku}${l.batch ? ` (batch ${l.batch})` : ""} ${l.bucket.toLowerCase()}`,
       };

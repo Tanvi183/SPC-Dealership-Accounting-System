@@ -1,5 +1,6 @@
 import { getStockValuation, lockVariantsForUpdate, postStockMovements, reverseStockMovementsForSource } from "@/lib/stock-ledger";
-import { type Decimal, ZERO, roundUnitCost } from "@/lib/money";
+import { type Decimal, ZERO } from "@/lib/money";
+import { pricePerPiece } from "@/lib/entries/lines";
 import { allocateDocumentNumber, assertVariantsActive, movementSummary, standardHandler } from "./common";
 
 /**
@@ -20,7 +21,7 @@ export const stockAdjustmentHandler = standardHandler({
     const adj = await ctx.tx.stockAdjustment.findUniqueOrThrow({
       where: { id: entry.id },
       include: {
-        items: { orderBy: { id: "asc" }, include: { variant: { select: { purchasePrice: true, unitsPerBox: true } } } },
+        items: { orderBy: { id: "asc" }, include: { variant: { select: { purchasePrice: true, priceBasis: true, unitsPerBox: true, sqftPerBox: true } } } },
       },
     });
     const variantIds = adj.items.map((i) => i.variantId);
@@ -39,7 +40,7 @@ export const stockAdjustmentHandler = standardHandler({
       } else {
         cost =
           (await getStockValuation(ctx.tx, item.variantId, "SELLABLE")).averageUnitCost ??
-          roundUnitCost(item.variant.purchasePrice.div(item.variant.unitsPerBox));
+          pricePerPiece(item.variant.purchasePrice, item.variant.priceBasis, item.variant.unitsPerBox, item.variant.sqftPerBox);
       }
       costs.push(cost);
       await ctx.tx.stockAdjustmentItem.update({ where: { id: item.id }, data: { unitCost: cost } });

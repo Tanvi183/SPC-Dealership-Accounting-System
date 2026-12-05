@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { handleActionError, requirePermission } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
@@ -36,6 +36,7 @@ import {
 } from "@/lib/validators";
 import { getRequestIp } from "@/lib/audit";
 import { RECEIPT_PATH } from "@/lib/receipts";
+import { variantsWithHistory } from "@/lib/catalog-history";
 import { unitsPerBoxChangeBlocked } from "@/lib/stock-ledger";
 import { hasValidUnitsPerBox } from "@/lib/ledger";
 
@@ -535,6 +536,13 @@ export async function createProductAction(formData: FormData): Promise<CatalogAc
  * together, so the user fills in one form. The variant stays underneath because the stock ledger,
  * prices and sales all work on variants.
  */
+/** Per sq ft pricing needs the coverage; the form sends it blank when it is not measured. */
+function requireCoverage(basis: "PIECE" | "SQFT", sqftPerBoxInput: FormDataEntryValue | null): string | null {
+  if (basis !== "SQFT") return null;
+  const n = Number(String(sqftPerBoxInput ?? "").trim());
+  return Number.isFinite(n) && n > 0 ? null : "Products priced per sq ft need the coverage (sq ft per piece).";
+}
+
 export async function createItemAction(formData: FormData): Promise<CatalogActionResult> {
   try {
     const session = await requirePermission("catalog:manage");
@@ -559,6 +567,7 @@ export async function createItemAction(formData: FormData): Promise<CatalogActio
       productId: "new",
       sku: parsedProduct.data.code,
       baseUnit: "PIECE",
+      priceBasis: formData.get("priceBasis") || "PIECE",
       unitsPerBox: formData.get("unitsPerBox"),
       sqftPerBox: formData.get("sqftPerBox"),
       purchasePrice: formData.get("purchasePrice") ?? "",
@@ -567,6 +576,8 @@ export async function createItemAction(formData: FormData): Promise<CatalogActio
       attributes: attrResult.attributes,
     });
     if (!parsedItem.success) return { ok: false, error: firstIssue(parsedItem, "Invalid details") };
+    const coverageError = requireCoverage(parsedItem.data.priceBasis, formData.get("sqftPerBox"));
+    if (coverageError) return { ok: false, error: coverageError };
 
     const code = parsedProduct.data.code;
     const [existingProduct, existingSku] = await Promise.all([
@@ -599,6 +610,7 @@ export async function createItemAction(formData: FormData): Promise<CatalogActio
           productId: product.id,
           sku: parsedItem.data.sku,
           baseUnit: "PIECE",
+          priceBasis: parsedItem.data.priceBasis,
           unitsPerBox: parsedItem.data.unitsPerBox,
           sqftPerBox: parsedItem.data.sqftPerBox,
           purchasePrice: parsedItem.data.purchasePrice,
@@ -608,7 +620,7 @@ export async function createItemAction(formData: FormData): Promise<CatalogActio
         },
       });
       await tx.priceHistory.create({
-        data: { variantId: item.id, purchasePrice: parsedItem.data.purchasePrice, sellingPrice: parsedItem.data.sellingPrice, changedById: session.user.id },
+        data: { variantId: item.id, purchasePrice: parsedItem.data.purchasePrice, sellingPrice: parsedItem.data.sellingPrice, priceBasis: parsedItem.data.priceBasis, changedById: session.user.id },
       });
       await tx.auditLog.create({
         data: {
@@ -622,6 +634,7 @@ export async function createItemAction(formData: FormData): Promise<CatalogActio
             categoryId: product.categoryId,
             sku: item.sku,
             unitsPerBox: parsedItem.data.unitsPerBox,
+            priceBasis: parsedItem.data.priceBasis,
             purchasePrice: parsedItem.data.purchasePrice.toString(),
             sellingPrice: parsedItem.data.sellingPrice.toString(),
             attributes: parsedItem.data.attributes,
@@ -742,6 +755,7 @@ export async function createVariantAction(formData: FormData): Promise<CatalogAc
       productId,
       sku: formData.get("sku"),
       baseUnit: "PIECE",
+      priceBasis: formData.get("priceBasis") || "PIECE",
       unitsPerBox: formData.get("unitsPerBox"),
       sqftPerBox: formData.get("sqftPerBox"),
       purchasePrice: formData.get("purchasePrice") ?? "",
@@ -772,6 +786,7 @@ export async function createVariantAction(formData: FormData): Promise<CatalogAc
           productId: parsed.data.productId,
           sku: parsed.data.sku,
           baseUnit: "PIECE",
+          priceBasis: parsed.data.priceBasis,
           unitsPerBox: parsed.data.unitsPerBox,
           sqftPerBox: parsed.data.sqftPerBox,
           purchasePrice: parsed.data.purchasePrice,
@@ -786,6 +801,7 @@ export async function createVariantAction(formData: FormData): Promise<CatalogAc
           variantId: created.id,
           purchasePrice: parsed.data.purchasePrice,
           sellingPrice: parsed.data.sellingPrice,
+          priceBasis: parsed.data.priceBasis,
           changedById: session.user.id,
         },
       });
@@ -845,6 +861,7 @@ export async function updateVariantAction(
     const parsed = updateVariantSchema.safeParse({
       sku: formData.get("sku"),
       baseUnit: "PIECE",
+      priceBasis: formData.get("priceBasis") || undefined,
       unitsPerBox: formData.get("unitsPerBox"),
       sqftPerBox: formData.get("sqftPerBox"),
       // Blank keeps the current level instead of silently resetting it to the default
@@ -866,12 +883,24 @@ export async function updateVariantAction(
     const blocked = await unitsPerBoxChangeBlocked(prisma, variantId, existing.unitsPerBox, parsed.data.unitsPerBox);
     if (blocked) return { ok: false, error: blocked };
 
+    // Switching between per piece and per sq ft converts both prices, so they stay the same money.
+    const basis = parsed.data.priceBasis ?? existing.priceBasis;
+    const coverageError = requireCoverage(basis, formData.get("sqftPerBox"));
+    if (coverageError) return { ok: false, error: coverageError };
+    const switched = basis !== existing.priceBasis;
+    const perPieceSqft = new Prisma.Decimal(parsed.data.sqftPerBox).div(parsed.data.unitsPerBox);
+    const convert = (p: Prisma.Decimal) =>
+      (basis === "SQFT" ? p.div(perPieceSqft) : p.times(perPieceSqft)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const prices = switched ? { purchasePrice: convert(existing.purchasePrice), sellingPrice: convert(existing.sellingPrice) } : null;
+    if (prices && prices.sellingPrice.lte(0)) return { ok: false, error: "The converted selling price would be zero. Set the price with Change price first." };
+
     const ip = await getRequestIp();
 
     await prisma.$transaction(async (tx) => {
       const updated = await tx.variant.update({
         where: { id: variantId },
         data: {
+          ...(prices ? { ...prices, priceBasis: basis } : {}),
           sku: parsed.data.sku,
           baseUnit: "PIECE",
           unitsPerBox: parsed.data.unitsPerBox,
@@ -881,6 +910,10 @@ export async function updateVariantAction(
         },
       });
 
+      if (prices) {
+        await tx.priceHistory.create({ data: { variantId, ...prices, priceBasis: basis, changedById: session.user.id } });
+      }
+
       await tx.auditLog.create({
         data: {
           userId: session.user.id,
@@ -889,6 +922,9 @@ export async function updateVariantAction(
           entityId: variantId,
           before: {
             sku: existing.sku,
+            priceBasis: existing.priceBasis ?? "PIECE",
+            purchasePrice: existing.purchasePrice?.toString() ?? null,
+            sellingPrice: existing.sellingPrice?.toString() ?? null,
             unitsPerBox: existing.unitsPerBox.toString(),
             sqftPerBox: existing.sqftPerBox.toString(),
             lowStockLevel: existing.lowStockLevel.toString(),
@@ -896,6 +932,7 @@ export async function updateVariantAction(
           },
           after: {
             sku: updated.sku,
+            ...(prices ? { priceBasis: basis, purchasePrice: prices.purchasePrice.toString(), sellingPrice: prices.sellingPrice.toString() } : {}),
             unitsPerBox: parsed.data.unitsPerBox,
             sqftPerBox: parsed.data.sqftPerBox,
             lowStockLevel: parsed.data.lowStockLevel,
@@ -950,7 +987,7 @@ export async function updateVariantPricesAction(
       });
 
       await tx.priceHistory.create({
-        data: { variantId, purchasePrice, sellingPrice, changedById: session.user.id },
+        data: { variantId, purchasePrice, sellingPrice, priceBasis: current.priceBasis, changedById: session.user.id },
       });
 
       await tx.auditLog.create({
@@ -1357,6 +1394,16 @@ export async function deleteArchivedCatalogEntityAction(
       variantIds = [id];
     }
 
+    // Used items can never be deleted (stock history is permanent): say so instead of failing.
+    const used = await variantsWithHistory(variantIds);
+    if (used.size > 0) {
+      const what = entity === "Category" ? "a product in this category was" : "it was";
+      return {
+        ok: false,
+        error: `"${label}" cannot be deleted because ${what} used in stock or entries (for example a delivery, even a cancelled one). It stays archived and hidden everywhere, which keeps your records correct.`,
+      };
+    }
+
     try {
       await prisma.$transaction(async (tx) => {
         await tx.priceHistory.deleteMany({ where: { variantId: { in: variantIds } } });
@@ -1376,7 +1423,8 @@ export async function deleteArchivedCatalogEntityAction(
         });
       });
     } catch (error) {
-      if ((error as { code?: string }).code === "P2003") {
+      const code = (error as { code?: string }).code;
+      if (code === "P2003" || code === "P2014" || /foreign key|violates/i.test(String((error as Error).message))) {
         return {
           ok: false,
           error: `"${label}" cannot be deleted because it has stock or sales history. It stays archived (hidden everywhere), which keeps your records correct.`,

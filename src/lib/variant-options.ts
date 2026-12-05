@@ -13,6 +13,8 @@ export interface VariantOption {
   attributes: string;
   unitsPerBox: number;
   sqftPerBox: number;
+  /** Prices are per piece or per sq ft. */
+  priceBasis: "PIECE" | "SQFT";
   sellingPrice: string;
   purchasePrice: string | null;
   /** Sellable whole pieces. */
@@ -40,6 +42,7 @@ export async function searchVariantOptions(query: string, canViewCost: boolean):
     attributes: r.attributes,
     unitsPerBox: Number(r.unitsPerBox),
     sqftPerBox: Number(r.sqftPerBox),
+    priceBasis: r.priceBasis,
     sellingPrice: r.sellingPrice,
     purchasePrice: costs.get(r.variantId) ?? null,
     available: Number(r.available),
@@ -62,6 +65,7 @@ export async function variantOptionsByIds(ids: string[], canViewCost: boolean): 
         sqftPerBox: true,
         sellingPrice: true,
         purchasePrice: true,
+        priceBasis: true,
         product: { select: { code: true, name: true } },
       },
     }),
@@ -84,6 +88,7 @@ export async function variantOptionsByIds(ids: string[], canViewCost: boolean): 
       attributes: describeAttributes(v.attributes),
       unitsPerBox: Number(v.unitsPerBox),
       sqftPerBox: Number(v.sqftPerBox),
+      priceBasis: v.priceBasis,
       sellingPrice: v.sellingPrice.toFixed(2),
       purchasePrice: canViewCost ? v.purchasePrice.toFixed(2) : null,
       available: batches.reduce((a, b) => a + b.quantity, 0),

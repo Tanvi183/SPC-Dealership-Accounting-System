@@ -42,6 +42,7 @@ export interface VariantForLine {
   sqftPerBox: Prisma.Decimal;
   sellingPrice: Prisma.Decimal;
   purchasePrice: Prisma.Decimal;
+  priceBasis: "PIECE" | "SQFT";
   product: { code: string; name: string };
 }
 
@@ -57,6 +58,7 @@ export async function loadActiveVariants(tx: Tx, ids: string[]): Promise<Map<str
       sqftPerBox: true,
       sellingPrice: true,
       purchasePrice: true,
+      priceBasis: true,
       product: { select: { code: true, name: true } },
     },
   });

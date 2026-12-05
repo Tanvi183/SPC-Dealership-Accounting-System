@@ -51,6 +51,12 @@ export interface BusinessSettingsDto {
   businessName: string;
   address: string;
   phone: string;
+  tagline: string;
+  website: string;
+  bankDetails: string;
+  signatoryName: string;
+  signatoryTitle: string;
+  signatoryPhone: string;
   invoicePrefix: string;
   currency: "BDT" | "USD";
   language: "en";
@@ -548,6 +554,34 @@ export function UserManagementClient({
           <div className="sm:col-span-2 lg:col-span-3">
             <label className="mb-1 block text-xs font-medium text-slate-700">Business Address</label>
             <input name="address" defaultValue={settings.address} placeholder="Showroom & warehouse address" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3 mt-2 border-t border-slate-100 pt-4">
+            <p className="text-sm font-semibold text-slate-800">Printed on invoices</p>
+            <p className="text-xs text-slate-500">Letterhead, bank details and the signature block of every invoice.</p>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Tagline</label>
+            <input name="tagline" defaultValue={settings.tagline} placeholder="Delivering Quality, Ensuring Satisfaction" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Website</label>
+            <input name="website" defaultValue={settings.website} placeholder="www.example.com" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div className="lg:row-span-2">
+            <label className="mb-1 block text-xs font-medium text-slate-700">Bank details</label>
+            <textarea name="bankDetails" rows={4} defaultValue={settings.bankDetails} placeholder={"Bank name\nAccount name\nAccount no.\nBranch"} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Signed by (name)</label>
+            <input name="signatoryName" defaultValue={settings.signatoryName} placeholder="Full name" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
+            <input name="signatoryTitle" defaultValue={settings.signatoryTitle} placeholder="Project Manager" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Signatory phone</label>
+            <input name="signatoryPhone" defaultValue={settings.signatoryPhone} placeholder="01XXXXXXXXX" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">Currency</label>

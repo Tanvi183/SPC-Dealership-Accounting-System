@@ -15,6 +15,7 @@ import {
   History,
   Image as ImageIcon,
   Layers,
+  Lock,
   Package,
   Pencil,
   Plus,
@@ -246,7 +247,7 @@ export function CatalogClient({
       tone: "danger",
     });
     if (!ok) return;
-    const err = await submitWith(() => deleteArchivedCatalogEntityAction(item.entity, item.id), `${item.entity} "${item.label}" deleted permanently.`);
+    const err = await submitWith(() => deleteArchivedCatalogEntityAction(item.entity, item.id), `${item.entity === "Variant" ? "Item" : item.entity} "${item.label}" deleted permanently.`);
     if (err) setArchiveError(err);
   }
 
@@ -506,7 +507,7 @@ export function CatalogClient({
       {modal?.kind === "archived" && canManage && (
         <ModalShell
           title="Archived items"
-          subtitle="Restore brings an item back. Delete removes it for good, and only works if it was never used in stock or sales."
+          subtitle="Restore brings an item back. Delete removes it for good; items used in stock or entries are kept (marked Has history) so your records stay correct."
           onClose={() => {
             setModal(null);
             setArchiveError(null);
@@ -518,7 +519,7 @@ export function CatalogClient({
             {archivedItems.map((item) => (
               <li key={`${item.entity}-${item.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
                 <div className="min-w-0">
-                  <span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{item.entity}</span>
+                  <span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{item.entity === "Variant" ? "Item" : item.entity}</span>
                   <span className="font-medium text-slate-900">{item.label}</span>
                   {item.deletedAt && <span className="ml-2 text-xs text-slate-500">{formatDateTime(item.deletedAt)}</span>}
                 </div>
@@ -532,13 +533,19 @@ export function CatalogClient({
                       >
                         <RotateCcw className="h-3.5 w-3.5" /> Restore
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteForever(item)}
-                        className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
-                      </button>
+                      {item.locked ? (
+                        <span title={item.locked} className="inline-flex cursor-help items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-500">
+                          <Lock className="h-3.5 w-3.5" /> Has history
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => deleteForever(item)}
+                          className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -729,7 +736,7 @@ function ProductRow({
   currency: Currency;
   onToggle: () => void;
 }) {
-  const prices = product.variants.map((v) => priceIn(unit, v.sellingPrice, v.unitsPerBox));
+  const prices = product.variants.map((v) => priceIn(unit, v.sellingPrice, v));
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const colours = product.variants.map((v) => Object.values(v.attributes)[0]).filter(Boolean);
@@ -858,11 +865,11 @@ function VariantTable({
                 )}
               </td>
               <td className="px-3 py-2 text-right font-semibold tabular-nums text-slate-900">
-                {formatCurrency(priceIn(unit, v.sellingPrice, v.unitsPerBox), currency)}
+                <PriceCell price={v.sellingPrice} v={v} unit={unit} currency={currency} />
               </td>
               {canViewCost && (
                 <td className="px-3 py-2 text-right tabular-nums text-slate-600">
-                  {v.purchasePrice === null ? "—" : formatCurrency(priceIn(unit, v.purchasePrice, v.unitsPerBox), currency)}
+                  {v.purchasePrice === null ? "—" : <PriceCell price={v.purchasePrice} v={v} unit={unit} currency={currency} />}
                 </td>
               )}
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
@@ -893,5 +900,19 @@ function VariantTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** A product price: per sq ft products show their rate, with the per piece/box equivalent below. */
+function PriceCell({ price, v, unit, currency }: { price: number; v: CatalogVariantNode; unit: PriceUnit; currency: Currency }) {
+  if (v.priceBasis !== "SQFT") return <>{formatCurrency(priceIn(unit, price, v), currency)}</>;
+  return (
+    <>
+      {formatCurrency(price, currency)}
+      <span className="text-xs font-normal text-slate-400">/sq ft</span>
+      <span className="block text-[10px] font-normal text-slate-400">
+        = {formatCurrency(priceIn(unit, price, v), currency)}/{unit === "BOX" ? "box" : "pc"}
+      </span>
+    </>
   );
 }

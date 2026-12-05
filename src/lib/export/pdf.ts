@@ -1,3 +1,4 @@
+import { INVOICE_MIN_ROWS, type InvoiceView } from "@/lib/invoice";
 /**
  * Minimal dependency-free PDF writer (same spirit as xlsx.ts): A4 pages, the built-in Helvetica
  * fonts (no embedding), text, lines and filled rectangles. Enough for report tables and invoices
@@ -220,101 +221,178 @@ export function buildTablesPdf(tables: PdfTable[], meta: { business: string; sub
 // Invoice
 // ---------------------------------------------------------------------------------------------
 
-export interface InvoiceData {
-  business: string;
-  address?: string | null;
-  phone?: string | null;
-  invoiceNo: string;
-  date: string;
-  status?: string;
-  customer: { name: string; phone?: string | null; address?: string | null };
-  items: Array<{ product: string; batch: string; qty: string; rate: string; discount: string; total: string }>;
-  subtotal: string;
-  discount: string;
-  total: string;
-  paid: string;
-  due: string;
-  note?: string | null;
-}
+/** Brand colour of the invoice letterhead (deep teal). */
+const BRAND: Rgb = [0.06, 0.3, 0.36];
+const WHITE: Rgb = [1, 1, 1];
 
-export function buildInvoicePdf(d: InvoiceData): Uint8Array {
+/**
+ * The sale invoice, laid out like a printed invoice book: centred letterhead, "To" and date,
+ * a ruled table padded to a fixed number of rows, totals with advance and balance, the amount in
+ * words, bank details and three signature lines.
+ */
+export function buildInvoicePdf(v: InvoiceView): Uint8Array {
   const doc = new PdfDoc();
   const M = 40;
   const R = doc.width - M;
+  const W = R - M;
+  const mid = doc.width / 2;
   doc.addPage();
 
-  doc.text(M, 56, d.business, { size: 18, bold: true });
-  let y = 72;
-  for (const line of [d.address, d.phone]) {
-    if (line) {
-      doc.text(M, y, line, { size: 9, gray: 0.35 });
-      y += 12;
-    }
+  // ---- Letterhead ----
+  doc.rect(0, 0, doc.width, 6, BRAND);
+  let y = 50;
+  doc.text(mid, y, v.business.toUpperCase(), { size: 26, bold: true, align: "center", rgb: BRAND });
+  y += 17;
+  if (v.tagline) {
+    doc.text(mid, y, v.tagline, { size: 10, align: "center", gray: 0.35 });
+    y += 14;
   }
-  doc.text(R, 56, "INVOICE", { size: 18, bold: true, align: "right" });
-  doc.text(R, 72, d.invoiceNo, { size: 11, bold: true, align: "right" });
-  doc.text(R, 86, d.date, { size: 9, align: "right", gray: 0.35 });
-  if (d.status) doc.text(R, 100, d.status, { size: 9, bold: true, align: "right", gray: 0.35 });
-
-  y = Math.max(y, 108) + 14;
-  doc.line(M, y, R, y, { gray: 0.6 });
-  y += 18;
-  doc.text(M, y, "Bill to", { size: 8, gray: 0.45 });
+  for (const line of [v.address, v.phone && `Phone: ${v.phone}`, v.website].filter(Boolean) as string[]) {
+    doc.text(mid, y, fitText(line, W, 9), { size: 9, align: "center", gray: 0.3 });
+    y += 12;
+  }
+  y += 4;
+  doc.line(M, y, R, y, { gray: 0.25, width: 1.2 });
   y += 14;
-  doc.text(M, y, d.customer.name, { size: 11, bold: true });
-  for (const line of [d.customer.phone, d.customer.address]) {
-    if (line) {
-      y += 13;
-      doc.text(M, y, line, { size: 9, gray: 0.35 });
-    }
-  }
-  y += 26;
+  const pill = textWidth("INVOICE", 11, true) + 30;
+  doc.rect(mid - pill / 2, y - 2, pill, 18, BRAND);
+  doc.text(mid, y + 11, "INVOICE", { size: 11, bold: true, align: "center", rgb: WHITE });
+  y += 32;
 
+  // ---- To / date ----
+  const top = y;
+  doc.text(M, y, "To:", { size: 10, bold: true });
+  doc.text(M + 22, y, fitText(v.customer.name, 300, 11, true), { size: 11, bold: true });
+  for (const line of [v.customer.address, v.customer.phone && `Phone: ${v.customer.phone}`].filter(Boolean) as string[]) {
+    y += 13;
+    doc.text(M + 22, y, fitText(line, 300, 9), { size: 9, gray: 0.3 });
+  }
+  doc.text(R - 170, top, "Date:", { size: 10, bold: true });
+  doc.text(R, top, v.date, { size: 10, align: "right" });
+  doc.text(R - 170, top + 14, "Invoice No:", { size: 10, bold: true });
+  doc.text(R, top + 14, v.invoiceNo, { size: 10, align: "right" });
+  y = Math.max(y, top + 14) + 18;
+
+  // ---- Items table ----
   const cols = [
-    { label: "Product", x: M, w: 205, align: "left" as const },
-    { label: "Batch", x: M + 205, w: 70, align: "left" as const },
-    { label: "Qty", x: M + 275, w: 60, align: "right" as const },
-    { label: "Rate", x: M + 335, w: 70, align: "right" as const },
-    { label: "Discount", x: M + 405, w: 55, align: "right" as const },
-    { label: "Total", x: M + 460, w: R - (M + 460), align: "right" as const },
+    { label: "SL NO", w: 42, align: "center" as const },
+    { label: "Description Of Work", w: 205, align: "left" as const },
+    { label: "Quantity", w: 98, align: "center" as const },
+    { label: `Rate (${v.cur})`, w: 82, align: "right" as const },
+    { label: `Amount (${v.cur})`, w: W - 42 - 205 - 98 - 82, align: "right" as const },
   ];
+  const xs = cols.reduce<number[]>((a, c, i) => [...a, i === 0 ? M : a[i - 1]! + cols[i - 1]!.w], []);
+  const cellX = (i: number) => (cols[i]!.align === "right" ? xs[i]! + cols[i]!.w - 6 : cols[i]!.align === "center" ? xs[i]! + cols[i]!.w / 2 : xs[i]! + 6);
+  const ROW = 26;
+  const vlines = (y0: number, y1: number) => {
+    for (const x of [...xs.slice(1)]) doc.line(x, y0, x, y1, { gray: 0.55, width: 0.6 });
+  };
+  let tableTop = y;
   const head = () => {
-    doc.rect(M, y, R - M, 18, 0.93);
-    for (const c of cols) doc.text(c.align === "right" ? c.x + c.w - 4 : c.x + 4, y + 12, c.label, { size: 8.5, bold: true, align: c.align });
-    y += 18;
+    tableTop = y;
+    doc.rect(M, y, W, 22, BRAND);
+    cols.forEach((c, i) => doc.text(cellX(i), y + 14.5, c.label, { size: 9, bold: true, align: c.align, rgb: WHITE }));
+    y += 22;
+  };
+  const closeTable = () => {
+    doc.box(M, tableTop, W, y - tableTop, { gray: 0.4, width: 0.8 });
+    vlines(tableTop + 22, y);
   };
   head();
-  for (const it of d.items) {
-    if (y > doc.height - 150) {
+  const rows = [...v.rows, ...Array.from({ length: Math.max(0, INVOICE_MIN_ROWS - v.rows.length) }, () => null)];
+  for (const r of rows) {
+    if (y + ROW > doc.height - 290 && r) {
+      closeTable();
+      doc.text(R, y + 14, "Continued on next page", { size: 8, align: "right", gray: 0.45 });
       doc.addPage();
       y = 50;
       head();
+    } else if (y + ROW > doc.height - 290) {
+      break; // padding rows only fill the first page
     }
-    const cells = [it.product, it.batch, it.qty, it.rate, it.discount, it.total];
-    cols.forEach((c, i) => doc.text(c.align === "right" ? c.x + c.w - 4 : c.x + 4, y + 12, fitText(cells[i]!, c.w - 8, 9), { size: 9, align: c.align }));
-    doc.line(M, y + 18, R, y + 18, { gray: 0.88 });
-    y += 18;
+    if (r) {
+      doc.text(cellX(0), y + 16, String(r.sl), { size: 9.5, align: "center" });
+      doc.text(cellX(1), y + 11, fitText(r.description, cols[1]!.w - 12, 9.5, true), { size: 9.5, bold: true });
+      if (r.detail) doc.text(cellX(1), y + 21, fitText(r.detail, cols[1]!.w - 12, 7.5), { size: 7.5, gray: 0.4 });
+      doc.text(cellX(2), r.qtyPieces ? y + 11 : y + 16, r.qty, { size: 9.5, bold: true, align: "center" });
+      if (r.qtyPieces) doc.text(cellX(2), y + 21, r.qtyPieces, { size: 7.5, align: "center", gray: 0.4 });
+      doc.text(cellX(3), y + 11, r.rate, { size: 9.5, align: "right" });
+      doc.text(cellX(3), y + 21, r.rateUnit, { size: 7.5, align: "right", gray: 0.4 });
+      doc.text(cellX(4), y + 16, r.amount, { size: 9.5, bold: true, align: "right" });
+    }
+    doc.line(M, y + ROW, R, y + ROW, { gray: 0.8, width: 0.4 });
+    y += ROW;
+  }
+  closeTable();
+
+  // ---- Totals (under Rate / Amount) ----
+  const labelX = xs[3]!;
+  const totals: Array<[string, string, boolean]> = [
+    ...(v.subtotal ? ([[`Subtotal ${v.cur}`, v.subtotal, false]] as Array<[string, string, boolean]>) : []),
+    ...(v.discount ? ([[`Discount ${v.cur}`, `- ${v.discount}`, false]] as Array<[string, string, boolean]>) : []),
+    [`Total ${v.cur}`, v.total, true],
+    [`Advance ${v.cur}`, v.paid, false],
+    [`Balance ${v.cur}`, v.balance, true],
+  ];
+  const tTop = y;
+  for (const [label, value, strong] of totals) {
+    if (label.startsWith("Balance")) doc.rect(labelX, y, R - labelX, 20, [0.9, 0.95, 0.96]);
+    doc.text(xs[4]! - 6, y + 13.5, label, { size: 9.5, bold: true, align: "right" });
+    doc.text(R - 6, y + 13.5, value, { size: strong ? 10.5 : 9.5, bold: strong, align: "right" });
+    doc.line(labelX, y + 20, R, y + 20, { gray: 0.55, width: 0.5 });
+    y += 20;
+  }
+  doc.box(labelX, tTop, R - labelX, y - tTop, { gray: 0.4, width: 0.8 });
+  doc.line(xs[4]!, tTop, xs[4]!, y, { gray: 0.55, width: 0.6 });
+
+  // Amount in words, beside the totals.
+  doc.text(M, tTop + 14, "In words:", { size: 8.5, bold: true, gray: 0.3 });
+  wrap(v.inWords, labelX - M - 16, 9).slice(0, 3).forEach((l, i) => doc.text(M, tTop + 27 + i * 12, l, { size: 9 }));
+  if (v.note) wrap(`Note: ${v.note}`, labelX - M - 16, 8.5).slice(0, 2).forEach((l, i) => doc.text(M, tTop + 70 + i * 11, l, { size: 8.5, gray: 0.4 }));
+
+  if (v.cancelled) {
+    doc.text(mid, tTop - 120, "CANCELLED", { size: 40, bold: true, align: "center", rgb: [0.8, 0.15, 0.15] });
   }
 
-  y += 16;
-  if (y > doc.height - 120) {
-    doc.addPage();
-    y = 60;
+  // ---- Bank details + signatures (anchored to the bottom of the last page) ----
+  let by = Math.max(y + 24, doc.height - 205);
+  if (v.bank.length) {
+    doc.text(M, by, "Bank Details", { size: 9.5, bold: true, rgb: BRAND });
+    v.bank.slice(0, 5).forEach((l, i) => doc.text(M, by + 14 + i * 12, fitText(l, 260, 9), { size: 9, gray: 0.2 }));
   }
-  const row = (label: string, value: string, bold = false) => {
-    doc.text(R - 120, y, label, { size: bold ? 11 : 9.5, bold, align: "right" });
-    doc.text(R, y, value, { size: bold ? 11 : 9.5, bold, align: "right" });
-    y += bold ? 18 : 15;
-  };
-  row("Subtotal", d.subtotal);
-  if (d.discount && d.discount !== "0" && !/^\D*0(\.0+)?$/.test(d.discount)) row("Discount", `- ${d.discount}`);
-  row("Total", d.total, true);
-  row("Paid", d.paid);
-  row("Due", d.due, true);
-  if (d.note) {
-    y += 8;
-    doc.text(M, y, `Note: ${d.note}`, { size: 9, gray: 0.35 });
+  by = doc.height - 95;
+  const sigW = 140;
+  const sigs: Array<[number, "left" | "center" | "right", string]> = [
+    [M, "left", "Received by"],
+    [mid - sigW / 2, "center", "Delivery"],
+    [R - sigW, "right", `For ${v.business}`],
+  ];
+  for (const [x, , label] of sigs) {
+    doc.line(x, by, x + sigW, by, { gray: 0.2, width: 0.7 });
+    doc.text(x + sigW / 2, by + 13, fitText(label, sigW, 9.5, true), { size: 9.5, bold: true, align: "center" });
   }
-  doc.text(doc.width / 2, doc.height - 40, "Thank you for your business.", { size: 9, align: "center", gray: 0.45 });
+  const sx = R - sigW / 2;
+  [v.signatory.name, v.signatory.title, v.signatory.phone].filter(Boolean).forEach((l, i) =>
+    doc.text(sx, by + 27 + i * 12, fitText(l!, sigW + 20, i === 0 ? 9 : 8.5, i === 0), { size: i === 0 ? 9 : 8.5, bold: i === 0, align: "center", gray: i === 0 ? 0 : 0.35 })
+  );
+
+  doc.rect(0, doc.height - 6, doc.width, 6, BRAND);
+  doc.text(mid, doc.height - 16, "Thank you for your business.", { size: 8, align: "center", gray: 0.45 });
+  if (doc.pages.length > 1) doc.addPageNumbers(v.invoiceNo);
   return doc.build();
+}
+
+/** Splits text into lines that fit a width (word wrap). */
+function wrap(text: string, width: number, size: number): string[] {
+  const lines: string[] = [];
+  let cur = "";
+  for (const word of text.split(/\s+/)) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (cur && textWidth(pdfSafe(next), size) > width) {
+      lines.push(cur);
+      cur = word;
+    } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines;
 }
