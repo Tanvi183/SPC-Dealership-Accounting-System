@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { ZERO, dec, roundMoney, type Decimal } from "@/lib/money";
+import { Decimal, ZERO, dec, roundMoney } from "@/lib/money";
 
 /**
  * Point balances used to validate payments and refunds inside a transaction. Only APPROVED rows
@@ -16,8 +16,102 @@ export interface InvoiceBalance {
   paid: Decimal;
   /** Cash handed back through approved cash-refund returns. */
   cashRefunded: Decimal;
+  /** Account payments (not tied to an invoice) applied here, oldest invoice first. */
+  allocated: Decimal;
   /** What the customer still owes on this invoice (negative = overpaid). */
   due: Decimal;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Oldest invoice first: a payment not tied to an invoice settles the opening balance, then the
+// oldest unpaid invoices. Per-invoice dues then add up to the customer's total due.
+// ---------------------------------------------------------------------------------------------
+
+export interface FifoInput {
+  /** Customer opening balance: positive = owed from before, negative = credit. */
+  opening: Decimal;
+  /** Approved account payments not linked to an invoice. */
+  unlinked: Decimal;
+  /** Approved invoices, oldest first, with what is due on each on its own (may be negative). */
+  invoices: Array<{ id: string; own: Decimal }>;
+}
+
+/** Pure allocation: how much of the account money lands on each invoice. */
+export function allocateOldestFirst(input: FifoInput): { applied: Map<string, Decimal>; openingDue: Decimal; credit: Decimal } {
+  // Money available: account payments, an opening credit, and anything over-settled on an invoice.
+  let pool = input.unlinked.plus(input.opening.lt(0) ? input.opening.neg() : ZERO);
+  for (const inv of input.invoices) if (inv.own.lt(0)) pool = pool.plus(inv.own.neg());
+  // The opening balance is the oldest debt.
+  let openingDue = input.opening.gt(0) ? input.opening : ZERO;
+  const toOpening = Decimal.min(pool, openingDue);
+  openingDue = openingDue.minus(toOpening);
+  pool = pool.minus(toOpening);
+  const applied = new Map<string, Decimal>();
+  for (const inv of input.invoices) {
+    const need = inv.own.gt(0) ? inv.own : ZERO;
+    const take = Decimal.min(pool, need);
+    applied.set(inv.id, roundMoney(take));
+    pool = pool.minus(take);
+  }
+  return { applied, openingDue: roundMoney(openingDue), credit: roundMoney(pool) };
+}
+
+type Exclude = { paymentId?: string; returnId?: string };
+
+/** Own due and allocated account money for every approved invoice of these customers. */
+async function invoiceAllocations(
+  db: Db,
+  customerIds: string[],
+  exclude: Exclude = {}
+): Promise<Map<string, { own: Decimal; allocated: Decimal }>> {
+  const out = new Map<string, { own: Decimal; allocated: Decimal }>();
+  if (customerIds.length === 0) return out;
+  const notPayment = exclude.paymentId ? { id: { not: exclude.paymentId } } : {};
+  const notReturn = exclude.returnId ? { id: { not: exclude.returnId } } : {};
+  const inCustomers = { customerId: { in: customerIds } };
+  const [customers, sales, linked, unlinked, returns, refunds] = await Promise.all([
+    db.customer.findMany({ where: { id: { in: customerIds } }, select: { id: true, openingBalance: true } }),
+    db.sale.findMany({
+      where: { ...inCustomers, status: "APPROVED" },
+      orderBy: [{ entryDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, customerId: true, total: true, paidAmount: true },
+    }),
+    db.payment.groupBy({
+      by: ["saleId"],
+      where: { ...inCustomers, ...notPayment, status: "APPROVED", type: "CUSTOMER_IN", saleId: { not: null } },
+      _sum: { amount: true },
+    }),
+    db.payment.groupBy({
+      by: ["customerId"],
+      where: { ...inCustomers, ...notPayment, status: "APPROVED", type: "CUSTOMER_IN", saleId: null },
+      _sum: { amount: true },
+    }),
+    db.saleReturn.groupBy({ by: ["saleId"], where: { ...inCustomers, ...notReturn, status: "APPROVED" }, _sum: { total: true } }),
+    db.saleReturn.groupBy({
+      by: ["saleId"],
+      where: { ...inCustomers, ...notReturn, status: "APPROVED", refundType: "CASH_REFUND" },
+      _sum: { refundAmount: true },
+    }),
+  ]);
+  const paidLinked = new Map(linked.map((p) => [p.saleId, sumOf(p._sum.amount)]));
+  const paidAccount = new Map(unlinked.map((p) => [p.customerId, sumOf(p._sum.amount)]));
+  const ret = new Map(returns.map((r) => [r.saleId, sumOf(r._sum.total)]));
+  const ref = new Map(refunds.map((r) => [r.saleId, sumOf(r._sum.refundAmount)]));
+  for (const c of customers) {
+    const invoices = sales
+      .filter((s) => s.customerId === c.id)
+      .map((s) => ({
+        id: s.id,
+        own: roundMoney(
+          s.total
+            .minus(ret.get(s.id) ?? ZERO)
+            .minus(s.paidAmount.plus(paidLinked.get(s.id) ?? ZERO).minus(ref.get(s.id) ?? ZERO))
+        ),
+      }));
+    const { applied } = allocateOldestFirst({ opening: c.openingBalance, unlinked: paidAccount.get(c.id) ?? ZERO, invoices });
+    for (const inv of invoices) out.set(inv.id, { own: inv.own, allocated: applied.get(inv.id) ?? ZERO });
+  }
+  return out;
 }
 
 export async function invoiceBalance(
@@ -25,7 +119,7 @@ export async function invoiceBalance(
   saleId: string,
   exclude: { paymentId?: string; returnId?: string } = {}
 ): Promise<InvoiceBalance | null> {
-  const sale = await db.sale.findUnique({ where: { id: saleId }, select: { total: true, paidAmount: true } });
+  const sale = await db.sale.findUnique({ where: { id: saleId }, select: { total: true, paidAmount: true, customerId: true, status: true } });
   if (!sale) return null;
   const [payments, returns, refunds] = await Promise.all([
     db.payment.aggregate({
@@ -44,7 +138,13 @@ export async function invoiceBalance(
   const returned = sumOf(returns._sum.total);
   const paid = sale.paidAmount.plus(sumOf(payments._sum.amount));
   const cashRefunded = sumOf(refunds._sum.refundAmount);
-  return { total: sale.total, returned, paid, cashRefunded, due: roundMoney(sale.total.minus(returned).minus(paid.minus(cashRefunded))) };
+  const own = roundMoney(sale.total.minus(returned).minus(paid.minus(cashRefunded)));
+  // Only an approved invoice takes a share of the customer's account payments.
+  const allocated =
+    sale.status === "APPROVED" && sale.customerId
+      ? ((await invoiceAllocations(db, [sale.customerId], exclude)).get(saleId)?.allocated ?? ZERO)
+      : ZERO;
+  return { total: sale.total, returned, paid, cashRefunded, allocated, due: roundMoney(own.minus(allocated)) };
 }
 
 /** Customer due = opening + invoices - paid - non-cash return credits (same rule as finance.ts). */
@@ -127,33 +227,16 @@ export async function cashRefundProblem(db: Db, saleId: string, returnId?: strin
   return null;
 }
 
-/** Same rule as `invoiceBalance`, for many approved invoices at once (lists and pickers). */
-export async function invoiceDues(
-  db: Db,
-  sales: Array<{ id: string; total: Prisma.Decimal; paidAmount: Prisma.Decimal }>
-): Promise<Map<string, Decimal>> {
+/** Same rule as `invoiceBalance` (oldest invoice first), for many approved invoices at once. */
+export async function invoiceDues(db: Db, sales: Array<{ id: string }>): Promise<Map<string, Decimal>> {
   const ids = sales.map((s) => s.id);
   if (ids.length === 0) return new Map();
-  const [payments, returns, refunds] = await Promise.all([
-    db.payment.groupBy({ by: ["saleId"], where: { saleId: { in: ids }, status: "APPROVED" }, _sum: { amount: true } }),
-    db.saleReturn.groupBy({ by: ["saleId"], where: { saleId: { in: ids }, status: "APPROVED" }, _sum: { total: true } }),
-    db.saleReturn.groupBy({
-      by: ["saleId"],
-      where: { saleId: { in: ids }, status: "APPROVED", refundType: "CASH_REFUND" },
-      _sum: { refundAmount: true },
-    }),
-  ]);
-  const paid = new Map(payments.map((p) => [p.saleId, sumOf(p._sum.amount)]));
-  const ret = new Map(returns.map((r) => [r.saleId, sumOf(r._sum.total)]));
-  const ref = new Map(refunds.map((r) => [r.saleId, sumOf(r._sum.refundAmount)]));
+  const owners = await db.sale.findMany({ where: { id: { in: ids } }, select: { customerId: true }, distinct: ["customerId"] });
+  const alloc = await invoiceAllocations(db, owners.map((o) => o.customerId));
   return new Map(
-    sales.map((s) => [
-      s.id,
-      roundMoney(
-        s.total
-          .minus(ret.get(s.id) ?? ZERO)
-          .minus(s.paidAmount.plus(paid.get(s.id) ?? ZERO).minus(ref.get(s.id) ?? ZERO))
-      ),
-    ])
+    ids.map((id) => {
+      const a = alloc.get(id);
+      return [id, a ? roundMoney(a.own.minus(a.allocated)) : ZERO];
+    })
   );
 }

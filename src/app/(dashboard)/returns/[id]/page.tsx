@@ -40,6 +40,8 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
   // Costs here are worked out on approval (average cost), so even the creator must not see them.
   const showCost = hasPermission(session.user.role, "catalog:view_cost");
 
+  // Batches are optional: show the column only when a line has one.
+  const hasBatch = ret.items.some((x) => Boolean(x.batch));
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader back={{ href: "/returns", label: "Back to Returns" }}
@@ -62,7 +64,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
         head={
           <tr>
             <th className={th}>Product</th>
-            <th className={th}>Batch</th>
+            {hasBatch && <th className={th}>Batch</th>}
             <th className={th}>Condition</th>
             <th className={`${th} text-right`}>Quantity</th>
             <th className={`${th} text-right`}>Value</th>
@@ -76,7 +78,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
               <span className="font-mono text-xs font-semibold">{i.variant.sku}</span>
               <span className="block text-xs text-slate-500">{i.variant.product.name}</span>
             </td>
-            <td className={td}>{i.batch || "—"}</td>
+            {hasBatch && <td className={td}>{i.batch || "—"}</td>}
             <td className={td}>{i.condition === "GOOD" ? "Good → sellable" : "Damaged → damaged stock"}</td>
             <td className={tdNum}>{formatPieces(i.quantity)}</td>
             <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>

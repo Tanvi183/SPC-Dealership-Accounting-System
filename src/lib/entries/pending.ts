@@ -1,6 +1,10 @@
 import { buyerLabel } from "@/lib/walk-in";
 import { prisma } from "@/lib/prisma";
 import type { EntryType } from "@/lib/entries/types";
+import { sum } from "@/lib/money";
+
+/** 12,600.00: amounts in the queue read like the rest of the app. */
+const amt = (v: { toNumber(): number }) => v.toNumber().toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Where each entry type lives in the UI. */
 export const ENTRY_ROUTES: Record<EntryType, { label: string; href: (id: string) => string }> = {
@@ -52,7 +56,7 @@ export async function listPendingEntries(opts: { createdById?: string; includeRe
   const base = { orderBy: { createdAt: "asc" as const }, take };
   const who = { createdBy: { select: { name: true } } };
   const [stockIns, sales, returns, adjustments, expenses, payments, partnerTx] = await Promise.all([
-    prisma.stockIn.findMany({ where, ...base, include: { ...who, supplier: { select: { name: true } } } }),
+    prisma.stockIn.findMany({ where, ...base, include: { ...who, supplier: { select: { name: true } }, expenses: { select: { amount: true } } } }),
     prisma.sale.findMany({ where, ...base, include: { ...who, customer: { select: { name: true, isWalkIn: true } } } }),
     prisma.saleReturn.findMany({ where, ...base, include: { ...who, customer: { select: { name: true } } } }),
     prisma.stockAdjustment.findMany({ where, ...base, include: who }),
@@ -75,15 +79,19 @@ export async function listPendingEntries(opts: { createdById?: string; includeRe
     rejectReason: e.rejectReason,
   });
   const rows = [
-    ...stockIns.map((e) => row("STOCK_IN", e, `${e.supplier.name} · goods ${e.subtotal.toFixed(2)}`)),
-    ...sales.map((e) => row("SALE", e, `${e.customer.isWalkIn ? `Retail: ${buyerLabel(e)}` : e.customer.name} · total ${e.total.toFixed(2)}`)),
-    ...returns.map((e) => row("SALE_RETURN", e, `${e.customer.name} · ${e.total.toFixed(2)} · ${e.reason}`)),
+    ...stockIns.map((e) => row(
+        "STOCK_IN",
+        e,
+        `${e.supplier.name} · goods ${amt(e.subtotal)}${e.expenses.length ? ` + ${e.expenses.length} delivery cost${e.expenses.length === 1 ? "" : "s"} ${amt(sum(e.expenses.map((x) => x.amount)))}` : ""}`
+      )),
+    ...sales.map((e) => row("SALE", e, `${e.customer.isWalkIn ? `Retail: ${buyerLabel(e)}` : e.customer.name} · total ${amt(e.total)}`)),
+    ...returns.map((e) => row("SALE_RETURN", e, `${e.customer.name} · ${amt(e.total)} · ${e.reason}`)),
     ...adjustments.map((e) => row("STOCK_ADJUSTMENT", e, e.reason)),
-    ...expenses.map((e) => row("EXPENSE", e, `${e.category.name} · ${e.amount.toFixed(2)}`)),
+    ...expenses.map((e) => row("EXPENSE", e, `${e.category.name} · ${amt(e.amount)}`)),
     ...payments.map((e) =>
-      row("PAYMENT", e, `${e.type === "CUSTOMER_IN" ? "From" : "To"} ${e.customer?.name ?? e.supplier?.name ?? ""} · ${e.amount.toFixed(2)}`)
+      row("PAYMENT", e, `${e.type === "CUSTOMER_IN" ? "From" : "To"} ${e.customer?.name ?? e.supplier?.name ?? ""} · ${amt(e.amount)}`)
     ),
-    ...partnerTx.map((e) => row("PARTNER_TRANSACTION", e, `${e.partner.name} · ${e.type.toLowerCase().replace("_", " ")} ${e.amount.toFixed(2)}`)),
+    ...partnerTx.map((e) => row("PARTNER_TRANSACTION", e, `${e.partner.name} · ${e.type.toLowerCase().replace("_", " ")} ${amt(e.amount)}`)),
   ];
   return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }

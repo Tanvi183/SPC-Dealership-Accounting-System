@@ -52,6 +52,8 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
   const showCost = canSeeCostOf(viewer, doc);
   const isAdmin = hasPermission(session.user.role, "entries:approve");
 
+  // Batches are optional: show the column only when a line has one.
+  const hasBatch = doc.items.some((x) => Boolean(x.batch));
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader back={{ href: "/stock-in", label: "Back to Stock In" }}
@@ -77,7 +79,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
         head={
           <tr>
             <th className={th}>Product</th>
-            <th className={th}>Batch</th>
+            {hasBatch && <th className={th}>Batch</th>}
             <th className={th}>Entered</th>
             <th className={`${th} text-right`}>Pieces</th>
             {showCost && <th className={`${th} text-right`}>Rate</th>}
@@ -92,7 +94,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
               <span className="font-mono text-xs font-semibold">{i.variant.sku}</span>
               <span className="block text-xs text-slate-500">{i.variant.product.name}</span>
             </td>
-            <td className={td}>{i.batch || "—"}</td>
+            {hasBatch && <td className={td}>{i.batch || "—"}</td>}
             <td className={td}>
               {i.entryQuantity.toString()} {i.entryUnit.toLowerCase()}
             </td>
@@ -148,7 +150,18 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
                 <DetailRow label="Goods total">{formatCurrency(doc.subtotal, currency)}</DetailRow>
                 {doc.transportCost.gt(0) && <DetailRow label="Transport / unloading (in cost)">{formatCurrency(doc.transportCost, currency)}</DetailRow>}
                 <DetailRow label={`Paid now (${PAYMENT_METHOD_LABEL[doc.paymentMethod]})`}>{formatCurrency(doc.paidAmount, currency)}</DetailRow>
-                <DetailRow label="Added to payable">{formatCurrency(doc.subtotal.minus(doc.paidAmount), currency)}</DetailRow>
+                {doc.subtotal.gt(doc.paidAmount) && (
+                  <>
+                    <DetailRow label="Not paid now">{formatCurrency(doc.subtotal.minus(doc.paidAmount), currency)}</DetailRow>
+                    {/* Not always a new debt: an advance with the company is used up first. */}
+                    <p className="pb-1 text-right text-xs text-slate-500">
+                      Taken from the advance first, if there is one; the rest is owed to the company.{" "}
+                      <Link href="/company" className="text-indigo-700 hover:underline">
+                        See statement
+                      </Link>
+                    </p>
+                  </>
+                )}
               </>
             )}
           </dl>

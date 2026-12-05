@@ -87,7 +87,7 @@ export function PaymentForm({
   }
 
   const balanceLabel = (n: number) =>
-    isCustomer ? (n > 0 ? "Owes you" : "Nothing due") : n > 0 ? `You owe the ${who}` : n < 0 ? `Advance with ${who}` : "Nothing owed";
+    isCustomer ? (n > 0 ? "Owes you" : n < 0 ? "Overpaid by" : "Nothing due") : n > 0 ? `You owe the ${who}` : n < 0 ? `Advance with ${who}` : "Nothing owed";
 
   return (
     <form onSubmit={submit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">

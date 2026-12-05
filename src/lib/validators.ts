@@ -9,6 +9,18 @@ import { type Decimal, dec, decimalPlacesOf } from "./money";
 const maxDp = (dp: number) => (v: number) => decimalPlacesOf(v) <= dp;
 const QTY_DP_MSG = "Quantities can have at most 4 decimal places";
 
+/** The one message that fits what was typed: a minus sign, not a number, or too many decimals. */
+export function numberInputProblem(v: string, what: "amount" | "quantity", dp: number, maxDigits: number): string | null {
+  const [whole = "", frac] = v.split(".");
+  if (/^\d+$/.test(whole) && (frac === undefined || /^\d+$/.test(frac))) {
+    if (frac !== undefined && frac.length > dp) return `Enter ${what === "amount" ? "an amount" : "a quantity"} with at most ${dp} decimal places`;
+    if (whole.length > maxDigits) return `The ${what} is too large`;
+    return null;
+  }
+  if (v.startsWith("-")) return `Enter a positive ${what}, without a minus sign`;
+  return `Enter the ${what} as a number`;
+}
+
 /**
  * Exact money input for Phase 2+ entries (amounts, payments, discounts). Parses the raw string
  * straight into a Decimal, never through a float. Non-negative, at most 2 dp, below 10^12.
@@ -16,14 +28,20 @@ const QTY_DP_MSG = "Quantities can have at most 4 decimal places";
 export const moneyAmountSchema = z
   .union([z.string(), z.number()])
   .transform((v) => String(v).trim())
-  .refine((v) => /^\d{1,12}(\.\d{1,2})?$/.test(v), "Enter an amount with at most 2 decimal places")
+  .superRefine((v, ctx) => {
+    const problem = numberInputProblem(v, "amount", 2, 12);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+  })
   .transform((v): Decimal => dec(v));
 
 /** Exact positive stock quantity input (base unit), at most 4 dp. */
 export const quantitySchema = z
   .union([z.string(), z.number()])
   .transform((v) => String(v).trim())
-  .refine((v) => /^\d{1,10}(\.\d{1,4})?$/.test(v), "Enter a quantity with at most 4 decimal places")
+  .superRefine((v, ctx) => {
+    const problem = numberInputProblem(v, "quantity", 4, 10);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+  })
   .transform((v): Decimal => dec(v))
   .refine((d) => d.gt(0), "Quantity must be greater than zero");
 

@@ -1,6 +1,7 @@
 import { Building2, CheckCircle2, ShieldCheck, Layers } from "lucide-react";
 import { Playfair_Display, Lora } from "next/font/google";
 import { cn } from "@/lib/utils";
+import { getBusinessName } from "@/lib/settings";
 
 const display = Playfair_Display({ subsets: ["latin"], variable: "--font-display" });
 const body = Lora({ subsets: ["latin"], variable: "--font-body" });
@@ -37,7 +38,7 @@ function Ornament({ className }: { className?: string }) {
  * Shared layout for the signed-out screens (login, forced password change): a classic navy
  * and gold brand panel on large screens and a framed, paper-like card on every screen size.
  */
-export function AuthShell({
+export async function AuthShell({
   title,
   subtitle,
   icon,
@@ -50,6 +51,7 @@ export function AuthShell({
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  const business = await getBusinessName();
   return (
     <main
       className={cn(
@@ -80,7 +82,7 @@ export function AuthShell({
           </div>
           <div>
             <p className="font-display text-xl font-semibold leading-tight tracking-wide">
-              SPC Dealership
+              {business}
             </p>
             <p className="text-xs uppercase tracking-[0.25em] text-[#d9b95b]">Accounting &amp; Stock</p>
           </div>
@@ -116,7 +118,7 @@ export function AuthShell({
             <div className="flex h-10 w-10 items-center justify-center border border-[#b08d3c] bg-[#14213d] text-[#d9b95b]">
               <Building2 className="h-5 w-5" />
             </div>
-            <span className="font-display text-lg font-semibold text-[#14213d]">SPC Dealership</span>
+            <span className="font-display text-lg font-semibold text-[#14213d]">{business}</span>
           </div>
 
           {/* Double-framed card */}
@@ -140,7 +142,7 @@ export function AuthShell({
 
           {footer && <div className="mt-6 text-center text-xs italic text-[#6b6a60]">{footer}</div>}
           <p className="mt-8 text-center text-[11px] uppercase tracking-[0.2em] text-[#8a8570]">
-            &copy; {new Date().getFullYear()} SPC Dealership
+            &copy; {new Date().getFullYear()} {business}
           </p>
         </div>
       </section>

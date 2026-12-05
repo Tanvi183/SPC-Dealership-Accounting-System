@@ -3,13 +3,19 @@ import "./globals.css";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { getBusinessName } from "@/lib/settings";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
-export const metadata: Metadata = {
-  title: "SPC Dealership Accounting System",
-  description: "Role-based ledger accounting, inventory, approval workflow, and partner profit system for SPC dealerships.",
-};
+/** The browser tab carries the business name from Settings (e.g. "Stonex · Accounting & Stock"). */
+export async function generateMetadata(): Promise<Metadata> {
+  // Pages pre-rendered at build time (only the 404 page) have no database: use a plain name.
+  const business = process.env.NEXT_PHASE === "phase-production-build" ? "Stonex" : await getBusinessName();
+  return {
+    title: `${business} · Accounting & Stock`,
+    description: `Accounting, stock, sales and approvals for ${business}.`,
+  };
+}
 
 export default function RootLayout({
   children,

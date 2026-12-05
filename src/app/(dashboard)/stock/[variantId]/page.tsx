@@ -80,6 +80,8 @@ export default async function VariantLedgerPage({
   const sellable = batches.filter((b) => b.bucket === "SELLABLE").reduce((a, b) => a.plus(dec(b._sum.quantity ?? 0)), ZERO);
   const damaged = batches.filter((b) => b.bucket === "DAMAGED").reduce((a, b) => a.plus(dec(b._sum.quantity ?? 0)), ZERO);
 
+  // Batches are optional: show the column only when a line has one.
+  const hasBatch = movements.some((x) => Boolean(x.batch));
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader
@@ -120,7 +122,7 @@ export default async function VariantLedgerPage({
           <tr>
             <th className={th}>Date</th>
             <th className={th}>Type</th>
-            <th className={th}>Batch</th>
+            {hasBatch && <th className={th}>Batch</th>}
             <th className={`${th} text-right`}>Change</th>
             {canCost && <th className={`${th} text-right`}>Cost / pc</th>}
             <th className={`${th} text-right`}>Balance</th>
@@ -133,7 +135,7 @@ export default async function VariantLedgerPage({
           <tr key={m.id}>
             <td className={td}>{formatDate(m.movementDate)}</td>
             <td className={td}>{TYPE_LABEL[m.type] ?? m.type}</td>
-            <td className={td}>{m.batch || "—"}</td>
+            {hasBatch && <td className={td}>{m.batch || "—"}</td>}
             <td className={`${tdNum} ${m.quantity.isNegative() ? "text-red-700" : "text-emerald-700"}`}>
               {m.quantity.isNegative() ? "−" : "+"}
               {formatPieces(m.quantity.abs())}

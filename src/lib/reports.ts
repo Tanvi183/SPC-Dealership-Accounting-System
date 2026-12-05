@@ -7,6 +7,7 @@ import { toBusinessDateKey } from "@/lib/business-time";
 import { getBusinessTimeZone } from "@/lib/settings";
 import { cashBalances, customerBalances, partnerStatements, profitAndLoss, stockValues, supplierBalances, type DateRange } from "@/lib/finance";
 import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
+import { invoiceDues } from "@/lib/balances";
 
 /**
  * Report tables (System Design 4.11). One definition feeds both the on-screen report and the
@@ -97,10 +98,16 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
         orderBy: { entryDate: "asc" },
         include: { customer: { select: { name: true, isWalkIn: true } } },
       });
+      // Due now: after later payments (oldest invoice first) and returns.
+      const dues = await invoiceDues(prisma, rows);
+      const dueNow = (id: string) => {
+        const d = dues.get(id) ?? ZERO;
+        return d.gt(0) ? d : ZERO;
+      };
       return {
         key,
         title,
-        columns: [text("Date"), text("Invoice"), text("Customer"), money("Subtotal"), money("Discount"), money("Total"), money("Paid"), money("Due on invoice"), text("Method")],
+        columns: [text("Date"), text("Invoice"), text("Customer"), money("Subtotal"), money("Discount"), money("Total"), money("Paid at sale"), money("Due now"), text("Method")],
         rows: rows.map((s) => [
           day(s.entryDate),
           s.invoiceNo,
@@ -109,7 +116,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           n(s.discount),
           n(s.total),
           n(s.paidAmount),
-          n(s.total.minus(s.paidAmount)),
+          n(dueNow(s.id)),
           PAYMENT_METHOD_LABEL[s.paymentMethod],
         ]),
         totals: [
@@ -120,7 +127,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           n(sum(rows.map((s) => s.discount))),
           n(sum(rows.map((s) => s.total))),
           n(sum(rows.map((s) => s.paidAmount))),
-          n(sum(rows.map((s) => s.total.minus(s.paidAmount)))),
+          n(sum(rows.map((s) => dueNow(s.id)))),
           null,
         ],
       };

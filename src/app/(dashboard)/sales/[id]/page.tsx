@@ -72,7 +72,8 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const totalPieces = sum(sale.items.map((i) => i.quantity));
   const totalSqft = sum(sale.items.filter((i) => i.priceBasis === "SQFT").map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)));
   const due = balance ? balance.due : sale.total.minus(sale.paidAmount);
-  const received = balance ? balance.paid.minus(balance.cashRefunded) : sale.paidAmount;
+  // Includes account payments applied here (oldest invoice first).
+  const received = balance ? balance.paid.minus(balance.cashRefunded).plus(balance.allocated) : sale.paidAmount;
   const returned = balance?.returned ?? ZERO;
   const net = sale.total.minus(returned);
   const pct = net.gt(0) ? Math.min(100, Math.max(0, received.div(net).times(100).toNumber())) : 100;
@@ -106,6 +107,21 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
       done: r.status === "APPROVED",
       href: `/returns/${r.id}`,
     })),
+    // The customer's general payments, applied to the oldest unpaid invoices first.
+    ...(balance && balance.allocated.gt(0)
+      ? [
+          {
+            key: "account",
+            date: sale.entryDate,
+            label: "From account payments",
+            sub: "Applied oldest invoice first",
+            amount: balance.allocated,
+            sign: "+",
+            done: true,
+            href: `/customers/${sale.customerId}` as string | undefined,
+          },
+        ]
+      : []),
   ].sort((a, b) => a.date.getTime() - b.date.getTime());
 
   const activity = [

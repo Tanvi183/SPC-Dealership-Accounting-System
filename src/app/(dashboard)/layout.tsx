@@ -2,7 +2,7 @@ import { requireSession } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { countPendingEntries } from "@/lib/entries/pending";
 import { getNavItemsForRole, hasPermission } from "@/lib/permissions";
-import { getBusinessTimeZone } from "@/lib/settings";
+import { getBusinessName, getBusinessTimeZone } from "@/lib/settings";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ConfirmProvider } from "@/components/confirm-dialog";
 
@@ -23,17 +23,6 @@ async function getPendingCount(userId: string, role: "ADMIN" | "MANAGER" | "SHAR
   }
 }
 
-async function getBusinessName() {
-  try {
-    const setting = await prisma.setting.findUnique({
-      where: { id: "default" },
-      select: { businessName: true },
-    });
-    return setting?.businessName ?? "SPC Dealership";
-  } catch {
-    return "SPC Dealership";
-  }
-}
 
 /** "Thu, 3 Dec 2026" in the business time zone (not the server's or the browser's). */
 async function getTodayLabel() {

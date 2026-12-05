@@ -322,7 +322,7 @@ export function StockInForm({
             {v.costs.length > 0 && (
               <ul className="mt-3 space-y-2">
                 {v.costs.map((c) => (
-                  <li key={c.key} className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-[minmax(0,1.2fr)_130px_minmax(0,1fr)_auto]">
+                  <li key={c.key} className="grid items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2 sm:grid-cols-[minmax(0,1.2fr)_120px_minmax(0,1fr)_110px_auto]">
                     <select
                       value={c.categoryId}
                       onChange={(e) => setCost(c.key, { categoryId: e.target.value })}
@@ -351,6 +351,18 @@ export function StockInForm({
                       aria-label="Paid to"
                       className={inputCls}
                     />
+                    <select
+                      value={c.method}
+                      onChange={(e) => setCost(c.key, { method: e.target.value as CostRow["method"] })}
+                      aria-label="Paid from"
+                      className={inputCls}
+                    >
+                      {PAY_METHODS.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
                     <button
                       type="button"
                       onClick={() => set({ costs: v.costs.filter((x) => x.key !== c.key) })}
@@ -359,9 +371,6 @@ export function StockInForm({
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
-                    <div className="sm:col-span-4">
-                      <MethodPicker value={c.method} onChange={(method) => setCost(c.key, { method })} />
-                    </div>
                   </li>
                 ))}
               </ul>

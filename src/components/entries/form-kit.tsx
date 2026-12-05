@@ -617,7 +617,7 @@ export function LineEditor({
                   const canSqft = mode !== "adjustment" && sqftPerPiece(v) > 0;
                   const bySqft = canSqft && line.entry === "SQFT";
                   const toggle = canSqft ? (
-                    <span className="-my-1 ml-auto inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+                    <span className="-my-1 ml-auto inline-flex shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
                       {(["SQFT", "PIECE"] as const).map((u) => (
                         <button
                           key={u}
@@ -670,8 +670,9 @@ export function LineEditor({
                   return (
                     <div>
                       <div className="mb-1 flex h-4 items-center gap-2">
-                        <span className="text-xs font-medium text-slate-700">
-                          Quantity ({bySqft ? "sq ft" : "pieces"})
+                        {/* The toggle names the unit when there is one, so the label stays short. */}
+                        <span className="whitespace-nowrap text-xs font-medium text-slate-700">
+                          {canSqft ? "Quantity" : "Quantity (pieces)"}
                         </span>
                         {toggle}
                       </div>

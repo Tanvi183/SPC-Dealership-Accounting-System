@@ -40,3 +40,13 @@ export async function getCurrency(db: SettingDb = prisma): Promise<"BDT" | "USD"
     return "BDT";
   }
 }
+
+/** The business name from settings, for headers, the sign-in page and the browser tab. */
+export async function getBusinessName(db: SettingDb = prisma): Promise<string> {
+  try {
+    const setting = await db.setting.findUnique({ where: { id: "default" }, select: { businessName: true } });
+    return setting?.businessName?.trim() || "SPC Dealership";
+  } catch {
+    return "SPC Dealership";
+  }
+}
