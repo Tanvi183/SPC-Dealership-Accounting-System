@@ -47,7 +47,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
     });
     return (
       <div className="max-w-4xl">
-        <PageHeader title="New return" description="Choose the approved invoice the goods were sold on." />
+        <PageHeader back={{ href: "/returns", label: "Back to Returns" }} title="New return" description="Choose the approved invoice the goods were sold on." />
         <form method="GET" className="mb-4 flex gap-2">
           <input name="q" defaultValue={q ?? ""} placeholder="Invoice no. or customer" className="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
           <button className="rounded-lg bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white">Search</button>
@@ -113,7 +113,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="max-w-5xl">
-      <PageHeader title={sp.edit ? "Fix and resubmit return" : "New return"} description={`${sale.customer.name} · invoice dated ${formatDate(sale.entryDate)}`} />
+      <PageHeader back={{ href: "/returns", label: "Back to Returns" }} title={sp.edit ? "Fix and resubmit return" : "New return"} description={`${sale.customer.name} · invoice dated ${formatDate(sale.entryDate)}`} />
       <ReturnForm
         saleId={sale.id}
         invoiceNo={sale.invoiceNo}

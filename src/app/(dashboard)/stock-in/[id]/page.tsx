@@ -35,7 +35,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
 
   return (
     <div className="max-w-5xl space-y-5">
-      <PageHeader
+      <PageHeader back={{ href: "/stock-in", label: "Back to Stock In" }}
         title={doc.documentNo ? `Stock in ${doc.documentNo}` : "Stock in (not yet approved)"}
         description={`${doc.supplier.name} · ${formatDate(doc.entryDate)}`}
         actions={<StatusBadge status={doc.status} />}

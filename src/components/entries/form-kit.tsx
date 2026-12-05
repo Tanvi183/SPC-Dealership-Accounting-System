@@ -382,20 +382,42 @@ export function LineEditor({
 }
 
 /** Submit bar with error display, used at the bottom of every entry form. */
+/**
+ * Leaves a "new" form without saving: back to the entry being fixed (?edit=id) or to the list
+ * (/stock-in/new -> /stock-in). Partner transactions live under /partners.
+ */
+export function leaveForm() {
+  const { pathname, search } = window.location;
+  const base = pathname.replace(/\/new$/, "");
+  const edit = new URLSearchParams(search).get("edit");
+  const list = base === "/partners/transactions" ? "/partners" : base;
+  window.location.assign(edit ? `${base}/${encodeURIComponent(edit)}` : list);
+}
+
 export function FormFooter({ busy, error, label, note }: { busy: boolean; error: string | null; label: string; note?: string }) {
   return (
     <div className="space-y-3">
       {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {note && <p className="text-xs text-slate-500">{note}</p>}
-        <button
-          type="submit"
-          disabled={busy}
-          className="ml-auto inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-        >
-          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-          {busy ? "Saving..." : label}
-        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={leaveForm}
+            className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+          >
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+            {busy ? "Saving..." : label}
+          </button>
+        </div>
       </div>
     </div>
   );

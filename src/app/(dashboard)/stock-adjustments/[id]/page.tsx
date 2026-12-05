@@ -34,7 +34,7 @@ export default async function AdjustmentDetailPage({ params }: { params: Promise
 
   return (
     <div className="max-w-5xl space-y-5">
-      <PageHeader
+      <PageHeader back={{ href: "/stock-adjustments", label: "Back to Adjustments" }}
         title={doc.documentNo ? `Adjustment ${doc.documentNo}` : "Adjustment (not yet approved)"}
         description={`${formatDate(doc.entryDate)} · ${doc.reason}`}
         actions={<StatusBadge status={doc.status} />}

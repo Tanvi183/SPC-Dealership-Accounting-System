@@ -28,7 +28,7 @@ export default async function PartnerTxDetailPage({ params }: { params: Promise<
   const canManage = hasPermission(session.user.role, "partners:manage");
   return (
     <div className="max-w-3xl space-y-5">
-      <PageHeader
+      <PageHeader back={{ href: "/partners", label: "Back to Partners" }}
         title={`${PARTNER_TX_LABEL[doc.type]} · ${doc.partner.name}`}
         description={`${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}
         actions={<StatusBadge status={doc.status} />}

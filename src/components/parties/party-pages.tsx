@@ -143,6 +143,7 @@ export async function PartyDetailPage({ kind, params }: { kind: Kind; params: Pr
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader
+        back={{ href: kind === "customer" ? "/customers" : "/company", label: kind === "customer" ? "Back to Customers" : "Back to Company Account" }}
         title={party.name}
         description={`${kind === "customer" ? "Customer" : "Supplier"}${archived ? " · archived" : ""}`}
         actions={

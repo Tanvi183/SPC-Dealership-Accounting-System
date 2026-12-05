@@ -75,7 +75,7 @@ export default async function NewPaymentPage({
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title={sp.edit ? "Fix and resubmit payment" : "New payment"} />
+      <PageHeader back={{ href: "/payments", label: "Back to Payments" }} title={sp.edit ? "Fix and resubmit payment" : "New payment"} />
       <PaymentForm
         initial={initial}
         customers={customers.map((c) => {

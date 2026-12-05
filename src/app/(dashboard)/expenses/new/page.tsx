@@ -30,7 +30,7 @@ export default async function NewExpensePage({ searchParams }: { searchParams: P
   }
   return (
     <div className="max-w-3xl">
-      <PageHeader title={edit ? "Fix and resubmit expense" : "New expense"} />
+      <PageHeader back={{ href: "/expenses", label: "Back to Expenses" }} title={edit ? "Fix and resubmit expense" : "New expense"} />
       <ExpenseForm initial={initial} categories={categories} currency={currency} editId={edit} isAdmin={session.user.role === "ADMIN"} />
     </div>
   );

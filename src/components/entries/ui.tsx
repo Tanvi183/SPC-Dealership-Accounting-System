@@ -124,6 +124,8 @@ export function FilterBar({
           <input name="q" defaultValue={values.q ?? ""} className={cn(input, "mt-1")} />
         </label>
       )}
+      {/* Status chosen elsewhere (tabs): keep it when filtering. */}
+      {!statuses && values.status && <input type="hidden" name="status" value={values.status} />}
       {statuses && (
         <label className="text-xs font-medium text-slate-700">
           Status

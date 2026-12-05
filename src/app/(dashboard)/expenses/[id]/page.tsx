@@ -27,7 +27,7 @@ export default async function ExpenseDetailPage({ params }: { params: Promise<{ 
   const currency = await getCurrency();
   return (
     <div className="max-w-3xl space-y-5">
-      <PageHeader
+      <PageHeader back={{ href: "/expenses", label: "Back to Expenses" }}
         title={`Expense · ${doc.category.name}`}
         description={`${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}
         actions={<StatusBadge status={doc.status} />}

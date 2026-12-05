@@ -42,7 +42,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
 
   return (
     <div className="max-w-5xl space-y-5">
-      <PageHeader
+      <PageHeader back={{ href: "/returns", label: "Back to Returns" }}
         title={ret.documentNo ? `Return ${ret.documentNo}` : "Return (not yet approved)"}
         description={`${ret.customer.name} · ${formatDate(ret.entryDate)}`}
         actions={<StatusBadge status={ret.status} />}

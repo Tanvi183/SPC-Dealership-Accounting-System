@@ -48,7 +48,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
 
   return (
     <div className="max-w-5xl">
-      <PageHeader
+      <PageHeader back={{ href: "/stock-in", label: "Back to Stock In" }}
         title={edit ? "Fix and resubmit stock in" : "New stock in"}
         description="Quantities in boxes or pieces (stored as whole pieces). Cost is per piece."
       />

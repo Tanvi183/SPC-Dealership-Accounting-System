@@ -2,6 +2,7 @@ import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
+import { customerBalances } from "@/lib/finance";
 import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf, linesFromItems } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
@@ -11,10 +12,14 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
   const session = await requirePagePermission("entries:create");
   const { edit, customerId } = await searchParams;
 
-  const [customers, currency] = await Promise.all([
+  const [customers, currency, balances] = await Promise.all([
     prisma.customer.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
     getCurrency(),
+    customerBalances(),
   ]);
+  // What each customer already owes, shown in the order summary (every role sees customer dues).
+  const customerDues: Record<string, number> = {};
+  for (const [id, b] of balances) if (b.due.gt(0)) customerDues[id] = b.due.toNumber();
 
   let initial: SaleFormValues = {
     date: await todayKey(),
@@ -38,11 +43,12 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
   }
 
   return (
-    <div className="max-w-5xl">
-      <PageHeader title={edit ? "Fix and resubmit sale" : "New sale"} description="Price is per piece and defaults to the catalog selling price." />
+    <div className="max-w-7xl">
+      <PageHeader back={{ href: "/sales", label: "Back to Sales" }} title={edit ? "Fix and resubmit sale" : "New sale"} description="Price is per piece and defaults to the catalog selling price." />
       <SaleForm
         initial={initial}
         customers={customers.map((c) => ({ value: c.id, label: c.name, hint: c.phone ?? undefined }))}
+        customerDues={customerDues}
         currency={currency}
         editId={edit}
         isAdmin={session.user.role === "ADMIN"}

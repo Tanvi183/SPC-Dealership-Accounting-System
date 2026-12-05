@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Printer, RotateCcw, Banknote } from "lucide-react";
+import { AlertTriangle, Banknote, Printer, Receipt, RotateCcw, TrendingUp, Wallet } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
-import { formatPieces } from "@/lib/ledger";
-import { roundMoney } from "@/lib/money";
+import { boxNote, formatPieces } from "@/lib/ledger";
+import { roundMoney, sum } from "@/lib/money";
 import { canSeeEntry } from "@/lib/entries/access";
 import { invoiceBalance } from "@/lib/balances";
 import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
@@ -39,9 +39,15 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const balance = sale.status === "APPROVED" ? await invoiceBalance(prisma, sale.id) : null;
   const priceChanged = sale.items.some((i) => !i.unitPrice.equals(i.listUnitPrice) || !i.discount.isZero());
 
+  const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);
+  const totalPieces = sum(sale.items.map((i) => i.quantity));
+  const due = balance ? balance.due : sale.total.minus(sale.paidAmount);
+  const received = balance ? balance.paid.minus(balance.cashRefunded) : sale.paidAmount;
+  const profit = sale.total.minus(cogs);
+
   return (
-    <div className="max-w-5xl space-y-5">
-      <PageHeader
+    <div className="max-w-6xl space-y-5">
+      <PageHeader back={{ href: "/sales", label: "Back to Sales" }}
         title={sale.invoiceNo ? `Invoice ${sale.invoiceNo}` : "Sale (not yet approved)"}
         description={`${sale.customer.name} · ${formatDate(sale.entryDate)}`}
         actions={
@@ -54,14 +60,14 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
             )}
             {sale.status === "APPROVED" && hasPermission(session.user.role, "entries:create") && (
               <>
+                {due.gt(0) && (
+                  <LinkButton href={`/payments/new?type=CUSTOMER_IN&partyId=${sale.customerId}&saleId=${sale.id}`}>
+                    <Banknote className="h-4 w-4" /> Receive payment
+                  </LinkButton>
+                )}
                 <LinkButton href={`/returns/new?saleId=${sale.id}`} variant="secondary">
                   <RotateCcw className="h-4 w-4" /> Return
                 </LinkButton>
-                {balance && balance.due.gt(0) && (
-                  <LinkButton href={`/payments/new?type=CUSTOMER_IN&partyId=${sale.customerId}&saleId=${sale.id}`} variant="secondary">
-                    <Banknote className="h-4 w-4" /> Receive payment ({formatCurrency(balance.due, currency)} due)
-                  </LinkButton>
-                )}
               </>
             )}
           </>
@@ -69,8 +75,9 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
       />
 
       {sale.status === "PENDING" && priceChanged && hasPermission(session.user.role, "entries:approve") && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Prices on this sale differ from the catalog price or include discounts. Check the lines before approving.
+        <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          Prices on this sale differ from the catalog price or include discounts (highlighted below). Check them before approving.
         </p>
       )}
 
@@ -87,85 +94,170 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
         cancelReason={sale.cancelReason}
       />
 
-      <Table
-        head={
-          <tr>
-            <th className={th}>Product</th>
-            <th className={th}>Batch</th>
-            <th className={`${th} text-right`}>Quantity</th>
-            <th className={`${th} text-right`}>List / pc</th>
-            <th className={`${th} text-right`}>Price / pc</th>
-            <th className={`${th} text-right`}>Discount</th>
-            <th className={`${th} text-right`}>Amount</th>
-            {canCost && <th className={`${th} text-right`}>Cost / pc</th>}
-          </tr>
-        }
-      >
-        {sale.items.map((i) => (
-          <tr key={i.id}>
-            <td className={td}>
-              <span className="font-mono text-xs font-semibold">{i.variant.sku}</span>
-              <span className="block text-xs text-slate-500">{i.variant.product.name}</span>
-            </td>
-            <td className={td}>{i.batch || "—"}</td>
-            <td className={tdNum}>
-              {formatPieces(i.quantity)}
-              <span className="block text-xs text-slate-500">
-                entered {i.entryQuantity.toString()} {i.entryUnit.toLowerCase()}
-              </span>
-            </td>
-            <td className={tdNum}>{formatCurrency(i.listUnitPrice, currency)}</td>
-            <td className={`${tdNum} ${i.unitPrice.equals(i.listUnitPrice) ? "" : "font-semibold text-amber-700"}`}>
-              {formatCurrency(i.unitPrice, currency)}
-            </td>
-            <td className={tdNum}>{i.discount.isZero() ? "—" : formatCurrency(i.discount, currency)}</td>
-            <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>
-            {canCost && <td className={tdNum}>{i.costAtSale ? i.costAtSale.toFixed(4) : "on approval"}</td>}
-          </tr>
-        ))}
-      </Table>
+      {/* At a glance */}
+      <div className={`grid gap-4 sm:grid-cols-2 ${canCost && sale.status === "APPROVED" ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+        <Tile icon={Receipt} label="Invoice total" value={money(sale.total)} hint={sale.discount.isZero() ? `${formatPieces(totalPieces)} sold` : `after ${money(sale.discount)} discount`} />
+        <Tile icon={Banknote} label="Received" value={money(received)} hint={sale.paidAmount.isZero() ? "Nothing paid at sale" : `${money(sale.paidAmount)} at sale (${PAYMENT_METHOD_LABEL[sale.paymentMethod]})`} tone="green" />
+        <Tile
+          icon={Wallet}
+          label="Still due"
+          value={due.gt(0) ? money(due) : "Paid"}
+          hint={balance && !balance.returned.isZero() ? `after ${money(balance.returned)} returned` : due.gt(0) ? `Owed by ${sale.customer.name}` : "Nothing left to pay"}
+          tone={due.gt(0) ? "amber" : "green"}
+        />
+        {canCost && sale.status === "APPROVED" && (
+          <Tile icon={TrendingUp} label="Gross profit" value={money(profit)} hint={sale.total.isZero() ? undefined : `${profit.div(sale.total).times(100).toFixed(1)}% margin`} tone={profit.isNegative() ? "amber" : "green"} />
+        )}
+      </div>
 
-      <div className="grid gap-5 md:grid-cols-2">
-        <Card title="Totals">
-          <dl>
-            <DetailRow label="Customer">
-              <Link href={`/customers/${sale.customerId}`} className="text-indigo-700 hover:underline">
-                {sale.customer.name}
-              </Link>
-            </DetailRow>
-            <DetailRow label="Subtotal">{formatCurrency(sale.subtotal, currency)}</DetailRow>
-            <DetailRow label="Discount">{formatCurrency(sale.discount, currency)}</DetailRow>
-            <DetailRow label="Total">{formatCurrency(sale.total, currency)}</DetailRow>
-            <DetailRow label={`Received at sale (${PAYMENT_METHOD_LABEL[sale.paymentMethod]})`}>{formatCurrency(sale.paidAmount, currency)}</DetailRow>
-            <DetailRow label="Due on this invoice">{formatCurrency(sale.total.minus(sale.paidAmount), currency)}</DetailRow>
-            {canCost && sale.status === "APPROVED" && (
-              <DetailRow label="Gross profit">{formatCurrency(sale.total.minus(cogs), currency)}</DetailRow>
-            )}
+      {/* Products */}
+      <Card title="Products sold">
+        <Table
+          head={
+            <tr>
+              <th className={th}>Product</th>
+              <th className={th}>Batch</th>
+              <th className={`${th} text-right`}>Quantity</th>
+              <th className={`${th} text-right`}>Price / pc</th>
+              <th className={`${th} text-right`}>Discount</th>
+              {canCost && <th className={`${th} text-right`}>Cost / pc</th>}
+              <th className={`${th} text-right`}>Amount</th>
+            </tr>
+          }
+        >
+          {sale.items.map((i) => {
+            const changed = !i.unitPrice.equals(i.listUnitPrice);
+            const boxes = boxNote(i.quantity, { unitsPerBox: i.unitsPerBox });
+            return (
+              <tr key={i.id}>
+                <td className={td}>
+                  <span className="block font-medium text-slate-900">{i.variant.product.name}</span>
+                  <span className="font-mono text-xs text-slate-500">{i.variant.sku}</span>
+                </td>
+                <td className={td}>{i.batch ? <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{i.batch}</span> : "—"}</td>
+                <td className={tdNum}>
+                  <span className="font-semibold">{formatPieces(i.quantity)}</span>
+                  {boxes && <span className="block text-xs text-slate-500">{boxes}</span>}
+                </td>
+                <td className={tdNum}>
+                  <span className={changed ? "font-semibold text-amber-700" : ""}>{money(i.unitPrice)}</span>
+                  {changed && <span className="block text-xs text-slate-400 line-through">{money(i.listUnitPrice)}</span>}
+                </td>
+                <td className={tdNum}>{i.discount.isZero() ? <span className="text-slate-300">—</span> : <span className="text-amber-700">{money(i.discount)}</span>}</td>
+                {canCost && <td className={`${tdNum} text-slate-600`}>{i.costAtSale ? money(i.costAtSale) : <span className="text-xs text-slate-400">on approval</span>}</td>}
+                <td className={`${tdNum} font-semibold`}>{money(i.lineTotal)}</td>
+              </tr>
+            );
+          })}
+          <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+            <td className={td} colSpan={2}>
+              Total
+            </td>
+            <td className={tdNum}>{formatPieces(totalPieces)}</td>
+            <td className={tdNum}></td>
+            <td className={tdNum}>{sale.discount.isZero() ? "" : money(sale.discount)}</td>
+            {canCost && <td className={tdNum}></td>}
+            <td className={tdNum}>{money(sale.total)}</td>
+          </tr>
+        </Table>
+      </Card>
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Card title="Customer">
+          <Link href={`/customers/${sale.customerId}`} className="text-base font-semibold text-indigo-700 hover:underline">
+            {sale.customer.name}
+          </Link>
+          <dl className="mt-2">
+            {sale.customer.phone && <DetailRow label="Phone">{sale.customer.phone}</DetailRow>}
+            {sale.customer.address && <DetailRow label="Address">{sale.customer.address}</DetailRow>}
           </dl>
+          <div className="mt-3 border-t border-slate-100 pt-3">
+            <dl>
+              <DetailRow label="Subtotal">{money(sale.subtotal)}</DetailRow>
+              {!sale.discount.isZero() && <DetailRow label="Discount">− {money(sale.discount)}</DetailRow>}
+              <DetailRow label="Total">
+                <span className="font-semibold">{money(sale.total)}</span>
+              </DetailRow>
+            </dl>
+          </div>
         </Card>
+
+        <Card title="Payments & returns">
+          {sale.payments.length === 0 && sale.returns.length === 0 && sale.paidAmount.isZero() ? (
+            <p className="text-sm text-slate-500">No payments or returns yet.</p>
+          ) : (
+            <ul className="space-y-2.5 text-sm">
+              {!sale.paidAmount.isZero() && (
+                <li className="flex items-center justify-between gap-3">
+                  <span className="text-slate-600">
+                    Paid at sale <span className="text-xs text-slate-400">({PAYMENT_METHOD_LABEL[sale.paymentMethod]})</span>
+                  </span>
+                  <span className="font-medium text-emerald-700">{money(sale.paidAmount)}</span>
+                </li>
+              )}
+              {sale.payments.map((pmt) => (
+                <li key={pmt.id} className="flex items-center justify-between gap-3">
+                  <Link href={`/payments/${pmt.id}`} className="text-slate-600 hover:text-indigo-700 hover:underline">
+                    Payment {formatDate(pmt.entryDate)} <span className="text-xs text-slate-400">({PAYMENT_METHOD_LABEL[pmt.method]}{pmt.status !== "APPROVED" ? `, ${pmt.status.toLowerCase()}` : ""})</span>
+                  </Link>
+                  <span className={pmt.status === "APPROVED" ? "font-medium text-emerald-700" : "text-slate-400"}>{money(pmt.amount)}</span>
+                </li>
+              ))}
+              {sale.returns.map((r) => (
+                <li key={r.id} className="flex items-center justify-between gap-3">
+                  <Link href={`/returns/${r.id}`} className="text-slate-600 hover:text-indigo-700 hover:underline">
+                    Return {r.documentNo ?? ""} <span className="text-xs text-slate-400">({formatDate(r.entryDate)}{r.status !== "APPROVED" ? `, ${r.status.toLowerCase()}` : ""})</span>
+                  </Link>
+                  <span className={r.status === "APPROVED" ? "font-medium text-amber-700" : "text-slate-400"}>− {money(r.total)}</span>
+                </li>
+              ))}
+              <li className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5 font-semibold">
+                <span>Still due</span>
+                <span className={due.gt(0) ? "text-amber-700" : "text-emerald-700"}>{due.gt(0) ? money(due) : "Paid"}</span>
+              </li>
+            </ul>
+          )}
+        </Card>
+
         <Card title="History">
           <dl>
             <DetailRow label="Entered by">{sale.createdBy.name} · {formatDateTime(sale.createdAt)}</DetailRow>
             {sale.approvedBy && sale.approvedAt && <DetailRow label="Approved by">{sale.approvedBy.name} · {formatDateTime(sale.approvedAt)}</DetailRow>}
             {sale.cancelledBy && sale.cancelledAt && <DetailRow label="Cancelled by">{sale.cancelledBy.name} · {formatDateTime(sale.cancelledAt)}</DetailRow>}
-            {sale.note && <DetailRow label="Note">{sale.note}</DetailRow>}
-            {sale.returns.map((r) => (
-              <DetailRow key={r.id} label={`Return ${r.documentNo ?? ""} (${r.status.toLowerCase()})`}>
-                <Link href={`/returns/${r.id}`} className="text-indigo-700 hover:underline">
-                  {formatCurrency(r.total, currency)}
-                </Link>
-              </DetailRow>
-            ))}
-            {sale.payments.map((pmt) => (
-              <DetailRow key={pmt.id} label={`Payment ${formatDate(pmt.entryDate)} (${pmt.status.toLowerCase()})`}>
-                <Link href={`/payments/${pmt.id}`} className="text-indigo-700 hover:underline">
-                  {formatCurrency(pmt.amount, currency)}
-                </Link>
-              </DetailRow>
-            ))}
           </dl>
+          {sale.note && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <span className="block text-xs font-semibold uppercase tracking-wide text-amber-700">Note</span>
+              {sale.note}
+            </div>
+          )}
         </Card>
       </div>
+    </div>
+  );
+}
+
+function Tile({
+  icon: Icon,
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "green" | "amber";
+}) {
+  const color = tone === "green" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : "text-slate-900";
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+      <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <Icon className="h-3.5 w-3.5" /> {label}
+      </p>
+      <p className={`mt-1 truncate text-xl font-semibold tabular-nums ${color}`}>{value}</p>
+      {hint && <p className="mt-0.5 truncate text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }

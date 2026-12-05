@@ -31,7 +31,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
   const party = doc.customer ?? doc.supplier;
   return (
     <div className="max-w-3xl space-y-5">
-      <PageHeader
+      <PageHeader back={{ href: "/payments", label: "Back to Payments" }}
         title={doc.type === "CUSTOMER_IN" ? "Payment received" : "Payment to supplier"}
         description={`${party?.name ?? ""} · ${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}
         actions={<StatusBadge status={doc.status} />}
