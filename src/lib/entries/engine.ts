@@ -366,3 +366,37 @@ export async function cancelEntry(
     }
   }, TX_OPTIONS);
 }
+
+/**
+ * Admin only: permanently delete a stock-in that is not APPROVED (pending, rejected or cancelled).
+ * Approved entries must be cancelled first, so stock and the company balance are reversed. A
+ * cancelled entry's stock movements stay (the delivery and its reversal net to zero; the stock
+ * history is append-only), and a full copy of the entry is kept in the audit log.
+ */
+export async function deleteStockIn(actor: EntryActor, id: string, db: Runner = prisma): Promise<void> {
+  if (actor.role !== "ADMIN") throw new EntryWorkflowError("Only the Admin can delete entries.");
+  await db.$transaction(async (tx) => {
+    const ctx = await makeContext(tx, actor);
+    const doc = await tx.stockIn.findUnique({ where: { id }, include: { items: true } });
+    if (!doc) throw new EntryWorkflowError("Stock in not found.");
+    if (doc.status === "APPROVED") {
+      throw new EntryWorkflowError("Approved deliveries cannot be deleted. Cancel it first: that takes the stock back out and corrects the company balance.");
+    }
+    await assertPeriodOpen(tx, doc.entryDate, ctx.timeZone);
+
+    await tx.entryChangeRequest.deleteMany({ where: { entryType: "STOCK_IN", entryId: id, status: "PENDING" } });
+    await tx.auditLog.create({
+      data: {
+        userId: actor.id,
+        action: "ENTRY_DELETED",
+        entity: "StockIn",
+        entityId: id,
+        before: JSON.parse(JSON.stringify(doc)) as Prisma.InputJsonValue,
+        after: { deleted: true, documentNo: doc.documentNo, status: doc.status },
+        ip: actor.ip ?? null,
+      },
+    });
+    const removed = await tx.stockIn.deleteMany({ where: { id, status: doc.status } });
+    if (removed.count !== 1) throw new EntryWorkflowError("This stock in was changed by someone else just now. Refresh and try again.");
+  }, TX_OPTIONS);
+}

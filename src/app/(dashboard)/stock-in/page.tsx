@@ -14,6 +14,7 @@ import { PAGE_SIZE, entryDateWhere, pageHref, readListParams } from "@/lib/entri
 import { PageHeader } from "@/components/page-header";
 import { FilterBar, LinkButton, Pager, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { StatTile, StatusTabs } from "@/components/entries/list-kit";
+import { StockInRowActions } from "./row-actions";
 
 const pcs = (n: number) => `${n.toLocaleString("en-US")} pc${n === 1 ? "" : "s"}`;
 
@@ -21,6 +22,7 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
   const session = await requirePagePermission("catalog:view");
   const viewer = { id: session.user.id, role: session.user.role };
   const canViewCost = hasPermission(session.user.role, "catalog:view_cost");
+  const isAdmin = session.user.role === "ADMIN";
   const canCreate = hasPermission(session.user.role, "entries:create");
   const p = readListParams(await searchParams);
   const supplierId = p.raw.supplierId;
@@ -145,6 +147,7 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
                 {canViewCost && <th className={`${th} text-right`}>Still unpaid</th>}
                 <th className={th}>Status</th>
                 <th className={th}>Entered by</th>
+                <th className={`${th} w-24 text-right`}><span className="sr-only">Actions</span></th>
               </tr>
             }
             empty={filtered ? "No deliveries match these filters." : "No deliveries yet."}
@@ -187,6 +190,9 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
                     <StatusBadge status={r.status} />
                   </td>
                   <td className={`${td} text-slate-500`}>{r.createdBy.name}</td>
+                  <td className={`${td} py-2`}>
+                    <StockInRowActions id={r.id} label={r.documentNo ?? "this stock in"} status={r.status} canDelete={isAdmin} />
+                  </td>
                 </tr>
               );
             })}

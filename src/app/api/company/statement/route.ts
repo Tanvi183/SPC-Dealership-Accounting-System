@@ -6,7 +6,8 @@ import { getRequestIp } from "@/lib/audit";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { companySummary, getCompany } from "@/lib/company";
-import { buildTablesPdf } from "@/lib/export/pdf";
+import { buildStatementPdf } from "@/lib/export/statement-pdf";
+import { sum, type Decimal } from "@/lib/money";
 import { buildXlsx } from "@/lib/export/xlsx";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
   const [summary, currency, setting] = await Promise.all([
     companySummary(company),
     getCurrency(),
-    prisma.setting.findUnique({ where: { id: "default" }, select: { businessName: true } }),
+    prisma.setting.findUnique({ where: { id: "default" }, select: { businessName: true, address: true, phone: true } }),
   ]);
   const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);
   const title = `Statement with ${company.name}${company.dealerCode ? ` (dealer code ${company.dealerCode})` : ""}`;
@@ -36,26 +37,33 @@ export async function GET(req: NextRequest) {
 
   let file: Uint8Array;
   if (asPdf) {
-    file = buildTablesPdf(
-      [
-        {
-          title,
-          columns: [
-            { label: "Date", align: "left" },
-            { label: "Detail", align: "left" },
-            { label: "Purchase", align: "right" },
-            { label: "Paid", align: "right" },
-            { label: "Balance", align: "right" },
-          ],
-          rows: [
-            [formatDate(company.createdAt), "Opening balance", "", "", money(company.openingBalance)],
-            ...summary.rows.map((r) => [formatDate(r.date), r.label, r.debit.isZero() ? "" : money(r.debit), r.credit.isZero() ? "" : money(r.credit), money(r.balance)]),
-          ],
-          totals: ["", summary.owed.lt(0) ? "Advance with company" : "Total owed", "", "", money(summary.owed.abs())],
-        },
+    const bal = (v: Decimal) => (v.lt(0) ? `${money(v.negated())} adv.` : money(v));
+    const purchases = sum(summary.rows.map((r) => r.debit));
+    const paid = sum(summary.rows.map((r) => r.credit));
+    const advance = summary.owed.lt(0);
+    file = buildStatementPdf({
+      business: { name: setting?.businessName ?? "SPC Dealership", address: setting?.address, phone: setting?.phone },
+      asOf: formatDate(new Date()),
+      period: `${formatDate(company.createdAt)} to ${formatDate(new Date())}`,
+      generatedBy: session.user.name ?? "Admin",
+      company: { name: company.name, dealerCode: company.dealerCode, contactPerson: company.contactPerson, phone: company.phone, email: company.email, address: company.address },
+      summary: [
+        { label: company.openingBalance.lt(0) ? "Opening advance" : "Opening balance", value: money(company.openingBalance.abs()) },
+        { label: "Total purchases", value: money(purchases) },
+        { label: "Total paid", value: money(paid) },
+        { label: "Credit limit", value: company.creditLimit.gt(0) ? money(company.creditLimit) : "Not set" },
+        { label: "Payment terms", value: company.paymentTermsDays > 0 ? `${company.paymentTermsDays} days` : "Not set" },
+        { label: advance ? "Advance with company" : "Closing balance", value: money(summary.owed.abs()), strong: true },
       ],
-      { business: setting?.businessName ?? "SPC Dealership", subtitle: `As of ${formatDate(new Date())}` }
-    );
+      rows: [
+        { date: formatDate(company.createdAt), detail: "Opening balance", purchase: "", paid: "", balance: bal(company.openingBalance), opening: true },
+        ...summary.rows.map((r) => ({ date: formatDate(r.date), detail: r.label, purchase: r.debit.isZero() ? "" : money(r.debit), paid: r.credit.isZero() ? "" : money(r.credit), balance: bal(r.balance) })),
+      ],
+      totals: { purchase: money(purchases), paid: money(paid) },
+      closing: advance
+        ? { label: "Advance with company", value: money(summary.owed.negated()), advance: true }
+        : { label: "Closing balance - you owe", value: money(summary.owed), advance: false },
+    });
   } else {
     file = buildXlsx([
       {

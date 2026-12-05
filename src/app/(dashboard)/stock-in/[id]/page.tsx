@@ -28,7 +28,25 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
       cancelledBy: { select: { name: true } },
     },
   });
-  if (!doc || !canSeeEntry(viewer, doc)) notFound();
+  if (!doc) {
+    // Deleted by the Admin: say so (old links, e.g. from the stock history, still point here).
+    const deleted = await prisma.auditLog.findFirst({
+      where: { entity: "StockIn", entityId: id, action: "ENTRY_DELETED" },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true, after: true, user: { select: { name: true } } },
+    });
+    if (!deleted) notFound();
+    const no = (deleted.after as { documentNo?: string | null } | null)?.documentNo;
+    return (
+      <div>
+        <PageHeader back={{ href: "/stock-in", label: "Back to Stock In" }} title={no ?? "Stock in"} description="This entry was deleted." />
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+          Deleted by <strong className="text-slate-900">{deleted.user?.name ?? "the Admin"}</strong> on {formatDateTime(deleted.createdAt)}. It no longer counts anywhere; a copy is kept in the Audit Log.
+        </div>
+      </div>
+    );
+  }
+  if (!canSeeEntry(viewer, doc)) notFound();
   const currency = await getCurrency();
   const showCost = canSeeCostOf(viewer, doc);
   const isAdmin = hasPermission(session.user.role, "entries:approve");

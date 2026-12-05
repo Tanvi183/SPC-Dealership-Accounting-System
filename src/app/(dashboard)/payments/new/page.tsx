@@ -37,15 +37,21 @@ export default async function NewPaymentPage({
   const dues = await invoiceDues(prisma, openSales);
   let keepSaleId = sp.saleId;
   if (sp.edit) keepSaleId = (await prisma.payment.findUnique({ where: { id: sp.edit }, select: { saleId: true } }))?.saleId ?? keepSaleId;
-  const invoices: Record<string, Array<{ id: string; label: string }>> = {};
+  const invoices: Record<string, Array<{ id: string; label: string; due: number }>> = {};
   for (const s of openSales) {
     const due = dues.get(s.id);
     if (!(due && due.gt(0)) && s.id !== keepSaleId) continue;
     (invoices[s.customerId] ??= []).push({
       id: s.id,
       label: `${s.invoiceNo} · due ${formatCurrency(due && due.gt(0) ? due : 0, currency)} of ${formatCurrency(s.total, currency)}`,
+      due: due && due.gt(0) ? due.toNumber() : 0,
     });
   }
+
+  // Current balance per party for the summary: customer dues (all roles), company payable (cost roles only).
+  const balances: Record<string, number> = {};
+  for (const [id, b] of cBal) balances[id] = b.due.toNumber();
+  for (const [id, b] of sBal) balances[id] = b.payable.toNumber();
 
   let initial: PaymentFormValues = {
     date: await todayKey(),
@@ -74,8 +80,8 @@ export default async function NewPaymentPage({
   }
 
   return (
-    <div className="max-w-3xl">
-      <PageHeader back={{ href: "/payments", label: "Back to Payments" }} title={sp.edit ? "Fix and resubmit payment" : "New payment"} />
+    <div>
+      <PageHeader back={{ href: "/payments", label: "Back to Payments" }} title={sp.edit ? "Fix and resubmit payment" : "New payment"} description="Money received from a customer, or paid to the company." />
       <PaymentForm
         initial={initial}
         customers={customers.map((c) => {
@@ -87,6 +93,7 @@ export default async function NewPaymentPage({
           return { value: s.id, label: s.name, hint: payable && !payable.isZero() ? (payable.gt(0) ? `payable ${formatCurrency(payable, currency)}` : `advance ${formatCurrency(payable.negated(), currency)}`) : s.phone ?? undefined };
         })}
         invoices={invoices}
+        balances={balances}
         currency={currency}
         editId={sp.edit}
         isAdmin={session.user.role === "ADMIN"}

@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Building2 } from "lucide-react";
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
-import { Field, FormFooter, SearchSelect, inputCls, type Option } from "@/components/entries/form-kit";
+import { Field, SearchSelect, inputCls, money, type Option } from "@/components/entries/form-kit";
+import { MethodPicker, PAY_METHODS, QuickButton, Step, SummaryActions, SummaryRow as Row } from "@/components/entries/form-steps";
 
 export interface PaymentFormValues {
   date: string;
@@ -21,6 +23,7 @@ export function PaymentForm({
   customers,
   suppliers,
   invoices,
+  balances,
   currency,
   editId,
   isAdmin,
@@ -30,7 +33,9 @@ export function PaymentForm({
   customers: Option[];
   suppliers: Option[];
   /** Approved invoices per customer id (only those with a due). */
-  invoices: Record<string, Array<{ id: string; label: string }>>;
+  invoices: Record<string, Array<{ id: string; label: string; due: number }>>;
+  /** Current balance per party id: customer due, or what is owed to the company (negative = advance). */
+  balances: Record<string, number>;
   currency: string;
   editId?: string;
   isAdmin: boolean;
@@ -40,8 +45,26 @@ export function PaymentForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<PaymentFormValues>) => setV((cur) => ({ ...cur, ...patch }));
+
   const isCustomer = v.type === "CUSTOMER_IN";
-  const partyInvoices = isCustomer ? invoices[v.partyId] ?? [] : [];
+  const single = suppliers.length === 1;
+  const who = isCustomer ? "customer" : single ? "company" : "supplier";
+  const partyInvoices = isCustomer ? (invoices[v.partyId] ?? []) : [];
+  const invoice = partyInvoices.find((i) => i.id === v.saleId);
+  const party = (isCustomer ? customers : suppliers).find((o) => o.value === v.partyId);
+  const known = v.partyId in balances;
+  const before = balances[v.partyId] ?? 0;
+  const amount = Number(v.amount) || 0;
+  const after = Math.round((before - amount) * 100) / 100;
+
+  // Customers cannot pay more than they owe (or than the invoice's due); the company can get an advance.
+  const limit = isCustomer && known ? (invoice ? invoice.due : Math.max(before, 0)) : null;
+  const tooMuch = limit !== null && amount > limit + 0.001;
+  const ready = Boolean(v.partyId) && amount > 0 && !tooMuch;
+
+  function chooseType(type: PaymentFormValues["type"]) {
+    set({ type, partyId: type === "SUPPLIER_OUT" && single ? suppliers[0]!.value : "", saleId: "", amount: "" });
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,80 +85,168 @@ export function PaymentForm({
     }
   }
 
+  const balanceLabel = (n: number) =>
+    isCustomer ? (n > 0 ? "Owes you" : "Nothing due") : n > 0 ? `You owe the ${who}` : n < 0 ? `Advance with ${who}` : "Nothing owed";
+
   return (
-    <form onSubmit={submit} className="space-y-5">
-      <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-2">
-        <Field label="Type *" className="sm:col-span-2">
-          <div className="flex gap-2">
-            {(
-              [
-                ["CUSTOMER_IN", "Received from customer"],
-                ["SUPPLIER_OUT", suppliers.length === 1 ? "Paid to company" : "Paid to supplier"],
-              ] as const
-            ).map(([t, label]) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => set({ type: t, partyId: t === "SUPPLIER_OUT" && suppliers.length === 1 ? suppliers[0]!.value : "", saleId: "" })}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${v.type === t ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </Field>
-        <Field label="Date *">
-          <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
-        </Field>
-        {!isCustomer && suppliers.length === 1 ? (
-          <Field label="Company">
-            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{suppliers[0]!.label}</p>
-          </Field>
-        ) : (
-          <Field label={isCustomer ? "Customer *" : "Supplier *"}>
-            <SearchSelect
-              options={isCustomer ? customers : suppliers}
-              value={v.partyId}
-              onChange={(partyId) => set({ partyId, saleId: "" })}
-              placeholder={isCustomer ? "Search customers" : "Search suppliers"}
+    <form onSubmit={submit} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 space-y-5">
+        <Step n={1} title="Who is it with?" done={Boolean(v.partyId)}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TypeCard
+              active={isCustomer}
+              onClick={() => chooseType("CUSTOMER_IN")}
+              icon={<ArrowDownLeft className="h-5 w-5" />}
+              title="Money received"
+              text="A customer pays their due"
+              tone="green"
             />
+            <TypeCard
+              active={!isCustomer}
+              onClick={() => chooseType("SUPPLIER_OUT")}
+              icon={<ArrowUpRight className="h-5 w-5" />}
+              title={single ? "Pay the company" : "Pay a supplier"}
+              text={single ? "Payment or advance to the company" : "Payment or advance to a supplier"}
+              tone="indigo"
+            />
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            {!isCustomer && single ? (
+              <Field label="Company" className="sm:col-span-2">
+                <p className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-800">
+                  <Building2 className="h-4 w-4 text-indigo-600" /> {suppliers[0]!.label}
+                </p>
+              </Field>
+            ) : (
+              <Field label={isCustomer ? "Customer *" : "Supplier *"} className="sm:col-span-2">
+                <SearchSelect
+                  options={isCustomer ? customers : suppliers}
+                  value={v.partyId}
+                  onChange={(partyId) => set({ partyId, saleId: "" })}
+                  placeholder={isCustomer ? "Search by name or phone" : "Search suppliers"}
+                />
+              </Field>
+            )}
+            <Field label="Date *">
+              <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+            </Field>
+          </div>
+          {isCustomer && v.partyId && (
+            <Field label="Against invoice" hint="Optional. The payment reduces the customer's total due either way." className="mt-4">
+              <select value={v.saleId} onChange={(e) => set({ saleId: e.target.value })} className={inputCls}>
+                <option value="">General payment (oldest dues)</option>
+                {partyInvoices.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </Step>
+
+        <Step n={2} title="Amount & method" done={amount > 0 && !tooMuch}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={`Amount (${currency}) *`}>
+              <input required inputMode="decimal" value={v.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="0.00" className={`${inputCls} text-lg font-semibold`} />
+            </Field>
+            <Field label={isCustomer ? "Received by" : "Paid by"}>
+              <MethodPicker value={v.method} onChange={(method) => set({ method })} />
+            </Field>
+          </div>
+          {known && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {invoice && invoice.due > 0 && <QuickButton onClick={() => set({ amount: invoice.due.toFixed(2) })}>Invoice due {money(invoice.due)}</QuickButton>}
+              {before > 0 && <QuickButton onClick={() => set({ amount: before.toFixed(2) })}>{isCustomer ? "Full due" : "Pay all owed"} {money(before)}</QuickButton>}
+              {before > 0 && <QuickButton onClick={() => set({ amount: (before / 2).toFixed(2) })}>Half</QuickButton>}
+            </div>
+          )}
+          <Field label="Reference" hint={v.method === "CASH" ? "Receipt no., if any" : v.method === "BANK" ? "Cheque or bank transaction no." : "bKash / Nagad transaction ID"} className="mt-4">
+            <input value={v.reference} onChange={(e) => set({ reference: e.target.value })} className={inputCls} />
           </Field>
-        )}
-        {isCustomer && (
-          <Field label="Against invoice" hint="Optional; the payment reduces the customer's total due either way">
-            <select value={v.saleId} onChange={(e) => set({ saleId: e.target.value })} className={inputCls}>
-              <option value="">General payment</option>
-              {partyInvoices.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.label}
-                </option>
-              ))}
-            </select>
+          <Field label="Note" className="mt-4">
+            <textarea rows={2} value={v.note} onChange={(e) => set({ note: e.target.value })} placeholder={isCustomer ? "Optional" : "Optional: e.g. advance for next delivery"} className={inputCls} />
           </Field>
-        )}
-        <Field label={`Amount (${currency}) *`}>
-          <input required inputMode="decimal" value={v.amount} onChange={(e) => set({ amount: e.target.value })} className={inputCls} />
-        </Field>
-        <Field label="Method">
-          <select value={v.method} onChange={(e) => set({ method: e.target.value as PaymentFormValues["method"] })} className={inputCls}>
-            <option value="CASH">Cash</option>
-            <option value="BANK">Bank</option>
-            <option value="MOBILE">Mobile banking</option>
-          </select>
-        </Field>
-        <Field label="Reference" hint="Cheque, transaction or receipt no.">
-          <input value={v.reference} onChange={(e) => set({ reference: e.target.value })} className={inputCls} />
-        </Field>
-        <Field label="Note" className="sm:col-span-2">
-          <textarea rows={2} value={v.note} onChange={(e) => set({ note: e.target.value })} className={inputCls} />
-        </Field>
+        </Step>
       </div>
-      <FormFooter
-        busy={busy}
-        error={error}
-        label={editId ? "Resubmit for approval" : isAdmin ? "Save and approve" : "Submit for approval"}
-        note="Balances and cash change only after approval."
-      />
+
+      <aside className="lg:sticky lg:top-20 lg:self-start">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className={`border-b px-5 py-4 ${isCustomer ? "border-emerald-100 bg-emerald-50/60" : "border-indigo-100 bg-indigo-50/60"}`}>
+            <p className={`flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide ${isCustomer ? "text-emerald-700" : "text-indigo-700"}`}>
+              {isCustomer ? <ArrowDownLeft className="h-3.5 w-3.5" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
+              {isCustomer ? "Money in" : "Money out"}
+            </p>
+            <p className="mt-1 truncate text-base font-semibold text-slate-900">{party ? party.label : `No ${who} chosen`}</p>
+            {invoice && <p className="mt-0.5 text-xs text-slate-500">Against {invoice.label.split(" · ")[0]}</p>}
+          </div>
+          <dl className="space-y-2 px-5 py-4 text-sm">
+            {known && (
+              <Row label={`Now: ${balanceLabel(before).toLowerCase()}`}>
+                <span className={before > 0 ? "text-amber-700" : before < 0 ? "text-emerald-700" : ""}>{money(Math.abs(before))}</span>
+              </Row>
+            )}
+            <div className="flex items-baseline justify-between border-t border-slate-100 pt-3">
+              <dt className="font-semibold text-slate-900">This payment</dt>
+              <dd className="text-xl font-bold tabular-nums text-slate-900">
+                <span className="mr-1 text-xs font-medium text-slate-400">{currency}</span>
+                {money(amount)}
+              </dd>
+            </div>
+            <Row label="Method">{PAY_METHODS.find((m) => m.value === v.method)?.label}</Row>
+            {known && v.partyId && (
+              <div className={`flex items-baseline justify-between rounded-lg px-3 py-2 ${after > 0 ? "bg-amber-50" : "bg-emerald-50"}`}>
+                <dt className={`font-semibold ${after > 0 ? "text-amber-800" : "text-emerald-800"}`}>After: {balanceLabel(after).toLowerCase()}</dt>
+                <dd className={`font-bold tabular-nums ${after > 0 ? "text-amber-800" : "text-emerald-800"}`}>{money(Math.abs(after))}</dd>
+              </div>
+            )}
+          </dl>
+
+          {tooMuch && (
+            <p className="mx-5 mb-3 flex items-start gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {invoice ? `Only ${money(invoice.due)} is due on this invoice.` : `This customer owes only ${money(Math.max(before, 0))}.`}
+            </p>
+          )}
+          {!isCustomer && known && after < 0 && amount > 0 && (
+            <p className="mx-5 mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              {money(Math.min(amount, -after))} is kept as an advance and used for the next deliveries.
+            </p>
+          )}
+          {error && <p className="mx-5 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+
+          <SummaryActions
+            busy={busy}
+            ready={ready}
+            label={editId ? "Resubmit for approval" : isAdmin ? "Save and approve" : "Submit for approval"}
+            help={
+              !ready
+                ? !v.partyId
+                  ? `Choose the ${who} to continue.`
+                  : amount <= 0
+                    ? "Enter the amount."
+                    : "The amount is more than is due."
+                : isAdmin
+                  ? "Approved immediately: balances update now."
+                  : "Balances change only after the Admin approves."
+            }
+          />
+        </div>
+      </aside>
     </form>
+  );
+}
+
+function TypeCard({ active, onClick, icon, title, text, tone }: { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; text: string; tone: "green" | "indigo" }) {
+  const on = tone === "green" ? "border-emerald-400 bg-emerald-50 ring-2 ring-emerald-100" : "border-indigo-400 bg-indigo-50 ring-2 ring-indigo-100";
+  const iconOn = tone === "green" ? "bg-emerald-600 text-white" : "bg-indigo-600 text-white";
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${active ? on : "border-slate-200 bg-white hover:border-slate-300"}`}>
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${active ? iconOn : "bg-slate-100 text-slate-500"}`}>{icon}</span>
+      <span>
+        <span className="block text-sm font-semibold text-slate-900">{title}</span>
+        <span className="block text-xs text-slate-500">{text}</span>
+      </span>
+    </button>
   );
 }

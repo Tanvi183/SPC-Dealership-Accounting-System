@@ -19,6 +19,8 @@ export interface PartyValues {
   dealerCode?: string;
   creditLimit?: string;
   paymentTermsDays?: string;
+  /** Company only: the opening balance is an advance you paid, not money you owe. */
+  openingAdvance?: boolean;
 }
 
 const EMPTY: PartyValues = { name: "", phone: "", address: "", note: "", openingBalance: "", contactPerson: "", email: "", dealerCode: "", creditLimit: "", paymentTermsDays: "" };
@@ -152,12 +154,35 @@ export function PartyEditor({
                           <Field label={`Credit limit (${currency})`} hint="How much the company lets you owe">
                             <input inputMode="decimal" value={v.creditLimit ?? ""} onChange={(e) => setV({ ...v, creditLimit: e.target.value })} placeholder="e.g. 500000" className={inputCls} />
                           </Field>
-                          <Field label={`Opening balance (${currency})`} hint="What you already owed before this system">
-                            <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} placeholder="0.00" className={inputCls} />
-                          </Field>
                         </>
                       )}
                     </div>
+                    {allowOpeningBalance && (
+                      <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                        <p className="text-sm font-medium text-slate-800">Starting balance</p>
+                        <p className="mt-0.5 text-xs text-slate-500">Where you stood with the company before using this system. Leave the amount blank if you start at zero.</p>
+                        <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                          <div className="grid grid-cols-2 gap-1 self-start rounded-lg border border-slate-200 bg-white p-1">
+                            {[
+                              { adv: false, label: "You owe the company" },
+                              { adv: true, label: "Advance with company" },
+                            ].map((o) => (
+                              <button
+                                key={o.label}
+                                type="button"
+                                onClick={() => setV({ ...v, openingAdvance: o.adv })}
+                                className={`rounded-md px-2 py-2 text-sm font-medium ${Boolean(v.openingAdvance) === o.adv ? (o.adv ? "bg-emerald-600 text-white" : "bg-amber-500 text-white") : "text-slate-600 hover:bg-slate-100"}`}
+                              >
+                                {o.label}
+                              </button>
+                            ))}
+                          </div>
+                          <Field label={`Amount (${currency})`} hint={v.openingAdvance ? "Money you paid the company in advance; deliveries use it up" : "Money you owed the company on day one"}>
+                            <input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} placeholder="0.00" className={inputCls} />
+                          </Field>
+                        </div>
+                      </div>
+                    )}
                                       </Section>
 
                   <Section icon={StickyNote} title="Note">

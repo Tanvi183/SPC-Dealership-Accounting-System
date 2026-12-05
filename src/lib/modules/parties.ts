@@ -23,6 +23,8 @@ export const partySchema = z.object({
   address: optionalText(300),
   note: optionalText(500),
   openingBalance: optionalMoneySchema,
+  // Company only: the opening balance is an advance paid to the company (stored as negative).
+  openingAdvance: z.preprocess((v) => v === true || v === "true", z.boolean()).optional(),
   // Company account details (suppliers only; ignored for customers).
   contactPerson: optionalText(120),
   email: z
@@ -40,7 +42,7 @@ export const partySchema = z.object({
   ),
 });
 
-function supplierExtras(data: z.output<typeof partySchema>) {
+export function supplierExtras(data: z.output<typeof partySchema>) {
   if (data.creditLimit.isNegative()) throw new UserFacingError("Credit limit cannot be negative.");
   return {
     contactPerson: data.contactPerson ?? null,
@@ -48,6 +50,8 @@ function supplierExtras(data: z.output<typeof partySchema>) {
     dealerCode: data.dealerCode ?? null,
     creditLimit: data.creditLimit,
     paymentTermsDays: data.paymentTermsDays,
+    // Positive = you owe the company; negative = advance paid to the company.
+    openingBalance: data.openingAdvance ? data.openingBalance.abs().negated() : data.openingBalance,
   };
 }
 

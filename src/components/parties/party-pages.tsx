@@ -177,7 +177,8 @@ export async function PartyDetailPage({ kind, params }: { kind: Kind; params: Pr
                         phone: party.phone ?? "",
                         address: party.address ?? "",
                         note: party.note ?? "",
-                        openingBalance: party.openingBalance.isZero() ? "" : party.openingBalance.toFixed(2),
+                        openingBalance: party.openingBalance.isZero() ? "" : party.openingBalance.abs().toFixed(2),
+                        openingAdvance: party.openingBalance.isNegative(),
                       }
                 }
               />
@@ -192,7 +193,7 @@ export async function PartyDetailPage({ kind, params }: { kind: Kind; params: Pr
             <DetailRow label="Phone">{party.phone ?? "—"}</DetailRow>
             <DetailRow label="Address">{party.address ?? "—"}</DetailRow>
             {party.note && <DetailRow label="Note">{party.note}</DetailRow>}
-            {amounts && <DetailRow label="Opening balance">{formatCurrency(party.openingBalance, currency)}</DetailRow>}
+            {amounts && <DetailRow label="Opening balance">{party.openingBalance.lt(0) ? `${formatCurrency(party.openingBalance.negated(), currency)} advance` : formatCurrency(party.openingBalance, currency)}</DetailRow>}
           </dl>
         </Card>
         {amounts && (
@@ -219,7 +220,7 @@ export async function PartyDetailPage({ kind, params }: { kind: Kind; params: Pr
             <td className={td}>Opening balance</td>
             <td className={tdNum}></td>
             <td className={tdNum}></td>
-            <td className={tdNum}>{formatCurrency(party.openingBalance, currency)}</td>
+            <td className={tdNum}>{party.openingBalance.lt(0) ? `${formatCurrency(party.openingBalance.negated(), currency)} advance` : formatCurrency(party.openingBalance, currency)}</td>
           </tr>
           {rows.map((r, i) => (
             <tr key={i}>

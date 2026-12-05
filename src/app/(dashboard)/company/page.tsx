@@ -129,7 +129,7 @@ export default async function CompanyPage() {
             <DetailRow label="Dealer code">{company.dealerCode ?? "—"}</DetailRow>
             <DetailRow label="Payment terms">{company.paymentTermsDays ? `${company.paymentTermsDays} days` : "—"}</DetailRow>
             {amounts && <DetailRow label="Credit limit">{company.creditLimit.isZero() ? "—" : money(company.creditLimit)}</DetailRow>}
-            {amounts && <DetailRow label="Opening balance">{money(company.openingBalance)}</DetailRow>}
+            {amounts && <DetailRow label="Opening balance">{company.openingBalance.lt(0) ? `${money(company.openingBalance.negated())} advance` : money(company.openingBalance)}</DetailRow>}
             {company.note && <DetailRow label="Note">{company.note}</DetailRow>}
           </dl>
           {others > 0 && (
@@ -173,7 +173,7 @@ export default async function CompanyPage() {
                   <td className={td}>Opening balance</td>
                   <td className={tdNum}></td>
                   <td className={tdNum}></td>
-                  <td className={tdNum}>{money(company.openingBalance)}</td>
+                  <td className={tdNum}>{company.openingBalance.lt(0) ? <span className="text-emerald-700">{money(company.openingBalance.negated())} <span className="text-xs font-medium">advance</span></span> : money(company.openingBalance)}</td>
                 </tr>
                 {summary.rows.map((r, i) => (
                   <tr key={i}>

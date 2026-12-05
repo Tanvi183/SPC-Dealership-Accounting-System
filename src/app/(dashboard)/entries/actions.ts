@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import type { Permission } from "@/lib/permissions";
 import { UserFacingError } from "@/lib/errors";
 import "@/lib/entries/handlers";
-import { approveEntries, approveEntry, cancelEntry, rejectEntry } from "@/lib/entries/engine";
+import { approveEntries, approveEntry, cancelEntry, deleteStockIn, rejectEntry } from "@/lib/entries/engine";
 import type { EntryActor, EntryType } from "@/lib/entries/types";
 import { decideEntryChange, requestEntryChange } from "@/lib/entries/change-requests";
 import { saveStockIn } from "@/lib/modules/stock-in";
@@ -143,6 +143,18 @@ export async function cancelEntryAction(type: string, id: string, reason: string
     return { ok: true };
   } catch (error) {
     return handleActionError(error, "Could not cancel the entry.");
+  }
+}
+
+/** Admin only: permanently delete a stock-in that is not approved (see deleteStockIn). */
+export async function deleteStockInAction(id: string): Promise<EntryActionResult> {
+  try {
+    const actor = await actorFor("entries:edit_approved");
+    await deleteStockIn(actor, id);
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return handleActionError(error, "Could not delete the entry.");
   }
 }
 

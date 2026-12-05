@@ -45,6 +45,8 @@ export function fitText(text: string, maxWidth: number, size: number, bold = fal
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 const num = (n: number) => (Math.round(n * 100) / 100).toString();
 
+export type Rgb = [number, number, number];
+
 export interface Page {
   ops: string[];
 }
@@ -65,26 +67,46 @@ export class PdfDoc {
     return page;
   }
 
+  private target: number | null = null;
+
   private get page(): Page {
+    if (this.target !== null && this.pages[this.target]) return this.pages[this.target]!;
     return this.pages[this.pages.length - 1] ?? this.addPage();
   }
 
+  /** Draws on an earlier page (e.g. footers once the page count is known). */
+  onPage(index: number, draw: () => void): void {
+    this.target = index;
+    try {
+      draw();
+    } finally {
+      this.target = null;
+    }
+  }
+
   /** y is measured from the TOP of the page. align "right" treats x as the right edge. */
-  text(x: number, y: number, text: string, opts: { size?: number; bold?: boolean; align?: "left" | "right" | "center"; gray?: number } = {}): void {
+  text(x: number, y: number, text: string, opts: { size?: number; bold?: boolean; align?: "left" | "right" | "center"; gray?: number; rgb?: Rgb } = {}): void {
     const size = opts.size ?? 9;
     const safe = pdfSafe(text);
     const w = textWidth(safe, size, opts.bold);
     const left = opts.align === "right" ? x - w : opts.align === "center" ? x - w / 2 : x;
-    const g = opts.gray ?? 0;
-    this.page.ops.push(`BT ${g} g /${opts.bold ? "F2" : "F1"} ${size} Tf ${num(left)} ${num(this.height - y)} Td (${esc(safe)}) Tj ET`);
+    const fill = opts.rgb ? `${opts.rgb.map(num).join(" ")} rg` : `${opts.gray ?? 0} g`;
+    this.page.ops.push(`BT ${fill} /${opts.bold ? "F2" : "F1"} ${size} Tf ${num(left)} ${num(this.height - y)} Td (${esc(safe)}) Tj ET`);
   }
 
   line(x1: number, y1: number, x2: number, y2: number, opts: { width?: number; gray?: number } = {}): void {
     this.page.ops.push(`${opts.gray ?? 0.8} G ${opts.width ?? 0.5} w ${num(x1)} ${num(this.height - y1)} m ${num(x2)} ${num(this.height - y2)} l S`);
   }
 
-  rect(x: number, y: number, w: number, h: number, gray: number): void {
-    this.page.ops.push(`${gray} g ${num(x)} ${num(this.height - y - h)} ${num(w)} ${num(h)} re f 0 g`);
+  /** Filled rectangle; gray level (0 black, 1 white) or an RGB colour (0-1 each). */
+  rect(x: number, y: number, w: number, h: number, fill: number | Rgb): void {
+    const f = typeof fill === "number" ? `${fill} g` : `${fill.map(num).join(" ")} rg`;
+    this.page.ops.push(`${f} ${num(x)} ${num(this.height - y - h)} ${num(w)} ${num(h)} re f 0 g`);
+  }
+
+  /** Outlined rectangle. */
+  box(x: number, y: number, w: number, h: number, opts: { gray?: number; width?: number } = {}): void {
+    this.page.ops.push(`${opts.gray ?? 0.82} G ${opts.width ?? 0.6} w ${num(x)} ${num(this.height - y - h)} ${num(w)} ${num(h)} re S`);
   }
 
   /** Writes "Page n of N" at the bottom of every page. Call once, after all content is added. */

@@ -6,7 +6,7 @@ export function companyFormValues(s: {
   phone: string | null;
   address: string | null;
   note: string | null;
-  openingBalance: { isZero(): boolean; toFixed(dp: number): string };
+  openingBalance: { isZero(): boolean; isNegative(): boolean; abs(): { toFixed(dp: number): string } };
   contactPerson: string | null;
   email: string | null;
   dealerCode: string | null;
@@ -18,7 +18,8 @@ export function companyFormValues(s: {
     phone: s.phone ?? "",
     address: s.address ?? "",
     note: s.note ?? "",
-    openingBalance: s.openingBalance.isZero() ? "" : s.openingBalance.toFixed(2),
+    openingBalance: s.openingBalance.isZero() ? "" : s.openingBalance.abs().toFixed(2),
+    openingAdvance: s.openingBalance.isNegative(),
     contactPerson: s.contactPerson ?? "",
     email: s.email ?? "",
     dealerCode: s.dealerCode ?? "",
