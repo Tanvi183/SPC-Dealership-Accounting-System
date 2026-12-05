@@ -141,7 +141,7 @@ export default async function ExpensesListPage({ searchParams }: { searchParams:
                     <span className={live ? "font-medium text-slate-800" : ""}>{r.payee ?? <span className="text-slate-300">—</span>}</span>
                     {r.stockIn && (
                       <Link href={`/stock-in/${r.stockIn.id}`} className="block text-xs font-medium text-indigo-700 hover:underline">
-                        Delivery cost · stock in {r.stockIn.documentNo ?? "(pending)"}
+                        Delivery cost · stock in {r.stockIn.documentNo ?? "(not approved)"}
                       </Link>
                     )}
                     {(r.note || r.paidBy) && <span className="block max-w-xs truncate text-xs text-slate-400">{[r.paidBy && `by ${r.paidBy}`, r.note].filter(Boolean).join(" · ")}</span>}

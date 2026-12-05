@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { UserFacingError } from "@/lib/errors";
 import { optionalMoneySchema, optionalText } from "@/lib/entries/lines";
 import { parseInput } from "@/lib/entries/access";
+import { customerBalances, supplierBalances } from "@/lib/finance";
+import { formatCurrency } from "@/lib/format";
+import { getCurrency } from "@/lib/settings";
 
 /**
  * Suppliers and customers (master data, not approval entries). Admin creates, edits and archives
@@ -179,6 +182,24 @@ export async function setPartyArchived(
           (await prisma.saleReturn.count({ where: { customerId: id, status: "PENDING" } }));
     if (pending > 0) {
       throw new UserFacingError(`This ${kind} has ${pending} pending entr${pending === 1 ? "y" : "ies"}. Approve or reject them first.`);
+    }
+    // An archived party disappears from the payment form, so money still outstanding could
+    // never be settled while it kept counting in the dues / payable totals.
+    const balance =
+      kind === "supplier"
+        ? (await supplierBalances([id])).get(id)?.payable
+        : (await customerBalances([id])).get(id)?.due;
+    if (balance && !balance.isZero()) {
+      const amount = formatCurrency(balance.abs(), await getCurrency());
+      throw new UserFacingError(
+        kind === "supplier"
+          ? balance.gt(0)
+            ? `You still owe this supplier ${amount}. Settle it before archiving.`
+            : `This supplier still holds an advance of ${amount}. Settle it before archiving.`
+          : balance.gt(0)
+            ? `This customer still owes ${amount}. Collect or settle it before archiving.`
+            : `This customer has ${amount} in credit. Settle it before archiving.`
+      );
     }
   }
 

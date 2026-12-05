@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Building2, Plus, Trash2 } from "lucide-react";
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
+import { newCost, type CostRow } from "./cost-row";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   Field,
@@ -29,18 +30,6 @@ import {
   SummaryActions,
   SummaryRow as Row,
 } from "@/components/entries/form-steps";
-
-/** One delivery cost (truck fare, unloading...) that becomes an expense. */
-export interface CostRow {
-  key: string;
-  categoryId: string;
-  amount: string;
-  method: "CASH" | "BANK" | "MOBILE";
-  payee: string;
-}
-
-let costSeq = 0;
-export const newCost = (): CostRow => ({ key: `c${Date.now()}-${costSeq++}`, categoryId: "", amount: "", method: "CASH", payee: "" });
 
 export interface StockInFormValues {
   date: string;

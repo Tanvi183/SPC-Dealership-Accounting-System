@@ -551,7 +551,7 @@ export function UserManagementClient({
             <label className="mb-1 block text-xs font-medium text-slate-700">Invoice Prefix *</label>
             <input name="invoicePrefix" required defaultValue={settings.invoicePrefix} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" />
             <p className="mt-1 text-xs text-slate-500">
-              New invoices: <span className="font-mono">{settings.invoicePrefix}-{new Date().getFullYear()}-0001</span>. Issued invoices keep their number.
+              New invoices: <span className="font-mono">{settings.invoicePrefix}-{new Date().getFullYear()}-000001</span>. Issued invoices keep their number.
             </p>
           </div>
           <div className="sm:col-span-2 lg:col-span-3">

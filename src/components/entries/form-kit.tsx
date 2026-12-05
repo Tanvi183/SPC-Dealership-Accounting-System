@@ -434,6 +434,12 @@ export function LineEditor({
             }
           }
         }
+        // Selling below the catalog cost loses money: warn (only roles that may see cost get it).
+        if (mode === "sale" && v && price > 0 && catalogCost > 0 && price < catalogCost - 0.004) {
+          notes.push(
+            `Below cost: the catalog cost is ${money(catalogCost)}/${unitWord}, so this line loses about ${money((catalogCost - price) * billedFor(v, preview.pieces ?? 0))}.`,
+          );
+        }
         const dupOf = dups.get(line.key);
         // Batches are not tracked by default: the field only appears where it is needed, i.e.
         // stock already held in a named batch (so it stays reachable) or a saved line that has one.

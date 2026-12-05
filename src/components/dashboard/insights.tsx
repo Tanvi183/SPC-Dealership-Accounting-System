@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatDateTime } from "@/lib/format";
 import type { Ranked } from "@/lib/dashboard-insights";
 import { Card, td, tdNum, th, Table } from "@/components/entries/ui";
 
@@ -89,7 +89,7 @@ export function ActivityCard({ rows }: { rows: Array<{ id: string; action: strin
             <span className="truncate text-slate-700">
               <span className="font-medium">{a.user?.name ?? "System"}</span> · {a.action.toLowerCase().replace(/_/g, " ")} <span className="text-slate-400">{a.entity}</span>
             </span>
-            <span className="shrink-0 text-xs text-slate-400">{a.createdAt.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span>
+            <span className="shrink-0 text-xs text-slate-400">{formatDateTime(a.createdAt)}</span>
           </li>
         ))}
       </ul>

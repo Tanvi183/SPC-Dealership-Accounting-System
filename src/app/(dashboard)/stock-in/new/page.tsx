@@ -7,7 +7,8 @@ import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf, linesFromItems } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
 import { supplierBalances } from "@/lib/finance";
-import { StockInForm, newCost, type StockInFormValues, type SupplierAccount } from "../stock-in-form";
+import { StockInForm, type StockInFormValues, type SupplierAccount } from "../stock-in-form";
+import { newCost } from "../cost-row";
 
 export default async function NewStockInPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const session = await requirePagePermission("entries:create");
