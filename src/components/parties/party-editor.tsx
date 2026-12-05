@@ -87,8 +87,8 @@ export function PartyEditor({
           aria-modal="true"
           onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
         >
-          <form onSubmit={submit} className={`w-full ${isCompany ? "max-w-5xl" : "max-w-3xl"} rounded-2xl border border-slate-200 bg-white shadow-2xl`}>
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-8 py-6">
+          <form onSubmit={submit} className={`w-full ${isCompany ? "max-w-5xl" : "max-w-3xl"} rounded-2xl border border-slate-200 bg-white text-left shadow-2xl`}>
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-7 py-5">
               <div className="flex items-start gap-4">
                 {isCompany && (
                   <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
@@ -96,7 +96,7 @@ export function PartyEditor({
                   </span>
                 )}
                 <div>
-                  <h2 className="text-2xl font-bold text-slate-900">
+                  <h2 className="text-xl font-bold text-slate-900">
                     {isCompany ? (id ? "Edit company" : "Set up your company") : id ? `Edit ${label}` : `New ${label}`}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
@@ -111,11 +111,11 @@ export function PartyEditor({
               </button>
             </div>
 
-            <div className="max-h-[calc(100vh-14rem)] space-y-6 overflow-y-auto px-8 py-6 text-[15px] [&_input]:py-2.5 [&_textarea]:py-2.5">
+            <div className="max-h-[calc(100vh-12rem)] space-y-4 overflow-y-auto bg-slate-50/60 px-7 py-5 text-[15px] [&_input]:py-2.5 [&_textarea]:py-2.5">
               {isCompany ? (
                 <>
                   <Section icon={Building2} title="Company">
-                    <div className="grid gap-5 sm:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-3">
                       <Field label="Company name *" className="sm:col-span-2">
                         <input required autoFocus value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. ABC Flooring Ltd." className={inputCls} />
                       </Field>
@@ -126,7 +126,7 @@ export function PartyEditor({
                   </Section>
 
                   <Section icon={UserRound} title="Contact">
-                    <div className="grid gap-5 sm:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-3">
                       <Field label="Contact person" hint="Your sales officer or area manager">
                         <input value={v.contactPerson ?? ""} onChange={(e) => setV({ ...v, contactPerson: e.target.value })} placeholder="Full name" className={inputCls} />
                       </Field>
@@ -143,7 +143,7 @@ export function PartyEditor({
                   </Section>
 
                   <Section icon={Wallet} title="Terms & balance">
-                    <div className="grid gap-5 sm:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-3">
                       <Field label="Payment terms (days)" hint="Days after a purchase that payment is due">
                         <input type="number" min="0" max="365" step="1" value={v.paymentTermsDays ?? ""} onChange={(e) => setV({ ...v, paymentTermsDays: e.target.value })} placeholder="e.g. 30" className={inputCls} />
                       </Field>
@@ -158,11 +158,10 @@ export function PartyEditor({
                         </>
                       )}
                     </div>
-                    <p className="mt-3 text-xs text-slate-500">Leave any of these blank if they don&apos;t apply. You can change them later.</p>
-                  </Section>
+                                      </Section>
 
                   <Section icon={StickyNote} title="Note">
-                    <textarea rows={3} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="Optional: bank details, delivery days, anything useful" className={inputCls} />
+                    <textarea rows={2} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="Optional: bank details, delivery days, anything useful" className={inputCls} />
                   </Section>
                 </>
               ) : (
@@ -189,8 +188,8 @@ export function PartyEditor({
               {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-8 py-4">
-              <p className="text-xs text-slate-500">* Required</p>
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-7 py-4">
+              <p className="text-xs text-slate-500">* Required. Everything else can be left blank and changed later.</p>
               <div className="flex gap-3">
                 <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                   Cancel
@@ -209,9 +208,12 @@ export function PartyEditor({
 
 function Section({ icon: Icon, title, children }: { icon: React.ComponentType<{ className?: string }>; title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-200 p-5">
-      <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
-        <Icon className="h-4 w-4 text-indigo-600" /> {title}
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+      <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-indigo-50 text-indigo-600">
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+        {title}
       </h3>
       {children}
     </section>
