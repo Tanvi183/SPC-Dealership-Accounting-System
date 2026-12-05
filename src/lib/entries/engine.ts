@@ -270,6 +270,7 @@ export async function rejectEntry(
     await assertPeriodOpen(tx, entry.entryDate, ctx.timeZone);
 
     await claim(handler, ctx, id, "PENDING", { status: "REJECTED", rejectReason: trimmed });
+    if (handler.onReject) await handler.onReject(ctx, entry);
     await audit(ctx, handler, id, "ENTRY_REJECTED", { status: "PENDING" }, {
       type: handler.type,
       status: "REJECTED",
@@ -377,7 +378,7 @@ export async function deleteStockIn(actor: EntryActor, id: string, db: Runner = 
   if (actor.role !== "ADMIN") throw new EntryWorkflowError("Only the Admin can delete entries.");
   await db.$transaction(async (tx) => {
     const ctx = await makeContext(tx, actor);
-    const doc = await tx.stockIn.findUnique({ where: { id }, include: { items: true } });
+    const doc = await tx.stockIn.findUnique({ where: { id }, include: { items: true, expenses: true } });
     if (!doc) throw new EntryWorkflowError("Stock in not found.");
     if (doc.status === "APPROVED") {
       throw new EntryWorkflowError("Approved deliveries cannot be deleted. Cancel it first: that takes the stock back out and corrects the company balance.");
@@ -396,6 +397,8 @@ export async function deleteStockIn(actor: EntryActor, id: string, db: Runner = 
         ip: actor.ip ?? null,
       },
     });
+    // Its delivery costs go with it (none of them count: the delivery was not approved or was cancelled).
+    await tx.expense.deleteMany({ where: { stockInId: id } });
     const removed = await tx.stockIn.deleteMany({ where: { id, status: doc.status } });
     if (removed.count !== 1) throw new EntryWorkflowError("This stock in was changed by someone else just now. Refresh and try again.");
   }, TX_OPTIONS);

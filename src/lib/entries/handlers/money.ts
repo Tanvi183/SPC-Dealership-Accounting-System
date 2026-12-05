@@ -1,5 +1,6 @@
 import { UserFacingError } from "@/lib/errors";
 import { assertPaymentFits } from "@/lib/balances";
+import type { EntryHandler } from "../types";
 import { standardHandler } from "./common";
 
 /**
@@ -10,14 +11,27 @@ import { standardHandler } from "./common";
 
 const noEffects = async () => ({ effects: "status only" });
 
-export const expenseHandler = standardHandler({
+const plainExpenseHandler = standardHandler({
   type: "EXPENSE",
   entity: "Expense",
   syncTab: "Expenses",
   delegate: (tx) => tx.expense,
   onApprove: noEffects,
   onCancel: noEffects,
+  // Delivery costs follow their stock-in, so they are not separate things to approve.
+  extraPendingWhere: { stockInId: null },
 });
+
+export const expenseHandler: EntryHandler = {
+  ...plainExpenseHandler,
+  async transition(tx, id, from, to) {
+    const linked = await tx.expense.findUnique({ where: { id }, select: { stockInId: true } });
+    if (linked?.stockInId) {
+      throw new UserFacingError("This cost belongs to a stock-in. Approve, reject or cancel the stock-in instead.");
+    }
+    return plainExpenseHandler.transition(tx, id, from, to);
+  },
+};
 
 export const paymentHandler = standardHandler({
   type: "PAYMENT",

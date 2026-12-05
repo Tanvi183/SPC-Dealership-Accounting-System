@@ -7,6 +7,7 @@ import { createExpenseCategoryAction, saveEntryAction } from "@/app/(dashboard)/
 import { Field, inputCls, leaveForm } from "@/components/entries/form-kit";
 import { MethodPicker } from "@/components/entries/form-steps";
 import { ReceiptInput } from "@/components/entries/receipt-input";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export interface ExpenseFormValues {
   date: string;
@@ -110,7 +111,7 @@ export function ExpenseForm({
             />
           </Field>
           <Field label="Date *">
-            <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={`${inputCls} py-2.5`} />
+            <DatePicker required value={v.date} onChange={(date) => set({ date })} className={`${inputCls} py-2.5`} />
           </Field>
         </div>
 

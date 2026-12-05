@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { DatePicker } from "@/components/ui/date-picker";
 import {
   AlertTriangle,
   Loader2,
@@ -27,6 +28,7 @@ import {
   LineEditor,
   SearchSelect,
   inputCls,
+  duplicateLineKeys,
   lineAmount,
   money,
   newLine,
@@ -133,7 +135,8 @@ export function SaleForm({
     filled.every(
       (l) => previewPieces(l.quantity).pieces && Number(l.unitPrice) > 0,
     );
-  const ready = hasBuyer && linesReady && paid <= total + 0.001;
+  const dups = useMemo(() => duplicateLineKeys(v.lines, "sale"), [v.lines]);
+  const ready = hasBuyer && linesReady && dups.size === 0 && paid <= total + 0.001;
 
   async function addCustomer() {
     if (newCustomer.name.trim().length < 2) {
@@ -270,13 +273,7 @@ export function SaleForm({
                 />
               </Field>
               <Field label="Date *">
-                <input
-                  type="date"
-                  required
-                  value={v.date}
-                  onChange={(e) => set({ date: e.target.value })}
-                  className={inputCls}
-                />
+                <DatePicker required value={v.date} onChange={(date) => set({ date })} className={inputCls} />
               </Field>
               <Field label="Address / delivery to" className="sm:col-span-3">
                 <input
@@ -298,13 +295,7 @@ export function SaleForm({
                 />
               </Field>
               <Field label="Date *">
-                <input
-                  type="date"
-                  required
-                  value={v.date}
-                  onChange={(e) => set({ date: e.target.value })}
-                  className={inputCls}
-                />
+                <DatePicker required value={v.date} onChange={(date) => set({ date })} className={inputCls} />
               </Field>
             </div>
           )}
@@ -569,7 +560,9 @@ export function SaleForm({
                   ? "Choose a customer, or switch to Retail (walk-in)."
                   : !linesReady
                     ? "Add at least one product with pieces and a price."
-                    : "Received can't be more than the total."
+                    : dups.size > 0
+                      ? "Combine the lines that repeat the same product."
+                      : "Received can't be more than the total."
                 : isAdmin
                   ? "Approved immediately: invoice number and stock now."
                   : "Stock and dues change only after the Admin approves."

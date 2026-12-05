@@ -7,16 +7,17 @@ import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf, linesFromItems } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
 import { supplierBalances } from "@/lib/finance";
-import { StockInForm, type StockInFormValues, type SupplierAccount } from "../stock-in-form";
+import { StockInForm, newCost, type StockInFormValues, type SupplierAccount } from "../stock-in-form";
 
 export default async function NewStockInPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const session = await requirePagePermission("entries:create");
   const { edit } = await searchParams;
   const canViewCost = hasPermission(session.user.role, "catalog:view_cost");
 
-  const [suppliers, currency] = await Promise.all([
-    prisma.supplier.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, creditLimit: true } }),
+  const [suppliers, currency, categories] = await Promise.all([
+    prisma.supplier.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, creditLimit: true, paymentTermsDays: true } }),
     getCurrency(),
+    prisma.expenseCategory.findMany({ where: { deletedAt: null, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
 
   // What is already owed to the company (and its credit limit): only for roles that may see cost.
@@ -24,7 +25,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
   if (canViewCost && suppliers.length) {
     const balances = await supplierBalances(suppliers.map((s) => s.id));
     accounts = {};
-    for (const s of suppliers) accounts[s.id] = { owed: balances.get(s.id)?.payable.toNumber() ?? 0, creditLimit: s.creditLimit.toNumber() };
+    for (const s of suppliers) accounts[s.id] = { owed: balances.get(s.id)?.payable.toNumber() ?? 0, creditLimit: s.creditLimit.toNumber(), termsDays: s.paymentTermsDays };
   }
 
   let initial: StockInFormValues = {
@@ -32,7 +33,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
     // With only one supplier there is nothing to choose, so it is picked for you.
     supplierId: suppliers.length === 1 ? suppliers[0]!.id : "",
     supplierRef: "",
-    transportCost: "",
+    costs: [],
     paidAmount: "",
     paymentMethod: "CASH",
     note: "",
@@ -40,13 +41,17 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
   };
 
   if (edit) {
-    const doc = await prisma.stockIn.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } } } });
+    const doc = await prisma.stockIn.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } }, expenses: { orderBy: { createdAt: "asc" } } } });
     assertEditable(doc, session.user.id, `/stock-in/${edit}`);
     initial = {
       date: await dateKeyOf(doc.entryDate),
       supplierId: doc.supplierId,
       supplierRef: doc.supplierRef ?? "",
-      transportCost: doc.transportCost.isZero() ? "" : doc.transportCost.toFixed(2),
+      costs: [
+        ...doc.expenses.map((e) => ({ ...newCost(), categoryId: e.categoryId, amount: e.amount.toFixed(2), method: e.method, payee: e.payee ?? "" })),
+        // An older stock-in kept its transport as one figure: offer it as a cost to categorise.
+        ...(doc.transportCost.isZero() ? [] : [{ ...newCost(), amount: doc.transportCost.toFixed(2) }]),
+      ],
       paidAmount: doc.paidAmount.isZero() ? "" : doc.paidAmount.toFixed(2),
       paymentMethod: doc.paymentMethod,
       note: doc.note ?? "",
@@ -80,6 +85,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
           initial={initial}
           suppliers={suppliers.map((s) => ({ value: s.id, label: s.name, hint: s.phone ?? undefined }))}
           accounts={accounts}
+          categories={categories.map((c) => ({ value: c.id, label: c.name }))}
           currency={currency}
           editId={edit}
           isAdmin={session.user.role === "ADMIN"}

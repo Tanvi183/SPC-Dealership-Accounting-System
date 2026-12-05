@@ -76,6 +76,9 @@ export interface EntryHandler {
    */
   onApprove?(ctx: EntryContext, entry: EntrySnapshot): Promise<Prisma.InputJsonValue | void>;
 
+  /** Side effects of a rejection (e.g. the entry's linked records follow it), inside the same transaction. */
+  onReject?(ctx: EntryContext, entry: EntrySnapshot): Promise<void>;
+
   /**
    * Reverses the approved effects with counter-entries (never edits or deletes rows). Entries
    * without this hook cannot be cancelled.

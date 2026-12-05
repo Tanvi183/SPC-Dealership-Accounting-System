@@ -26,6 +26,7 @@ export default async function ExpenseDetailPage({ params }: { params: Promise<{ 
     where: { id },
     include: {
       category: { select: { name: true } },
+      stockIn: { select: { id: true, documentNo: true } },
       createdBy: { select: { name: true } },
       approvedBy: { select: { name: true } },
       cancelledBy: { select: { name: true } },
@@ -77,17 +78,29 @@ export default async function ExpenseDetailPage({ params }: { params: Promise<{ 
         actions={<StatusBadge status={doc.status} />}
       />
 
-      <EntryChangeBox type="EXPENSE" id={doc.id} status={doc.status} createdById={doc.createdById} />
-      <WorkflowPanel
-        type="EXPENSE"
-        id={doc.id}
-        status={doc.status}
-        canApprove={hasPermission(session.user.role, "entries:approve")}
-        canCancel={hasPermission(session.user.role, "entries:edit_approved")}
-        editHref={doc.createdById === session.user.id ? `/expenses/new?edit=${doc.id}` : undefined}
-        rejectReason={doc.rejectReason}
-        cancelReason={doc.cancelReason}
-      />
+      {doc.stockIn ? (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+          Delivery cost of{" "}
+          <Link href={`/stock-in/${doc.stockIn.id}`} className="font-semibold underline">
+            stock in {doc.stockIn.documentNo ?? "(not yet approved)"}
+          </Link>
+          . It is approved, rejected or cancelled together with that stock in.
+        </div>
+      ) : (
+        <>
+          <EntryChangeBox type="EXPENSE" id={doc.id} status={doc.status} createdById={doc.createdById} />
+          <WorkflowPanel
+            type="EXPENSE"
+            id={doc.id}
+            status={doc.status}
+            canApprove={hasPermission(session.user.role, "entries:approve")}
+            canCancel={hasPermission(session.user.role, "entries:edit_approved")}
+            editHref={doc.createdById === session.user.id ? `/expenses/new?edit=${doc.id}` : undefined}
+            rejectReason={doc.rejectReason}
+            cancelReason={doc.cancelReason}
+          />
+        </>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         {/* ---------------- Expense ---------------- */}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { EntryStatus } from "@prisma/client";
 import { cn } from "@/lib/utils";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** Small presentational pieces shared by every entry page (server-safe, no hooks). */
 
@@ -157,11 +158,11 @@ export function FilterBar({
       ))}
       <label className="text-xs font-medium text-slate-700">
         From
-        <input type="date" name="from" defaultValue={values.from ?? ""} className={cn(input, "mt-1")} />
+        <DatePicker name="from" defaultValue={values.from ?? ""} placeholder="Any date" className={cn(input, "mt-1")} />
       </label>
       <label className="text-xs font-medium text-slate-700">
         To
-        <input type="date" name="to" defaultValue={values.to ?? ""} className={cn(input, "mt-1")} />
+        <DatePicker name="to" defaultValue={values.to ?? ""} placeholder="Any date" className={cn(input, "mt-1")} />
       </label>
       <div className="flex items-end gap-2">
         <button type="submit" className="rounded-lg bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-slate-800">

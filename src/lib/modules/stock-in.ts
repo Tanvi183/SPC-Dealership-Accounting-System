@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { UserFacingError } from "@/lib/errors";
-import { roundMoney, sum } from "@/lib/money";
+import { ZERO, roundMoney, sum } from "@/lib/money";
 import { parseInput } from "@/lib/entries/access";
 import type { EntryActor } from "@/lib/entries/types";
 import {
@@ -18,12 +18,26 @@ import {
 } from "@/lib/entries/lines";
 import { entryDateFromKey, loadActiveVariants, resolveLineQuantity, saveEntry } from "./common";
 
+/**
+ * A delivery cost entered with the stock-in (truck fare, unloading labour...). Each becomes an
+ * expense in the Expenses section, linked to this stock-in. Not owed to the company.
+ */
+export const deliveryCostSchema = z
+  .object({
+    categoryId: z.string().trim().min(1, "Choose a category for each delivery cost"),
+    amount: moneyAmountSchema,
+    method: paymentMethodSchema.default("CASH"),
+    payee: optionalText(120),
+    note: optionalText(200),
+  })
+  .refine((c) => c.amount.gt(0), { message: "Each delivery cost needs an amount above zero", path: ["amount"] });
+
 /** Stock In form (System Design 4.3). Quantities in box/piece/sq ft, purchase price per piece. */
 export const stockInSchema = z.object({
   date: entryDateSchema,
   supplierId: z.string().trim().min(1, "Choose a supplier"),
   supplierRef: optionalText(60),
-  transportCost: optionalMoneySchema,
+  costs: z.array(deliveryCostSchema).max(10, "At most 10 delivery costs per stock in").default([]),
   paidAmount: optionalMoneySchema,
   paymentMethod: paymentMethodSchema.default("CASH"),
   note: optionalText(500),
@@ -73,11 +87,38 @@ export async function saveStockIn(actor: EntryActor, input: unknown, existingId?
       throw new UserFacingError("Paid amount cannot be more than the goods total.");
     }
 
+    // Delivery costs: every category must be an active one.
+    const categoryIds = [...new Set(data.costs.map((c) => c.categoryId))];
+    if (categoryIds.length) {
+      const found = await ctx.tx.expenseCategory.count({ where: { id: { in: categoryIds }, deletedAt: null, isActive: true } });
+      if (found !== categoryIds.length) throw new UserFacingError("One of the delivery cost categories is archived or no longer exists. Choose another.");
+    }
+    const costTotal = roundMoney(sum(data.costs.map((c) => c.amount)));
+    const saveCosts = async (stockInId: string) => {
+      // A resubmitted stock-in replaces its (rejected) costs with the ones on the form.
+      await ctx.tx.expense.deleteMany({ where: { stockInId } });
+      if (data.costs.length === 0) return;
+      await ctx.tx.expense.createMany({
+        data: data.costs.map((c) => ({
+          categoryId: c.categoryId,
+          amount: c.amount,
+          method: c.method,
+          payee: c.payee ?? null,
+          note: c.note ?? null,
+          status: "PENDING" as const,
+          entryDate,
+          createdById: actor.id,
+          stockInId,
+        })),
+      });
+    };
+
     const header = {
       supplierId: supplier.id,
       supplierRef: data.supplierRef ?? null,
       subtotal,
-      transportCost: data.transportCost,
+      // Delivery costs are expenses now, not spread into the product cost.
+      transportCost: ZERO,
       paidAmount: data.paidAmount,
       paymentMethod: data.paymentMethod,
       note: data.note ?? null,
@@ -88,12 +129,14 @@ export async function saveStockIn(actor: EntryActor, input: unknown, existingId?
     if (id) {
       await ctx.tx.stockInItem.deleteMany({ where: { stockInId: id } });
       await ctx.tx.stockIn.update({ where: { id }, data: { ...header, items: { create: itemRows } } });
-      return { id, summary: { lines: items.length, subtotal: subtotal.toString() } };
+      await saveCosts(id);
+      return { id, summary: { lines: items.length, subtotal: subtotal.toString(), deliveryCosts: costTotal.toString() } };
     }
     const row = await ctx.tx.stockIn.create({
       data: { ...header, status: "PENDING", createdById: actor.id, items: { create: itemRows } },
       select: { id: true },
     });
-    return { id: row.id, summary: {} };
+    await saveCosts(row.id);
+    return { id: row.id, summary: data.costs.length ? { deliveryCosts: costTotal.toString() } : {} };
   });
 }

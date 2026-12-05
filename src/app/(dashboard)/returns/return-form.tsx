@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
 import { Field, FormFooter, formatPiecesLabel, inputCls, money, previewPieces, type Unit } from "@/components/entries/form-kit";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export interface ReturnSaleLine {
   saleItemId: string;
@@ -163,7 +164,7 @@ export function ReturnForm({
 
       <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Date *">
-          <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+          <DatePicker required value={v.date} onChange={(date) => set({ date })} className={inputCls} />
         </Field>
         <Field label="Refund *">
           <select value={v.refundType} onChange={(e) => set({ refundType: e.target.value as ReturnFormValues["refundType"] })} className={inputCls}>

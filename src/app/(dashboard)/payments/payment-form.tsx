@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Building2 } from "lucide-re
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
 import { Field, SearchSelect, inputCls, money, type Option } from "@/components/entries/form-kit";
 import { MethodPicker, PAY_METHODS, QuickButton, Step, SummaryActions, SummaryRow as Row } from "@/components/entries/form-steps";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export interface PaymentFormValues {
   date: string;
@@ -128,7 +129,7 @@ export function PaymentForm({
               </Field>
             )}
             <Field label="Date *">
-              <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+              <DatePicker required value={v.date} onChange={(date) => set({ date })} className={inputCls} />
             </Field>
           </div>
           {isCustomer && v.partyId && (

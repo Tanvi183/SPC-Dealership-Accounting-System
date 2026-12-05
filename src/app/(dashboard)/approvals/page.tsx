@@ -28,6 +28,7 @@ import { EntryChangeRequests } from "./entry-change-requests";
 import { PendingEntries, type PendingEntryView } from "./pending-entries";
 import { ENTRY_ROUTES, listPendingEntries } from "@/lib/entries/pending";
 import { toBusinessDateKey } from "@/lib/business-time";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const PAGE_SIZE = 50;
 
@@ -401,24 +402,14 @@ export default async function ApprovalsPage({
           <label className="mb-1 block text-xs font-medium text-slate-700">
             From Date
           </label>
-          <input
-            name="from"
-            type="date"
-            defaultValue={fromDate}
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-          />
+          <DatePicker name="from" defaultValue={fromDate} placeholder="Any date" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900" />
         </div>
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-700">
             To Date
           </label>
-          <input
-            name="to"
-            type="date"
-            defaultValue={toDate}
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-          />
+          <DatePicker name="to" defaultValue={toDate} placeholder="Any date" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900" />
         </div>
 
         <div className="flex items-end gap-2">

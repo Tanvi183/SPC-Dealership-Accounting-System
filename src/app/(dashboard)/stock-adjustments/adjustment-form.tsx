@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
 import { Field, FormFooter, LineEditor, inputCls, newLine, serializeLines, type LineState } from "@/components/entries/form-kit";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export interface AdjustmentFormValues {
   date: string;
@@ -56,7 +57,7 @@ export function AdjustmentForm({
     <form onSubmit={submit} className="space-y-5">
       <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-3">
         <Field label="Date *">
-          <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+          <DatePicker required value={v.date} onChange={(date) => set({ date })} className={inputCls} />
         </Field>
         <Field label="Reason *" className="sm:col-span-2">
           <input required value={v.reason} onChange={(e) => set({ reason: e.target.value })} placeholder="e.g. 3 boxes broken while unloading" className={inputCls} />

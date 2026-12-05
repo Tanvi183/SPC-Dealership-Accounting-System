@@ -21,6 +21,7 @@ function fakeDb(status: EntryStatus, locked = false) {
         return { count: 1 };
       }),
     },
+    expense: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     entryChangeRequest: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     auditLog: { create: vi.fn(async ({ data }: { data: { action: string } }) => void state.audits.push(data)) },
   };

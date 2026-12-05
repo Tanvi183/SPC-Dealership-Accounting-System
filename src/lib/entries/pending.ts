@@ -32,7 +32,7 @@ export async function countPendingEntries(createdById?: string): Promise<number>
     prisma.sale.count({ where }),
     prisma.saleReturn.count({ where }),
     prisma.stockAdjustment.count({ where }),
-    prisma.expense.count({ where }),
+    prisma.expense.count({ where: { ...where, stockInId: null } }),
     prisma.payment.count({ where }),
     prisma.partnerTransaction.count({ where }),
   ]);
@@ -56,7 +56,7 @@ export async function listPendingEntries(opts: { createdById?: string; includeRe
     prisma.sale.findMany({ where, ...base, include: { ...who, customer: { select: { name: true, isWalkIn: true } } } }),
     prisma.saleReturn.findMany({ where, ...base, include: { ...who, customer: { select: { name: true } } } }),
     prisma.stockAdjustment.findMany({ where, ...base, include: who }),
-    prisma.expense.findMany({ where, ...base, include: { ...who, category: { select: { name: true } } } }),
+    prisma.expense.findMany({ where: { ...where, stockInId: null }, ...base, include: { ...who, category: { select: { name: true } } } }),
     prisma.payment.findMany({ where, ...base, include: { ...who, customer: { select: { name: true } }, supplier: { select: { name: true } } } }),
     prisma.partnerTransaction.findMany({ where, ...base, include: { ...who, partner: { select: { name: true } } } }),
   ]);

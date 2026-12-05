@@ -1,8 +1,34 @@
 import { postStockMovements, reverseStockMovementsForSource } from "@/lib/stock-ledger";
 import { UserFacingError } from "@/lib/errors";
 import { sum } from "@/lib/money";
+import { enqueueSyncJob } from "@/lib/sync-queue";
+import type { EntryContext } from "../types";
 import { landedUnitCosts } from "../lines";
 import { allocateDocumentNumber, assertVariantsActive, movementSummary, standardHandler } from "./common";
+
+/**
+ * Delivery costs entered on a stock-in are expenses that follow it: they start counting when the
+ * delivery is approved and stop when it is rejected or cancelled. Returns how many changed.
+ */
+async function followCosts(ctx: EntryContext, stockInId: string, kind: "approve" | "reject" | "cancel"): Promise<number> {
+  const from = kind === "cancel" ? "APPROVED" : "PENDING";
+  const rows = await ctx.tx.expense.findMany({ where: { stockInId, status: from }, select: { id: true } });
+  if (rows.length === 0) return 0;
+  const parent = await ctx.tx.stockIn.findUniqueOrThrow({ where: { id: stockInId }, select: { rejectReason: true, cancelReason: true } });
+  const data =
+    kind === "approve"
+      ? { status: "APPROVED" as const, approvedById: ctx.actor.id, approvedAt: ctx.now, rejectReason: null }
+      : kind === "reject"
+        ? { status: "REJECTED" as const, rejectReason: parent.rejectReason ?? "Stock in rejected" }
+        : { status: "CANCELLED" as const, cancelledById: ctx.actor.id, cancelledAt: ctx.now, cancelReason: parent.cancelReason ?? "Stock in cancelled" };
+  await ctx.tx.expense.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: from }, data });
+  if (kind !== "reject") {
+    for (const r of rows) {
+      await enqueueSyncJob(ctx.tx, { entity: "Expense", entityId: r.id, action: kind === "approve" ? "APPROVED" : "CANCELLED", tab: "Expenses" });
+    }
+  }
+  return rows.length;
+}
 
 /**
  * Stock In (System Design 4.3). On approval: GRN number, landed cost per piece (purchase price +
@@ -46,11 +72,16 @@ export const stockInHandler = standardHandler({
       })),
       ctx.actor.id
     );
+    const deliveryCosts = await followCosts(ctx, doc.id, "approve");
     return movementSummary(count, {
       documentNo,
       pieces: sum(doc.items.map((i) => i.quantity)).toString(),
       total: doc.subtotal.toString(),
+      ...(deliveryCosts ? { deliveryCosts: String(deliveryCosts) } : {}),
     });
+  },
+  async onReject(ctx, entry) {
+    await followCosts(ctx, entry.id, "reject");
   },
   async onCancel(ctx, entry) {
     const count = await reverseStockMovementsForSource(
@@ -59,6 +90,7 @@ export const stockInHandler = standardHandler({
       ctx.actor.id,
       entry.entryDate
     );
+    await followCosts(ctx, entry.id, "cancel");
     return movementSummary(count);
   },
 });

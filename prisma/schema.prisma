@@ -540,6 +540,8 @@ model StockIn {
 
   supplier Supplier      @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   items    StockInItem[]
+  // Delivery costs entered with this stock-in (truck fare, unloading...): they follow its status.
+  expenses Expense[]
 
   @@index([status, entryDate])
   @@index([createdById])
@@ -785,6 +787,8 @@ model Expense {
   paidBy     String?       @map("paid_by")
   payee      String?
   receiptUrl String?       @map("receipt_url")
+  // Set when the expense is a delivery cost entered on a stock-in; it then follows that stock-in.
+  stockInId  String?       @map("stock_in_id")
 
   status        EntryStatus @default(PENDING)
   // Business date (Asia/Dhaka); decides the accounting month.
@@ -805,10 +809,12 @@ model Expense {
   cancelledBy User? @relation("ExpenseCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
 
   category ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  stockIn  StockIn?        @relation(fields: [stockInId], references: [id], onDelete: Restrict)
 
   @@index([status, entryDate])
   @@index([createdById])
   @@index([categoryId])
+  @@index([stockInId])
   @@map("expenses")
 }
 

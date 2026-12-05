@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Building2 } from "lucide-react";
+import { AlertTriangle, Building2, Plus, Trash2 } from "lucide-react";
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
+import { DatePicker } from "@/components/ui/date-picker";
 import {
   Field,
   LineEditor,
   SearchSelect,
   inputCls,
+  duplicateLineKeys,
   lineAmount,
   money,
   newLine,
@@ -28,11 +30,23 @@ import {
   SummaryRow as Row,
 } from "@/components/entries/form-steps";
 
+/** One delivery cost (truck fare, unloading...) that becomes an expense. */
+export interface CostRow {
+  key: string;
+  categoryId: string;
+  amount: string;
+  method: "CASH" | "BANK" | "MOBILE";
+  payee: string;
+}
+
+let costSeq = 0;
+export const newCost = (): CostRow => ({ key: `c${Date.now()}-${costSeq++}`, categoryId: "", amount: "", method: "CASH", payee: "" });
+
 export interface StockInFormValues {
   date: string;
   supplierId: string;
   supplierRef: string;
-  transportCost: string;
+  costs: CostRow[];
   paidAmount: string;
   paymentMethod: "CASH" | "BANK" | "MOBILE";
   note: string;
@@ -40,18 +54,17 @@ export interface StockInFormValues {
 }
 
 /** What is already owed to each company and its credit limit (only for roles that may see cost). */
-export type SupplierAccount = { owed: number; creditLimit: number };
-
-/** The business day before/after a YYYY-MM-DD key. */
-function shiftDay(key: string, delta: number): string {
-  const [y, m, d] = key.split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
-}
+export type SupplierAccount = {
+  owed: number;
+  creditLimit: number;
+  termsDays: number;
+};
 
 export function StockInForm({
   initial,
   suppliers,
   accounts,
+  categories,
   currency,
   editId,
   isAdmin,
@@ -60,6 +73,8 @@ export function StockInForm({
   initial: StockInFormValues;
   suppliers: Option[];
   accounts?: Record<string, SupplierAccount>;
+  /** Expense categories a delivery cost can go under. */
+  categories: Option[];
   currency: string;
   editId?: string;
   isAdmin: boolean;
@@ -103,12 +118,40 @@ export function StockInForm({
       ),
     [v.lines],
   );
-  const transport = Number(v.transportCost) || 0;
+  // A row counts once it has anything in it; a half-filled row blocks saving.
+  const usedCosts = v.costs.filter((c) => c.categoryId || Number(c.amount) > 0 || c.payee.trim());
+  const costTotal = usedCosts.reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const costsReady = usedCosts.every((c) => c.categoryId && Number(c.amount) > 0);
+  const setCost = (key: string, patch: Partial<CostRow>) => set({ costs: v.costs.map((c) => (c.key === key ? { ...c, ...patch } : c)) });
   const paid = Number(v.paidAmount) || 0;
   const payable = Math.round((goods - paid) * 100) / 100;
   const supplier = suppliers.find((s) => s.value === v.supplierId);
   const account = v.supplierId ? accounts?.[v.supplierId] : undefined;
   const owedAfter = account ? account.owed + Math.max(payable, 0) : null;
+  // An advance with the company pays for the delivery first.
+  const advanceAvail = account && account.owed < 0 ? -account.owed : 0;
+  const advanceUsed =
+    Math.round(Math.min(Math.max(payable, 0), advanceAvail) * 100) / 100;
+  const stillToPay =
+    Math.round((Math.max(payable, 0) - advanceUsed) * 100) / 100;
+  // Due date: delivery date + the company's payment terms.
+  const dueOn = (() => {
+    if (
+      !account ||
+      account.termsDays <= 0 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(v.date)
+    )
+      return null;
+    const [y, m, d] = v.date.split("-").map(Number) as [number, number, number];
+    return new Date(
+      Date.UTC(y, m - 1, d + account.termsDays),
+    ).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  })();
   const overLimit =
     account &&
     account.creditLimit > 0 &&
@@ -120,7 +163,13 @@ export function StockInForm({
     filled.every(
       (l) => previewPieces(l.quantity).pieces && Number(l.unitPrice) > 0,
     );
-  const ready = Boolean(v.supplierId) && linesReady && paid <= goods + 0.001;
+  const dups = useMemo(() => duplicateLineKeys(v.lines, "stock-in"), [v.lines]);
+  const ready =
+    Boolean(v.supplierId) &&
+    linesReady &&
+    dups.size === 0 &&
+    costsReady &&
+    paid <= goods + 0.001;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -133,7 +182,7 @@ export function StockInForm({
           date: v.date,
           supplierId: v.supplierId,
           supplierRef: v.supplierRef,
-          transportCost: v.transportCost,
+          costs: usedCosts.map((c) => ({ categoryId: c.categoryId, amount: c.amount, method: c.method, payee: c.payee })),
           paidAmount: v.paidAmount,
           paymentMethod: v.paymentMethod,
           note: v.note,
@@ -185,33 +234,13 @@ export function StockInForm({
               </Field>
             )}
             <Field label="Date *">
-              <input
-                type="date"
+              <DatePicker
                 required
                 value={v.date}
-                onChange={(e) => set({ date: e.target.value })}
+                onChange={(date) => set({ date })}
+                today={today}
                 className={inputCls}
               />
-              <div className="mt-1.5 flex gap-1.5">
-                {[
-                  { label: "Today", key: today },
-                  { label: "Yesterday", key: shiftDay(today, -1) },
-                ].map((d) => (
-                  <button
-                    key={d.label}
-                    type="button"
-                    onClick={() => set({ date: d.key })}
-                    aria-pressed={v.date === d.key}
-                    className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                      v.date === d.key
-                        ? "border-indigo-300 bg-indigo-50 text-indigo-700"
-                        : "border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-800"
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
             </Field>
             <Field
               label={`${single ? "Company" : "Supplier"} invoice / challan no.`}
@@ -285,19 +314,72 @@ export function StockInForm({
               Nothing now
             </QuickButton>
           </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <Field
-              label={`Transport / unloading (${currency})`}
-              hint="Spread over the products as landed cost. Not owed to the company."
-            >
-              <input
-                inputMode="decimal"
-                value={v.transportCost}
-                onChange={(e) => set({ transportCost: e.target.value })}
-                placeholder="0"
-                className={inputCls}
-              />
-            </Field>
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-800">Delivery costs</p>
+                <p className="text-xs text-slate-500">
+                  Truck fare, unloading, labour... Each is paid separately (not owed to the {who}) and goes into Expenses.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => set({ costs: [...v.costs, newCost()] })}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Plus className="h-4 w-4" /> Add cost
+              </button>
+            </div>
+            {v.costs.length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {v.costs.map((c) => (
+                  <li key={c.key} className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-[minmax(0,1.2fr)_130px_minmax(0,1fr)_auto]">
+                    <select
+                      value={c.categoryId}
+                      onChange={(e) => setCost(c.key, { categoryId: e.target.value })}
+                      aria-label="Cost category"
+                      className={inputCls}
+                    >
+                      <option value="">Category *</option>
+                      {categories.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      inputMode="decimal"
+                      value={c.amount}
+                      onChange={(e) => setCost(c.key, { amount: e.target.value })}
+                      placeholder={`Amount (${currency})`}
+                      aria-label="Cost amount"
+                      className={`${inputCls} tabular-nums`}
+                    />
+                    <input
+                      value={c.payee}
+                      onChange={(e) => setCost(c.key, { payee: e.target.value })}
+                      placeholder="Paid to (optional)"
+                      aria-label="Paid to"
+                      className={inputCls}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => set({ costs: v.costs.filter((x) => x.key !== c.key) })}
+                      className="justify-self-end rounded-md p-2 text-slate-400 hover:bg-slate-100 hover:text-red-600"
+                      aria-label="Remove cost"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                    <div className="sm:col-span-4">
+                      <MethodPicker value={c.method} onChange={(method) => setCost(c.key, { method })} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!costsReady && <p className="mt-2 text-xs text-amber-700">Each delivery cost needs a category and an amount, or remove it.</p>}
+          </div>
+          <div className="mt-4">
             <Field label="Note">
               <textarea
                 rows={2}
@@ -352,30 +434,35 @@ export function StockInForm({
                 >
                   <span className="text-emerald-700">{money(paid)}</span>
                 </Row>
-                <div
-                  className={`flex items-baseline justify-between rounded-lg px-3 py-2 ${payable > 0 ? "bg-amber-50" : "bg-emerald-50"}`}
-                >
-                  <dt
-                    className={`font-semibold ${payable > 0 ? "text-amber-800" : "text-emerald-800"}`}
-                  >
-                    {payable > 0 ? `Owed to ${who}` : "Fully paid"}
-                  </dt>
-                  <dd
-                    className={`font-bold tabular-nums ${payable > 0 ? "text-amber-800" : "text-emerald-800"}`}
-                  >
-                    {money(Math.max(payable, 0))}
-                  </dd>
-                </div>
-                {owedAfter !== null && owedAfter > 0 && (
-                  <Row label={`Total owed to ${who} after`}>
-                    <span className="font-semibold">{money(owedAfter)}</span>
-                  </Row>
-                )}
-                {owedAfter !== null && account!.owed < 0 && payable > 0 && (
+                {advanceUsed > 0 && (
                   <Row label="Taken from advance">
                     <span className="text-emerald-700">
-                      {money(Math.min(payable, -account!.owed))}
+                      {money(advanceUsed)}
                     </span>
+                  </Row>
+                )}
+                <div
+                  className={`flex items-baseline justify-between rounded-lg px-3 py-2 ${stillToPay > 0 ? "bg-amber-50" : "bg-emerald-50"}`}
+                >
+                  <dt
+                    className={`font-semibold ${stillToPay > 0 ? "text-amber-800" : "text-emerald-800"}`}
+                  >
+                    {stillToPay > 0 ? "Still to pay" : "Fully paid"}
+                  </dt>
+                  <dd
+                    className={`font-bold tabular-nums ${stillToPay > 0 ? "text-amber-800" : "text-emerald-800"}`}
+                  >
+                    {money(stillToPay)}
+                  </dd>
+                </div>
+                {stillToPay > 0 && dueOn && (
+                  <p className="-mt-1 text-right text-xs text-slate-500">
+                    Due by {dueOn} · {account!.termsDays}-day terms
+                  </p>
+                )}
+                {owedAfter !== null && account!.owed > 0 && (
+                  <Row label={`Total owed to ${who} after`}>
+                    <span className="font-semibold">{money(owedAfter)}</span>
                   </Row>
                 )}
                 {owedAfter !== null && owedAfter < 0 && (
@@ -387,14 +474,10 @@ export function StockInForm({
                 )}
               </>
             )}
-            {transport > 0 && (
+            {costTotal > 0 && (
               <div className="border-t border-slate-100 pt-2">
-                <Row label="Transport / unloading">{money(transport)}</Row>
-                <Row label="Landed cost total">
-                  <span className="font-semibold">
-                    {money(goods + transport)}
-                  </span>
-                </Row>
+                <Row label={`Delivery costs (${usedCosts.length})`}>{money(costTotal)}</Row>
+                <p className="mt-1 text-xs text-slate-500">Paid separately and shown in Expenses.</p>
               </div>
             )}
           </dl>
@@ -434,7 +517,11 @@ export function StockInForm({
                   ? `Choose the ${who} to continue.`
                   : !linesReady
                     ? "Add at least one product with quantity and cost."
-                    : "Paid can't be more than the goods value."
+                    : dups.size > 0
+                      ? "Combine the lines that repeat the same product."
+                      : !costsReady
+                        ? "Finish or remove the delivery costs."
+                        : "Paid can't be more than the goods value."
                 : isAdmin
                   ? "Approved immediately: stock increases now."
                   : "Stock changes only after the Admin approves."

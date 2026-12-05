@@ -26,7 +26,10 @@ export function standardHandler(options: {
   syncTab?: string;
   delegate: (tx: Tx) => unknown;
   onApprove?: EntryHandler["onApprove"];
+  onReject?: EntryHandler["onReject"];
   onCancel?: EntryHandler["onCancel"];
+  /** Extra filter for the pending count (e.g. leave out records that follow another entry). */
+  extraPendingWhere?: Record<string, unknown>;
 }): EntryHandler {
   const model = (tx: Tx) => options.delegate(tx) as EntryDelegate;
   return {
@@ -45,9 +48,10 @@ export function standardHandler(options: {
       return res.count;
     },
     countPendingInRange(tx, start, endExclusive) {
-      return model(tx).count({ where: { status: "PENDING", entryDate: { gte: start, lt: endExclusive } } });
+      return model(tx).count({ where: { status: "PENDING", entryDate: { gte: start, lt: endExclusive }, ...(options.extraPendingWhere ?? {}) } as never });
     },
     onApprove: options.onApprove,
+    onReject: options.onReject,
     onCancel: options.onCancel,
   };
 }

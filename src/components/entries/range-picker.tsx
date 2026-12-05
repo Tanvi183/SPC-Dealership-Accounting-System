@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReportRange } from "@/lib/report-range";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** GET form with period presets and a custom from/to. */
 export function RangePicker({ action, value, extra = {} }: { action: string; value: ReportRange; extra?: Record<string, string> }) {
@@ -28,11 +29,11 @@ export function RangePicker({ action, value, extra = {} }: { action: string; val
         <input type="hidden" name="period" value="custom" />
         <label className="text-xs text-slate-600">
           From
-          <input type="date" name="from" defaultValue={value.from} className="mt-0.5 block rounded-lg border border-slate-300 px-2 py-1 text-sm" />
+          <DatePicker name="from" defaultValue={value.from} placeholder="Start" className="mt-0.5 w-40 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-900" />
         </label>
         <label className="text-xs text-slate-600">
           To
-          <input type="date" name="to" defaultValue={value.to} className="mt-0.5 block rounded-lg border border-slate-300 px-2 py-1 text-sm" />
+          <DatePicker name="to" defaultValue={value.to} placeholder="End" className="mt-0.5 w-40 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-900" />
         </label>
         <button className={`rounded-lg px-3 py-1.5 text-sm font-medium ${value.preset === "custom" ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700"}`}>
           Apply

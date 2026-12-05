@@ -23,6 +23,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
     include: {
       supplier: true,
       items: { orderBy: { id: "asc" }, include: { variant: { select: { sku: true, product: { select: { name: true } } } } } },
+      expenses: { orderBy: { createdAt: "asc" }, include: { category: { select: { name: true } } } },
       createdBy: { select: { name: true } },
       approvedBy: { select: { name: true } },
       cancelledBy: { select: { name: true } },
@@ -113,6 +114,26 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
         ))}
       </Table>
 
+      {showCost && doc.expenses.length > 0 && (
+        <Card title="Delivery costs">
+          <p className="mb-2 text-xs text-slate-500">Paid separately from the goods. Each is an expense and counts when this stock in is approved.</p>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {doc.expenses.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <Link href={`/expenses/${e.id}`} className="font-medium text-indigo-700 hover:underline">
+                  {e.category.name}
+                  {e.payee ? <span className="font-normal text-slate-500"> · {e.payee}</span> : null}
+                </Link>
+                <span className="flex items-center gap-3">
+                  <span className="text-xs text-slate-500">{PAYMENT_METHOD_LABEL[e.method]}</span>
+                  <span className="font-semibold tabular-nums">{formatCurrency(e.amount, currency)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <div className="grid gap-5 md:grid-cols-2">
         <Card title="Payment">
           <dl>
@@ -125,7 +146,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
             {showCost && (
               <>
                 <DetailRow label="Goods total">{formatCurrency(doc.subtotal, currency)}</DetailRow>
-                <DetailRow label="Transport / unloading">{formatCurrency(doc.transportCost, currency)}</DetailRow>
+                {doc.transportCost.gt(0) && <DetailRow label="Transport / unloading (in cost)">{formatCurrency(doc.transportCost, currency)}</DetailRow>}
                 <DetailRow label={`Paid now (${PAYMENT_METHOD_LABEL[doc.paymentMethod]})`}>{formatCurrency(doc.paidAmount, currency)}</DetailRow>
                 <DetailRow label="Added to payable">{formatCurrency(doc.subtotal.minus(doc.paidAmount), currency)}</DetailRow>
               </>

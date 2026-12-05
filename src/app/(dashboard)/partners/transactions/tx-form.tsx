@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
 import { Field, FormFooter, inputCls } from "@/components/entries/form-kit";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export interface PartnerTxValues {
   date: string;
@@ -54,7 +55,7 @@ export function PartnerTxForm({
     <form onSubmit={submit} className="space-y-5">
       <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-2">
         <Field label="Date *">
-          <input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+          <DatePicker required value={v.date} onChange={(date) => set({ date })} className={inputCls} />
         </Field>
         <Field label="Partner *">
           <select required value={v.partnerId} onChange={(e) => set({ partnerId: e.target.value })} className={inputCls}>
