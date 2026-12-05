@@ -4,18 +4,20 @@ import { countPendingEntries } from "@/lib/entries/pending";
 import { getNavItemsForRole, hasPermission } from "@/lib/permissions";
 import { getBusinessTimeZone } from "@/lib/settings";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { ConfirmProvider } from "@/components/confirm-dialog";
 
 async function getPendingCount(userId: string, role: "ADMIN" | "MANAGER" | "SHAREHOLDER") {
   if (role === "SHAREHOLDER") return 0;
   try {
     // Catalog change requests plus business entries waiting for the Admin.
     const mineOnly = role === "ADMIN" ? {} : { requestedById: userId };
-    const [requests, entryRequests, entries] = await Promise.all([
+    const [requests, entryRequests, entries, newCustomers] = await Promise.all([
       prisma.changeRequest.count({ where: { status: "PENDING", ...mineOnly } }),
       prisma.entryChangeRequest.count({ where: { status: "PENDING", ...mineOnly } }),
       countPendingEntries(role === "ADMIN" ? undefined : userId),
+      prisma.customer.count({ where: { approvalStatus: "PENDING", deletedAt: null, ...(role === "ADMIN" ? {} : { createdById: userId }) } }),
     ]);
-    return requests + entryRequests + entries;
+    return requests + entryRequests + entries + newCustomers;
   } catch {
     return 0;
   }
@@ -65,7 +67,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       canCreate={hasPermission(session.user.role, "entries:create")}
       todayLabel={todayLabel}
     >
-      {children}
+      <ConfirmProvider>{children}</ConfirmProvider>
     </DashboardShell>
   );
 }

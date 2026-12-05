@@ -50,7 +50,7 @@ export async function createParty(
   kind: PartyKind,
   actor: { id: string; ip?: string | null },
   input: unknown,
-  options: { allowOpeningBalance: boolean }
+  options: { allowOpeningBalance: boolean; pendingApproval?: boolean }
 ): Promise<{ id: string; name: string }> {
   const data = parseInput(partySchema, input);
   if (!options.allowOpeningBalance && !data.openingBalance.isZero()) {
@@ -69,7 +69,10 @@ export async function createParty(
     const row =
       kind === "supplier"
         ? await tx.supplier.create({ data: fields, select: { id: true, name: true } })
-        : await tx.customer.create({ data: fields, select: { id: true, name: true } });
+        : await tx.customer.create({
+            data: { ...fields, approvalStatus: options.pendingApproval ? "PENDING" : "APPROVED" },
+            select: { id: true, name: true },
+          });
     await tx.auditLog.create({
       data: {
         userId: actor.id,

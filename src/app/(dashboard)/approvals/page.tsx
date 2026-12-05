@@ -23,6 +23,7 @@ import {
   type ChangeRequestRow,
   type FieldChange,
 } from "./approvals-client";
+import { PendingCustomers } from "./pending-customers";
 import { EntryChangeRequests } from "./entry-change-requests";
 import { PendingEntries, type PendingEntryView } from "./pending-entries";
 import { ENTRY_ROUTES, listPendingEntries } from "@/lib/entries/pending";
@@ -331,6 +332,8 @@ export default async function ApprovalsPage({
       {loadError && <LoadErrorBanner what="approval requests" />}
 
       <PendingEntries rows={pendingEntries} isAdmin={isAdmin} />
+
+      <PendingCustomers isAdmin={isAdmin} userId={session.user.id} />
 
       <EntryChangeRequests isAdmin={isAdmin} userId={session.user.id} />
 

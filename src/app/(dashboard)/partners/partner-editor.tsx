@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { Pencil, UserPlus } from "lucide-react";
 import { archivePartnerAction, savePartnerAction } from "@/app/(dashboard)/entries/actions";
@@ -25,6 +26,7 @@ export function PartnerEditor({
   initial?: PartnerValues;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<PartnerValues>(initial ?? { name: "", userId: "", sharePercent: "", openingCapital: "" });
   const [busy, setBusy] = useState(false);
@@ -48,7 +50,14 @@ export function PartnerEditor({
   }
 
   async function archive() {
-    if (!id || !window.confirm(`Archive ${initial?.name ?? "this partner"}? Their history stays, but they leave profit sharing and new transactions.`)) return;
+    if (!id) return;
+    const ok = await confirm({
+      title: `Archive ${initial?.name ?? "this partner"}?`,
+      text: "Their history stays, but they leave profit sharing and new transactions.",
+      confirmText: "Yes, archive",
+      tone: "danger",
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {

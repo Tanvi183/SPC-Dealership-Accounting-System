@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmDialog, useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import {
   Archive,
@@ -50,7 +51,7 @@ import {
   type CatalogVariantNode,
   type PriceUnit,
 } from "./catalog-types";
-import { ArchiveModal, CategoryModal, ExtrasModal, ItemModal, HistoryModal, PriceModal, ProductModal, VariantModal, ModalShell, type SubmitFn } from "./catalog-modals";
+import { CategoryModal, ExtrasModal, ItemModal, HistoryModal, PriceModal, ProductModal, VariantModal, ModalShell, type SubmitFn } from "./catalog-modals";
 
 export type {
   ArchivedCatalogItem,
@@ -100,7 +101,7 @@ export function CatalogClient({
   const [unit, setUnit] = useState<PriceUnit>("PIECE");
   const [modal, setModal] = useState<ModalState>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const confirm = useConfirm();
   const [archiveError, setArchiveError] = useState<string | null>(null);
 
   const selectedCategory = categories.find((c) => c.id === categoryId) ?? null;
@@ -150,10 +151,25 @@ export function CatalogClient({
 
   const pendingNote = " Saved as PENDING for the Admin to approve.";
 
+  /** "Are you sure?" before saving an edit; declining leaves the form open (resolves null). */
+  const ifSure = async (what: string, run: () => Promise<string | null>): Promise<string | null> => {
+    const ok = await confirm({
+      title: "Save these changes?",
+      text: (
+        <>
+          <strong>{what}</strong> will be updated right away.
+        </>
+      ),
+      confirmText: "Yes, save changes",
+      tone: "info",
+    });
+    return ok ? run() : null;
+  };
+
   const submitCategory = (category?: CatalogCategoryNode): SubmitFn => (fd) => {
     if (!request) {
       return category
-        ? submitWith(() => updateCategoryAction(category.id, fd), `Category "${fd.get("name")}" saved.`)
+        ? ifSure(`Category "${category.name}"`, () => submitWith(() => updateCategoryAction(category.id, fd), `Category "${fd.get("name")}" saved.`))
         : submitWith(() => createCategoryAction(fd), `Category "${fd.get("name")}" created.`);
     }
     fd.set("operation", category ? "UPDATE_CATEGORY" : "CREATE_CATEGORY");
@@ -164,17 +180,19 @@ export function CatalogClient({
   // One product = one item: Admin creates/edits the product and its stock item in one form.
   const submitItem = (product?: CatalogProductNode): SubmitFn => (fd) =>
     product
-      ? submitWith(async () => {
-          const first = await updateProductAction(product.id, fd);
-          if (!first.ok) return first;
-          return updateVariantAction(product.variants[0]!.id, fd);
-        }, `Product ${fd.get("code")} saved.`)
+      ? ifSure(`Product ${product.code}`, () =>
+          submitWith(async () => {
+            const first = await updateProductAction(product.id, fd);
+            if (!first.ok) return first;
+            return updateVariantAction(product.variants[0]!.id, fd);
+          }, `Product ${fd.get("code")} saved.`)
+        )
       : submitWith(() => createItemAction(fd), `Product ${fd.get("code")} created.`);
 
   const submitProduct = (product?: CatalogProductNode): SubmitFn => (fd) => {
     if (!request) {
       return product
-        ? submitWith(() => updateProductAction(product.id, fd), `Product ${fd.get("code")} saved.`)
+        ? ifSure(`Product ${product.code}`, () => submitWith(() => updateProductAction(product.id, fd), `Product ${fd.get("code")} saved.`))
         : submitWith(() => createProductAction(fd), `Product ${fd.get("code")} created.`);
     }
     fd.set("operation", product ? "UPDATE_PRODUCT" : "CREATE_PRODUCT");
@@ -186,7 +204,7 @@ export function CatalogClient({
     if (!variant) fd.set("productId", product.id);
     if (!request) {
       return variant
-        ? submitWith(() => updateVariantAction(variant.id, fd), `Product ${fd.get("sku")} saved.`)
+        ? ifSure(`Product ${variant.sku}`, () => submitWith(() => updateVariantAction(variant.id, fd), `Product ${fd.get("sku")} saved.`))
         : submitWith(() => createVariantAction(fd), `Variant ${String(fd.get("sku")).toUpperCase()} added to ${product.code}.`);
     }
     fd.set("operation", variant ? "UPDATE_VARIANT" : "CREATE_VARIANT");
@@ -195,10 +213,12 @@ export function CatalogClient({
   };
 
   const submitPrice = (variant: CatalogVariantNode): SubmitFn => (fd) =>
-    submitWith(
-      // Sent as typed text so the server parses exact decimals.
-      () => updateVariantPricesAction(variant.id, String(fd.get("purchasePrice") ?? "").trim(), String(fd.get("sellingPrice") ?? "").trim()),
-      `Price of ${variant.sku} updated.`
+    ifSure(`The price of ${variant.sku}`, () =>
+      submitWith(
+        // Sent as typed text so the server parses exact decimals.
+        () => updateVariantPricesAction(variant.id, String(fd.get("purchasePrice") ?? "").trim(), String(fd.get("sellingPrice") ?? "").trim()),
+        `Price of ${variant.sku} updated.`
+      )
     );
 
   const submitExtras = (variant: CatalogVariantNode): SubmitFn => (fd) =>
@@ -215,7 +235,17 @@ export function CatalogClient({
 
   async function deleteForever(item: ArchivedCatalogItem) {
     setArchiveError(null);
-    setConfirmDelete(null);
+    const ok = await confirm({
+      title: "Delete this permanently?",
+      text: (
+        <>
+          <strong>{item.label}</strong> will be removed for good. This cannot be undone.
+        </>
+      ),
+      confirmText: "Yes, delete it!",
+      tone: "danger",
+    });
+    if (!ok) return;
     const err = await submitWith(() => deleteArchivedCatalogEntityAction(item.entity, item.id), `${item.entity} "${item.label}" deleted permanently.`);
     if (err) setArchiveError(err);
   }
@@ -262,14 +292,7 @@ export function CatalogClient({
 
       {/* ---------------- Products ---------------- */}
       <section className="min-w-0 space-y-4">
-        {notice && (
-          <div className="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
-            <span>{notice}</span>
-            <button type="button" onClick={() => setNotice(null)} className="text-xs text-emerald-700 hover:underline">
-              Dismiss
-            </button>
-          </div>
-        )}
+        {notice && <Toast message={notice} onClose={() => setNotice(null)} />}
 
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2">
@@ -473,7 +496,7 @@ export function CatalogClient({
         <HistoryModal variant={modal.variant} canViewCost={canViewCost} currency={currency} onClose={() => setModal(null)} />
       )}
       {modal?.kind === "archive" && canManage && (
-        <ArchiveModal
+        <ArchiveConfirm
           entity={modal.entity}
           label={modal.label}
           onConfirm={() => submitWith(() => softDeleteCatalogEntityAction(modal.entity, modal.id), `${modal.entity} "${modal.label}" archived.`)}
@@ -486,7 +509,6 @@ export function CatalogClient({
           subtitle="Restore brings an item back. Delete removes it for good, and only works if it was never used in stock or sales."
           onClose={() => {
             setModal(null);
-            setConfirmDelete(null);
             setArchiveError(null);
           }}
           wide
@@ -501,25 +523,7 @@ export function CatalogClient({
                   {item.deletedAt && <span className="ml-2 text-xs text-slate-500">{formatDateTime(item.deletedAt)}</span>}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {confirmDelete === `${item.entity}-${item.id}` ? (
-                    <>
-                      <span className="text-xs text-red-700">Delete for good?</span>
-                      <button
-                        type="button"
-                        onClick={() => deleteForever(item)}
-                        className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700"
-                      >
-                        Yes, delete
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDelete(null)}
-                        className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  ) : (
+                  {(
                     <>
                       <button
                         type="button"
@@ -530,7 +534,7 @@ export function CatalogClient({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmDelete(`${item.entity}-${item.id}`)}
+                        onClick={() => deleteForever(item)}
                         className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -552,6 +556,37 @@ export function CatalogClient({
 // Pieces
 // ---------------------------------------------------------------------------------------------
 
+/** "Are you sure?" card for archiving; shows the server's error in the card if it is refused. */
+function ArchiveConfirm({ entity, label, onConfirm, onClose }: { entity: CatalogEntity; label: string; onConfirm: () => Promise<string | null>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const extra = entity === "Category" ? " Its products are archived too." : "";
+  return (
+    <ConfirmDialog
+      tone="danger"
+      title={`Archive this ${entity.toLowerCase()}?`}
+      text={
+        <>
+          <strong>{label}</strong> will be archived.{extra} History stays, and you can restore it from <strong>Archived</strong>.
+          {error && <span className="mt-3 block rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-left text-red-800">{error}</span>}
+        </>
+      }
+      confirmText="Yes, archive it"
+      busy={busy}
+      onCancel={onClose}
+      onConfirm={async () => {
+        setBusy(true);
+        setError(null);
+        try {
+          setError(await onConfirm());
+        } finally {
+          setBusy(false);
+        }
+      }}
+    />
+  );
+}
+
 function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {
   const products = categories.flatMap((c) => c.products);
   const variants = products.flatMap((p) => p.variants);
@@ -561,7 +596,6 @@ function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {
   const items: Array<{ icon: React.ComponentType<{ className?: string }>; label: string; value: string; warn?: boolean }> = [
     { icon: Layers, label: "Categories", value: String(categories.length) },
     { icon: Package, label: "Products", value: String(products.length) },
-    { icon: Boxes, label: "Products", value: String(variants.length) },
     { icon: Boxes, label: "Total stock", value: `${stock.toLocaleString("en-US")} pcs` },
     { icon: AlertTriangle, label: "Low or out of stock", value: `${low + out} product${low + out === 1 ? "" : "s"}`, warn: low + out > 0 },
   ];
@@ -649,6 +683,33 @@ function EmptyState({
           <Plus className="h-4 w-4" /> {action.label}
         </button>
       )}
+    </div>
+  );
+}
+
+/** A message that floats in the corner and goes away by itself after a few seconds. */
+function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const t = setTimeout(() => closeRef.current(), 4500);
+    return () => clearTimeout(t);
+  }, [message]);
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-4 z-[60] flex justify-center px-4">
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-auto flex max-w-md items-start gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-lg"
+      >
+        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">✓</span>
+        <span className="flex-1">{message}</span>
+        <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700">
+          ✕
+        </button>
+      </div>
     </div>
   );
 }

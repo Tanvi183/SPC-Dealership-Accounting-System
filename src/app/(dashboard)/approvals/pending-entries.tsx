@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirm } from "@/components/confirm-dialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
@@ -22,6 +23,7 @@ export interface PendingEntryView {
 /** Entries waiting for approval (Admin), or the Manager's own pending and rejected entries. */
 export function PendingEntries({ rows, isAdmin }: { rows: PendingEntryView[]; isAdmin: boolean }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -30,7 +32,13 @@ export function PendingEntries({ rows, isAdmin }: { rows: PendingEntryView[]; is
   const allSelected = pendingRows.length > 0 && selected.length === pendingRows.length;
 
   async function approveSelected() {
-    if (!confirm(`Approve ${selected.length} entries? Stock and balances change immediately.`)) return;
+    const ok = await confirm({
+      title: `Approve ${selected.length} entries?`,
+      text: "Stock and balances change immediately.",
+      confirmText: "Yes, approve",
+      tone: "info",
+    });
+    if (!ok) return;
     setBusy(true);
     setMsg(null);
     try {

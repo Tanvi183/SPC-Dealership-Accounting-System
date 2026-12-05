@@ -53,7 +53,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       isAdmin ? countPendingEntries() : Promise.resolve(0),
       role === "MANAGER" ? countPendingEntries(session.user.id) : Promise.resolve(0),
       isAdmin
-        ? Promise.all([prisma.changeRequest.count({ where: { status: "PENDING" } }), prisma.entryChangeRequest.count({ where: { status: "PENDING" } })]).then(([a, b]) => a + b)
+        ? Promise.all([
+            prisma.changeRequest.count({ where: { status: "PENDING" } }),
+            prisma.entryChangeRequest.count({ where: { status: "PENDING" } }),
+            prisma.customer.count({ where: { approvalStatus: "PENDING", deletedAt: null } }),
+          ]).then(([a, b, c]) => a + b + c)
         : Promise.resolve(0),
     ]);
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { handleActionError, requirePermission } from "@/lib/auth-guards";
 import { getRequestIp } from "@/lib/audit";
+import { prisma } from "@/lib/prisma";
 import type { Permission } from "@/lib/permissions";
 import { UserFacingError } from "@/lib/errors";
 import "@/lib/entries/handlers";
@@ -191,11 +192,36 @@ export async function createPartyAction(kind: string, input: unknown): Promise<E
     const canManage = session.user.role === "ADMIN";
     const row = await createParty(k, { id: session.user.id, ip: await getRequestIp() }, input, {
       allowOpeningBalance: canManage,
+      // A Manager's new customer waits for the Admin before it can be used on an approved sale.
+      pendingApproval: !canManage && k === "customer",
     });
     refresh();
     return { ok: true, id: row.id, name: row.name };
   } catch (error) {
     return handleActionError(error, `Could not add the ${kind}.`);
+  }
+}
+
+/** Admin: approve a Manager-added customer, or reject it (it is archived). */
+export async function decideCustomerAction(id: string, decision: "APPROVE" | "REJECT"): Promise<EntryActionResult> {
+  try {
+    const session = await requirePermission("entries:approve");
+    const ip = await getRequestIp();
+    await prisma.$transaction(async (tx) => {
+      const c = await tx.customer.findFirst({ where: { id, deletedAt: null, approvalStatus: "PENDING" } });
+      if (!c) throw new UserFacingError("This customer is not waiting for approval.");
+      await tx.customer.update({
+        where: { id },
+        data: decision === "APPROVE" ? { approvalStatus: "APPROVED" } : { approvalStatus: "APPROVED", isActive: false, deletedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: { userId: session.user.id, action: decision === "APPROVE" ? "CUSTOMER_APPROVED" : "CUSTOMER_REJECTED", entity: "Customer", entityId: id, after: { name: c.name }, ip },
+      });
+    });
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return handleActionError(error, "Could not save the decision.");
   }
 }
 

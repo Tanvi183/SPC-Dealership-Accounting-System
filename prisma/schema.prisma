@@ -461,6 +461,8 @@ model Customer {
   // Balance carried over from before the system (positive = they owe us / we owe them).
   openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
   note           String?
+  // PENDING while a Manager-added customer waits for the Admin; APPROVED otherwise.
+  approvalStatus String    @default("APPROVED") @map("approval_status")
   isActive       Boolean   @default(true) @map("is_active")
   deletedAt      DateTime? @map("deleted_at")
   createdById    String    @map("created_by")
@@ -474,6 +476,7 @@ model Customer {
 
   @@index([name])
   @@index([isActive, deletedAt])
+  @@index([approvalStatus])
   @@map("customers")
 }
 

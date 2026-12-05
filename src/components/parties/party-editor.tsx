@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { archivePartyAction, createPartyAction, updatePartyAction } from "@/app/(dashboard)/entries/actions";
@@ -111,13 +112,19 @@ export function PartyEditor({
 
 export function ArchivePartyButton({ kind, id, archived }: { kind: "supplier" | "customer"; id: string; archived: boolean }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
   return (
     <span className="inline-flex flex-col items-end">
       <button
         type="button"
         onClick={async () => {
-          if (!confirm(archived ? "Restore this record?" : "Archive this record? Its history stays; it just disappears from pick lists.")) return;
+          const ok = await confirm(
+            archived
+              ? { title: "Restore this record?", confirmText: "Yes, restore", tone: "info" }
+              : { title: "Archive this record?", text: "Its history stays; it just disappears from pick lists.", confirmText: "Yes, archive", tone: "danger" }
+          );
+          if (!ok) return;
           const res = await archivePartyAction(kind, id, !archived);
           if (!res.ok) setError(res.error ?? "Failed.");
           else router.refresh();

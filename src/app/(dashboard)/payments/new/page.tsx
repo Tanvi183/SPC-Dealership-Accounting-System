@@ -50,7 +50,8 @@ export default async function NewPaymentPage({
   let initial: PaymentFormValues = {
     date: await todayKey(),
     type: sp.type === "SUPPLIER_OUT" ? "SUPPLIER_OUT" : "CUSTOMER_IN",
-    partyId: sp.partyId ?? "",
+    // Paying a supplier when there is only one: pick it for you.
+    partyId: sp.partyId ?? (sp.type === "SUPPLIER_OUT" && suppliers.length === 1 ? suppliers[0]!.id : ""),
     saleId: sp.saleId ?? "",
     amount: "",
     method: "CASH",

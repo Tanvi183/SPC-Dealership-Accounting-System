@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { inputCls } from "@/components/entries/form-kit";
 import { rebuildAction, retryFailedAction, runSyncNowAction, saveSyncSettingsAction } from "./actions";
 
 export function SyncControls({ spreadsheetId, isEnabled, ready }: { spreadsheetId: string; isEnabled: boolean; ready: boolean }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [id, setId] = useState(spreadsheetId);
   const [enabled, setEnabled] = useState(isEnabled);
   const [busy, setBusy] = useState(false);
@@ -48,7 +50,9 @@ export function SyncControls({ spreadsheetId, isEnabled, ready }: { spreadsheetI
         </button>
         <button
           disabled={busy || !ready}
-          onClick={() => confirm("Clear the backup tabs and resend everything?") && run(rebuildAction)}
+          onClick={async () => {
+            if (await confirm({ title: "Rebuild the sheet?", text: "This clears the backup tabs and resends everything.", confirmText: "Yes, rebuild", tone: "danger" })) run(rebuildAction);
+          }}
           className={`${btn} border border-red-300 text-red-700`}
         >
           Rebuild sheet

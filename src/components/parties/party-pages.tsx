@@ -46,7 +46,7 @@ export async function PartyListPage({ kind, searchParams }: { kind: Kind; search
   };
   const rows =
     kind === "customer"
-      ? await prisma.customer.findMany({ where, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, address: true } })
+      ? await prisma.customer.findMany({ where, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, address: true, approvalStatus: true } })
       : await prisma.supplier.findMany({ where, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, address: true } });
   const [balances, currency] = await Promise.all([amounts ? balancesFor(kind, rows.map((r) => r.id)) : Promise.resolve(new Map()), getCurrency()]);
   let list = rows.map((r) => ({ ...r, balance: (balances.get(r.id) as typeof ZERO | undefined) ?? ZERO }));
@@ -106,6 +106,9 @@ export async function PartyListPage({ kind, searchParams }: { kind: Kind; search
               <Link href={`${t.base}/${r.id}`} className="font-medium text-indigo-700 hover:underline">
                 {r.name}
               </Link>
+              {"approvalStatus" in r && r.approvalStatus === "PENDING" && (
+                <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Awaiting approval</span>
+              )}
             </td>
             <td className={td}>{r.phone ?? "—"}</td>
             <td className={td}>{r.address ?? "—"}</td>

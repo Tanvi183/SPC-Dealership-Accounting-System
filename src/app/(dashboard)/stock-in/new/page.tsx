@@ -19,7 +19,8 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
 
   let initial: StockInFormValues = {
     date: await todayKey(),
-    supplierId: "",
+    // With only one supplier there is nothing to choose, so it is picked for you.
+    supplierId: suppliers.length === 1 ? suppliers[0]!.id : "",
     supplierRef: "",
     transportCost: "",
     paidAmount: "",

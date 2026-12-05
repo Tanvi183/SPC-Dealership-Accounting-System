@@ -20,11 +20,14 @@ export const saleHandler = standardHandler({
       where: { id: entry.id },
       include: {
         items: { orderBy: { id: "asc" }, include: { variant: { select: { purchasePrice: true, unitsPerBox: true } } } },
-        customer: { select: { isActive: true, deletedAt: true, name: true } },
+        customer: { select: { isActive: true, deletedAt: true, name: true, approvalStatus: true } },
       },
     });
     if (!sale.customer.isActive || sale.customer.deletedAt) {
       throw new UserFacingError(`Customer "${sale.customer.name}" is archived. Restore the customer first.`);
+    }
+    if (sale.customer.approvalStatus !== "APPROVED") {
+      throw new UserFacingError(`Customer "${sale.customer.name}" was added by a Manager and is not approved yet. Approve the customer first (Approvals page or Customers).`);
     }
     const variantIds = sale.items.map((i) => i.variantId);
     await assertVariantsActive(ctx.tx, variantIds);

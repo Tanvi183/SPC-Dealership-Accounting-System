@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { archiveExpenseCategoryAction, createExpenseCategoryAction } from "@/app/(dashboard)/entries/actions";
@@ -8,6 +9,7 @@ import { inputCls } from "@/components/entries/form-kit";
 
 export function CategoryManager({ categories }: { categories: Array<{ id: string; name: string }> }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,7 +36,9 @@ export function CategoryManager({ categories }: { categories: Array<{ id: string
               type="button"
               disabled={busy}
               title="Archive"
-              onClick={() => confirm(`Archive "${c.name}"? Past expenses keep it.`) && run(() => archiveExpenseCategoryAction(c.id))}
+              onClick={async () => {
+                if (await confirm({ title: `Archive "${c.name}"?`, text: "Past expenses keep it.", confirmText: "Yes, archive", tone: "danger" })) run(() => archiveExpenseCategoryAction(c.id));
+              }}
               className="text-slate-400 hover:text-red-600"
             >
               <X className="h-3.5 w-3.5" />

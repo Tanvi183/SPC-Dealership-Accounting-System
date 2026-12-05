@@ -76,7 +76,7 @@ export function PaymentForm({
               <button
                 key={t}
                 type="button"
-                onClick={() => set({ type: t, partyId: "", saleId: "" })}
+                onClick={() => set({ type: t, partyId: t === "SUPPLIER_OUT" && suppliers.length === 1 ? suppliers[0]!.value : "", saleId: "" })}
                 className={`rounded-lg px-3 py-1.5 text-sm font-medium ${v.type === t ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700"}`}
               >
                 {label}

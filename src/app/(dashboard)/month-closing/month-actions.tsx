@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { closeMonthAction, reopenMonthAction } from "./actions";
 
 export function MonthActions({ month, locked, canClose }: { month: string; locked: boolean; canClose: boolean }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +42,9 @@ export function MonthActions({ month, locked, canClose }: { month: string; locke
           type="button"
           disabled={busy || !canClose}
           title={canClose ? undefined : "Only finished months can be closed"}
-          onClick={() => confirm(`Close ${month}? No entry dated in it can then be added, changed or cancelled.`) && run(() => closeMonthAction(month))}
+          onClick={async () => {
+            if (await confirm({ title: `Close ${month}?`, text: "No entry dated in it can then be added, changed or cancelled.", confirmText: "Yes, close month", tone: "warning" })) run(() => closeMonthAction(month));
+          }}
           className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
         >
           {busy ? "Working…" : "Close month"}
