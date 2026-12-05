@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Circle, Loader2, UserPlus, X } from "lucide-react";
+import { AlertTriangle, Loader2, UserPlus, X } from "lucide-react";
+import { MethodPicker, PAY_METHODS, QuickButton, Step, SummaryActions, SummaryRow as Row } from "@/components/entries/form-steps";
 import { createPartyAction, saveEntryAction } from "@/app/(dashboard)/entries/actions";
 import {
   Field,
   LineEditor,
   SearchSelect,
   inputCls,
-  leaveForm,
   lineAmount,
   money,
   newLine,
@@ -27,12 +27,6 @@ export interface SaleFormValues {
   note: string;
   lines: LineState[];
 }
-
-const METHODS: Array<{ value: SaleFormValues["paymentMethod"]; label: string }> = [
-  { value: "CASH", label: "Cash" },
-  { value: "BANK", label: "Bank" },
-  { value: "MOBILE", label: "Mobile" },
-];
 
 export function SaleForm({
   initial,
@@ -184,18 +178,7 @@ export function SaleForm({
               <input inputMode="decimal" value={v.paidAmount} onChange={(e) => set({ paidAmount: e.target.value })} placeholder="0.00" className={`${inputCls} text-lg font-semibold`} />
             </Field>
             <Field label="Received by">
-              <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
-                {METHODS.map((m) => (
-                  <button
-                    key={m.value}
-                    type="button"
-                    onClick={() => set({ paymentMethod: m.value })}
-                    className={`rounded-md py-2 text-sm font-medium ${v.paymentMethod === m.value ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:text-slate-800"}`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
+              <MethodPicker value={v.paymentMethod} onChange={(paymentMethod) => set({ paymentMethod })} />
             </Field>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -232,7 +215,7 @@ export function SaleForm({
                 {money(total)}
               </dd>
             </div>
-            <Row label={`Received (${METHODS.find((m) => m.value === v.paymentMethod)?.label})`}>
+            <Row label={`Received (${PAY_METHODS.find((m) => m.value === v.paymentMethod)?.label})`}>
               <span className="text-emerald-700">{money(paid)}</span>
             </Row>
             <div className={`flex items-baseline justify-between rounded-lg px-3 py-2 ${due > 0 ? "bg-amber-50" : "bg-emerald-50"}`}>
@@ -253,20 +236,12 @@ export function SaleForm({
           )}
           {error && <p className="mx-5 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
 
-          <div className="space-y-2 border-t border-slate-100 bg-slate-50/60 px-5 py-4">
-            <button
-              type="submit"
-              disabled={busy || !ready}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              {busy ? "Saving..." : editId ? "Resubmit for approval" : isAdmin ? "Save and approve" : "Submit for approval"}
-            </button>
-            <button type="button" onClick={leaveForm} disabled={busy} className="w-full rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              Cancel
-            </button>
-            <p className="pt-1 text-center text-xs text-slate-500">
-              {!ready
+          <SummaryActions
+            busy={busy}
+            ready={ready}
+            label={editId ? "Resubmit for approval" : isAdmin ? "Save and approve" : "Submit for approval"}
+            help={
+              !ready
                 ? !v.customerId
                   ? "Choose a customer to continue."
                   : !linesReady
@@ -274,46 +249,11 @@ export function SaleForm({
                     : "Received can't be more than the total."
                 : isAdmin
                   ? "Approved immediately: invoice number and stock now."
-                  : "Stock and dues change only after the Admin approves."}
-            </p>
-          </div>
+                  : "Stock and dues change only after the Admin approves."
+            }
+          />
         </div>
       </aside>
     </form>
-  );
-}
-
-function Step({ n, title, done, hint, children }: { n: number; title: string; done: boolean; hint?: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-      <div className="mb-4 flex items-start gap-3">
-        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-emerald-100 text-emerald-700" : "bg-indigo-100 text-indigo-700"}`}>
-          {done ? <CheckCircle2 className="h-4 w-4" /> : n}
-        </span>
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
-        </div>
-        {!done && <Circle className="ml-auto mt-1 h-3 w-3 text-slate-300" aria-hidden />}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="tabular-nums text-slate-800">{children}</dd>
-    </div>
-  );
-}
-
-function QuickButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">
-      {children}
-    </button>
   );
 }

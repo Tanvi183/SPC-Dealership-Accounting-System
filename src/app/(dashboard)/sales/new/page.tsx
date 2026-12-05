@@ -43,7 +43,7 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
   }
 
   return (
-    <div className="max-w-7xl">
+    <div>
       <PageHeader back={{ href: "/sales", label: "Back to Sales" }} title={edit ? "Fix and resubmit sale" : "New sale"} description="Price is per piece and defaults to the catalog selling price." />
       <SaleForm
         initial={initial}

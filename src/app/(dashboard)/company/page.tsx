@@ -47,7 +47,7 @@ export default async function CompanyPage() {
   const nearLimit = pct !== null && pct >= 80;
 
   return (
-    <div className="max-w-6xl space-y-5">
+    <div className="space-y-5">
       <PageHeader
         title={company.name}
         description={`Company Account${company.dealerCode ? ` · Dealer code ${company.dealerCode}` : ""}`}

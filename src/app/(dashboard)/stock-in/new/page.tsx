@@ -6,7 +6,8 @@ import { getCurrency } from "@/lib/settings";
 import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf, linesFromItems } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
-import { StockInForm, type StockInFormValues } from "../stock-in-form";
+import { supplierBalances } from "@/lib/finance";
+import { StockInForm, type StockInFormValues, type SupplierAccount } from "../stock-in-form";
 
 export default async function NewStockInPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const session = await requirePagePermission("entries:create");
@@ -14,9 +15,17 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
   const canViewCost = hasPermission(session.user.role, "catalog:view_cost");
 
   const [suppliers, currency] = await Promise.all([
-    prisma.supplier.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true } }),
+    prisma.supplier.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, creditLimit: true } }),
     getCurrency(),
   ]);
+
+  // What is already owed to the company (and its credit limit): only for roles that may see cost.
+  let accounts: Record<string, SupplierAccount> | undefined;
+  if (canViewCost && suppliers.length) {
+    const balances = await supplierBalances(suppliers.map((s) => s.id));
+    accounts = {};
+    for (const s of suppliers) accounts[s.id] = { owed: balances.get(s.id)?.payable.toNumber() ?? 0, creditLimit: s.creditLimit.toNumber() };
+  }
 
   let initial: StockInFormValues = {
     date: await todayKey(),
@@ -47,7 +56,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
   }
 
   return (
-    <div className="max-w-5xl">
+    <div>
       <PageHeader back={{ href: "/stock-in", label: "Back to Stock In" }}
         title={edit ? "Fix and resubmit stock in" : "New stock in"}
         description="Quantities in boxes or pieces (stored as whole pieces). Cost is per piece."
@@ -70,6 +79,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
         <StockInForm
           initial={initial}
           suppliers={suppliers.map((s) => ({ value: s.id, label: s.name, hint: s.phone ?? undefined }))}
+          accounts={accounts}
           currency={currency}
           editId={edit}
           isAdmin={session.user.role === "ADMIN"}
