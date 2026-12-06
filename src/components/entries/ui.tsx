@@ -23,7 +23,7 @@ export function StatusBadge({ status }: { status: EntryStatus }) {
 
 export function Card({ title, actions, children, className }: { title?: string; actions?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-xl border border-slate-200 bg-white shadow-2xs", className)}>
+    <section className={cn("min-w-0 rounded-xl border border-slate-200 bg-white shadow-2xs", className)}>
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
           {title && <h2 className="text-sm font-semibold text-slate-900">{title}</h2>}

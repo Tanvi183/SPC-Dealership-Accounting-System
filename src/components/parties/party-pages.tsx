@@ -77,7 +77,9 @@ export async function PartyListPage({ kind, searchParams }: { kind: Kind; search
   const all = rows.map((r) => ({ ...r, balance: (balances.get(r.id) as typeof ZERO | undefined) ?? ZERO, activity: last.get(r.id) }));
 
   const active = all.filter((r) => !r.deletedAt);
-  const owing = active.filter((r) => r.balance.gt(0));
+  // Archiving hides a party from pick lists, but money still owed counts (matches the dashboard).
+  const owing = all.filter((r) => r.balance.gt(0));
+  const owingArchived = owing.filter((r) => r.deletedAt).length;
   const archived = all.filter((r) => r.deletedAt);
   const needle = q.toLowerCase();
   let list = (show === "archived" ? archived : show === "owing" ? owing : active).filter(
@@ -116,7 +118,7 @@ export async function PartyListPage({ kind, searchParams }: { kind: Kind; search
         <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatTile label={`Active ${t.title.toLowerCase()}`} value={String(active.length)} hint={archived.length ? `${archived.length} archived` : undefined} />
           <StatTile label={`Total ${t.balance.toLowerCase()}`} value={money(totalDue)} hint={kind === "customer" ? "Owed to you" : "You owe"} tone={totalDue.gt(0) ? "amber" : "green"} />
-          <StatTile label={`With ${t.balance.toLowerCase()}`} value={String(owing.length)} hint={`of ${active.length} ${t.title.toLowerCase()}`} />
+          <StatTile label={`With ${t.balance.toLowerCase()}`} value={String(owing.length)} hint={owingArchived ? `incl. ${owingArchived} archived` : `of ${active.length} ${t.title.toLowerCase()}`} />
           <StatTile label={`Largest ${t.balance.toLowerCase()}`} value={biggest ? money(biggest.balance) : money(0)} hint={biggest ? biggest.name : "Nobody owes anything"} />
         </div>
       )}
