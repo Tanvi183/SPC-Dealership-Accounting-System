@@ -299,7 +299,20 @@ export function SaleForm({
               </Field>
             </div>
           )}
-          {v.walkIn ? null : !adding ? (
+          {v.walkIn ? (
+            <button
+              type="button"
+              onClick={() => {
+                // Buyer wants credit: a due needs a customer account, so move to one and keep what was typed.
+                setNewCustomer({ name: v.buyerName, phone: v.buyerPhone, address: v.buyerAddress });
+                set({ walkIn: false, customerId: "" });
+                setAdding(true);
+              }}
+              className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-700 hover:underline"
+            >
+              <UserPlus className="h-4 w-4" /> Buyer wants credit? Create a customer
+            </button>
+          ) : !adding ? (
             <button
               type="button"
               onClick={() => setAdding(true)}

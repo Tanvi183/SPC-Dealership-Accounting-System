@@ -105,10 +105,11 @@ export function DashboardShell({
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white">
-      <div className="flex items-center justify-between px-5 pb-3 pt-5">
+      {/* Same height as the top bar, so the logo sits centred with clear margins and the lines match. */}
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-5">
         <div className="flex min-w-0 items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.jpg" alt="" className="h-11 w-11 shrink-0 rounded-full shadow-md shadow-slate-900/15 ring-1 ring-slate-200" />
+          <img src="/logo.jpg" alt="" className="h-10 w-10 shrink-0 rounded-full bg-white p-px shadow-sm ring-1 ring-slate-200" />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold leading-tight text-slate-900">{businessName}</p>
             <p className="text-xs text-slate-500">Accounting &amp; Stock</p>
@@ -124,7 +125,7 @@ export function DashboardShell({
         </button>
       </div>
 
-      <nav aria-label="Main" className="scroll-subtle flex-1 overflow-y-auto px-3 pb-4 pt-2">
+      <nav aria-label="Main" className="scroll-subtle flex-1 overflow-y-auto px-3 pb-4 pt-3">
         {groups.map((group, index) => (
           <div key={group.label ?? "top"} className={cn(index > 0 && "mt-5")}>
             {group.label && (
