@@ -38,7 +38,7 @@ async function main() {
     update: {},
     create: {
       id: "default",
-      businessName: "SPC Dealership",
+      businessName: "STONEXT",
       invoicePrefix: "SPC",
       currency: "BDT",
       language: "en",

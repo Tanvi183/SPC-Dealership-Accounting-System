@@ -5,7 +5,7 @@ import { LoadErrorBanner } from "@/components/load-error-banner";
 import { UserManagementClient, type BusinessSettingsDto, type UserRow } from "./user-management-client";
 
 const DEFAULT_SETTINGS: BusinessSettingsDto = {
-  businessName: "SPC Dealership",
+  businessName: "STONEXT",
   address: "",
   phone: "",
   tagline: "",

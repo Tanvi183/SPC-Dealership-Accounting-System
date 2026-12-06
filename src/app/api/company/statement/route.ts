@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
   if (asPdf) {
     const bal = (v: Decimal) => (v.lt(0) ? `${money(v.negated())} adv.` : money(v));
     file = buildStatementPdf({
-      business: { name: setting?.businessName ?? "SPC Dealership", address: setting?.address, phone: setting?.phone },
+      business: { name: setting?.businessName ?? "STONEXT", address: setting?.address, phone: setting?.phone },
       asOf: formatDate(new Date()),
       period: `${formatDate(company.createdAt)} to ${formatDate(new Date())}`,
       generatedBy: session.user.name ?? "Admin",
@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
     });
   } else {
     file = buildStatementXlsx({
-      business: setting?.businessName ?? "SPC Dealership",
+      business: setting?.businessName ?? "STONEXT",
       currency,
       companyName: company.name,
       details: [company.dealerCode ? `Dealer code ${company.dealerCode}` : "", company.contactPerson ? `Contact ${company.contactPerson}` : "", company.phone ?? ""].filter(Boolean),

@@ -45,8 +45,8 @@ export async function getCurrency(db: SettingDb = prisma): Promise<"BDT" | "USD"
 export async function getBusinessName(db: SettingDb = prisma): Promise<string> {
   try {
     const setting = await db.setting.findUnique({ where: { id: "default" }, select: { businessName: true } });
-    return setting?.businessName?.trim() || "SPC Dealership";
+    return setting?.businessName?.trim() || "STONEXT";
   } catch {
-    return "SPC Dealership";
+    return "STONEXT";
   }
 }

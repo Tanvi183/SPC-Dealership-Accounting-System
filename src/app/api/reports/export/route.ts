@@ -77,6 +77,6 @@ async function pdfFor(tables: Awaited<ReturnType<typeof buildReport>>[], periodL
       rows: t.rows.map((r) => r.map((v, i) => fmt(t.columns[i]!.kind, v))),
       totals: t.totals?.map((v, i) => fmt(t.columns[i]!.kind, v)),
     })),
-    { business: setting?.businessName ?? "SPC Dealership", subtitle: periodLabel }
+    { business: setting?.businessName ?? "STONEXT", subtitle: periodLabel }
   );
 }

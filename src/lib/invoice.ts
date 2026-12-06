@@ -97,7 +97,7 @@ export function buildInvoiceView(sale: InvoiceSource, s: InvoiceSettings | null)
   const hasDiscount = !sale.discount.isZero();
 
   return {
-    business: s?.businessName || "Stonex",
+    business: s?.businessName || "STONEXT",
     tagline: s?.tagline || null,
     address: s?.address || null,
     phone: s?.phone || null,
