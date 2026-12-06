@@ -44,7 +44,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         <div className="h-1.5 bg-[#0f4d5c]" />
         <div className="px-10 pb-8 pt-7 print:px-2">
           {/* Letterhead */}
-          <header className="text-center">
+          <header className="relative text-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.jpg" alt="" className="absolute left-0 top-0 hidden h-20 w-20 sm:block print:block" />
             <h1 className={`text-4xl font-extrabold uppercase tracking-wide ${brand}`}>{v.business}</h1>
             {v.tagline && <p className="mt-1 italic text-slate-600">{v.tagline}</p>}
             <div className="mt-1.5 space-y-0.5 text-xs text-slate-600">

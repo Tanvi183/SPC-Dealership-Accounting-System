@@ -77,9 +77,8 @@ export async function AuthShell({
         />
 
         <div className="relative flex items-center gap-4 px-4 pt-4">
-          <div className="flex h-12 w-12 items-center justify-center border border-[#b08d3c] text-[#d9b95b]">
-            <Building2 className="h-6 w-6" />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.jpg" alt="" className="h-16 w-16 rounded-full ring-2 ring-[#b08d3c]/70" />
           <div>
             <p className="font-display text-xl font-semibold leading-tight tracking-wide">
               {business}
@@ -115,9 +114,8 @@ export async function AuthShell({
       <section className="auth-paper flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="auth-rise w-full max-w-md">
           <div className="mb-6 flex items-center justify-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center border border-[#b08d3c] bg-[#14213d] text-[#d9b95b]">
-              <Building2 className="h-5 w-5" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.jpg" alt="" className="h-12 w-12 rounded-full ring-2 ring-[#b08d3c]/70" />
             <span className="font-display text-lg font-semibold text-[#14213d]">{business}</span>
           </div>
 

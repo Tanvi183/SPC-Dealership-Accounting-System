@@ -1,4 +1,5 @@
 import { INVOICE_MIN_ROWS, type InvoiceView } from "@/lib/invoice";
+import { LOGO_JPEG } from "@/lib/logo-data";
 /**
  * Minimal dependency-free PDF writer (same spirit as xlsx.ts): A4 pages, the built-in Helvetica
  * fonts (no embedding), text, lines and filled rectangles. Enough for report tables and invoices
@@ -56,6 +57,7 @@ export class PdfDoc {
   readonly width: number;
   readonly height: number;
   pages: Page[] = [];
+  private logoUsed = false;
 
   constructor(options: { landscape?: boolean } = {}) {
     this.width = options.landscape ? 842 : 595;
@@ -99,6 +101,12 @@ export class PdfDoc {
     this.page.ops.push(`${opts.gray ?? 0.8} G ${opts.width ?? 0.5} w ${num(x1)} ${num(this.height - y1)} m ${num(x2)} ${num(this.height - y2)} l S`);
   }
 
+  /** Draws the business logo (an embedded JPEG). y is measured from the top, like text. */
+  logo(x: number, y: number, size: number): void {
+    this.logoUsed = true;
+    this.page.ops.push(`q ${num(size)} 0 0 ${num(size)} ${num(x)} ${num(this.height - y - size)} cm /Im1 Do Q`);
+  }
+
   /** Filled rectangle; gray level (0 black, 1 white) or an RGB colour (0-1 each). */
   rect(x: number, y: number, w: number, h: number, fill: number | Rgb): void {
     const f = typeof fill === "number" ? `${fill} g` : `${fill.map(num).join(" ")} rg`;
@@ -130,12 +138,21 @@ export class PdfDoc {
     objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${this.pages.length} >>`;
     objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
     objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+    // The logo image object comes after the page objects.
+    const logoId = 5 + this.pages.length * 2;
+    const xobject = this.logoUsed ? `/XObject << /Im1 ${logoId} 0 R >> ` : "";
     this.pages.forEach((p, i) => {
       const pid = 5 + i * 2;
       const stream = p.ops.join("\n");
-      objects[pid] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.width} ${this.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pid + 1} 0 R >>`;
+      objects[pid] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.width} ${this.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> ${xobject}>> /Contents ${pid + 1} 0 R >>`;
       objects[pid + 1] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
     });
+
+    if (this.logoUsed) {
+      // One byte per character (see the end of build), so the raw JPEG bytes are written as they are.
+      const jpeg = Buffer.from(LOGO_JPEG.base64, "base64").toString("latin1");
+      objects[logoId] = `<< /Type /XObject /Subtype /Image /Width ${LOGO_JPEG.width} /Height ${LOGO_JPEG.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n${jpeg}\nendstream`;
+    }
 
     let out = "%PDF-1.4\n";
     const offsets: number[] = [];
@@ -240,6 +257,7 @@ export function buildInvoicePdf(v: InvoiceView): Uint8Array {
 
   // ---- Letterhead ----
   doc.rect(0, 0, doc.width, 6, BRAND);
+  doc.logo(M, 18, 66);
   let y = 50;
   doc.text(mid, y, v.business.toUpperCase(), { size: 26, bold: true, align: "center", rgb: BRAND });
   y += 17;

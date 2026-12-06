@@ -72,5 +72,14 @@ describe("pdf writer", () => {
     expect(text).toContain("24 pcs");
     expect(text).toContain("For Stonex");
     expect(text).toContain("One Thousand Two Hundred Taka Only");
+    // The business logo is embedded as a JPEG image and drawn on the first page.
+    expect(text).toContain("/Subtype /Image");
+    expect(text).toContain("/Filter /DCTDecode");
+    expect(text).toContain("/Im1 Do");
+    // The declared stream length matches the real JPEG, so the xref offsets after it stay valid.
+    const dict = text.slice(text.indexOf("/Subtype /Image"));
+    const declared = Number(/\/Length (\d+) >>/.exec(dict)![1]);
+    const begin = dict.indexOf("stream\n") + "stream\n".length;
+    expect(dict.slice(begin + declared, begin + declared + "\nendstream".length)).toBe("\nendstream");
   });
 });

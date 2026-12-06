@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import type { Role } from "@prisma/client";
-import { Building2, KeyRound, LayoutDashboard, LogOut, X } from "lucide-react";
+import { KeyRound, LayoutDashboard, LogOut, X } from "lucide-react";
 import { ICON_MAP } from "@/components/nav-icons";
 import { Topbar } from "@/components/topbar";
 import { cn } from "@/lib/utils";
@@ -107,9 +107,8 @@ export function DashboardShell({
     <div className="flex h-full flex-col bg-white">
       <div className="flex items-center justify-between px-5 pb-3 pt-5">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-md shadow-indigo-900/20">
-            <Building2 className="h-5 w-5" />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.jpg" alt="" className="h-11 w-11 shrink-0 rounded-full shadow-md shadow-slate-900/15 ring-1 ring-slate-200" />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold leading-tight text-slate-900">{businessName}</p>
             <p className="text-xs text-slate-500">Accounting &amp; Stock</p>
