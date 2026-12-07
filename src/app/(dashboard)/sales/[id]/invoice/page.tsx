@@ -105,7 +105,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   </td>
                   <td className="border-x border-b border-slate-300 border-x-slate-500 px-2 text-center">
                     <p className="font-semibold leading-tight tabular-nums">{r.qty}</p>
-                    {r.qtyPieces && <p className="text-[11px] leading-tight text-slate-500 tabular-nums">{r.qtyPieces}</p>}
+                    {r.qtySub && <p className="text-[11px] leading-tight text-slate-500 tabular-nums">{r.qtySub}</p>}
                   </td>
                   <td className="border-x border-b border-slate-300 border-x-slate-500 px-2 text-right">
                     <p className="leading-tight tabular-nums">{r.rate}</p>
@@ -122,6 +122,18 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-500 bg-slate-50">
+                <td colSpan={2} className="border border-slate-500 px-2 py-1.5 text-right text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Total quantity
+                </td>
+                <td className="border border-slate-500 px-2 py-1.5 text-center tabular-nums">
+                  <p className="font-bold leading-tight">{v.totalQty.pcs}</p>
+                  {v.totalQty.sqft && <p className="text-xs font-bold leading-tight text-[#0f4d5c]">{v.totalQty.sqft}</p>}
+                </td>
+                <td colSpan={2} className="border border-slate-500" />
+              </tr>
+            </tfoot>
           </table>
 
           {/* Totals + in words */}

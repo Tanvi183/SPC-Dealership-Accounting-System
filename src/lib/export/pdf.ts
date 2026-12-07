@@ -319,21 +319,21 @@ export function buildInvoicePdf(v: InvoiceView): Uint8Array {
   head();
   const rows = [...v.rows, ...Array.from({ length: Math.max(0, INVOICE_MIN_ROWS - v.rows.length) }, () => null)];
   for (const r of rows) {
-    if (y + ROW > doc.height - 290 && r) {
+    if (y + ROW > doc.height - 290 - ROW && r) {
       closeTable();
       doc.text(R, y + 14, "Continued on next page", { size: 8, align: "right", gray: 0.45 });
       doc.addPage();
       y = 50;
       head();
-    } else if (y + ROW > doc.height - 290) {
+    } else if (y + ROW > doc.height - 290 - ROW) {
       break; // padding rows only fill the first page
     }
     if (r) {
       doc.text(cellX(0), y + 16, String(r.sl), { size: 9.5, align: "center" });
       doc.text(cellX(1), y + 11, fitText(r.description, cols[1]!.w - 12, 9.5, true), { size: 9.5, bold: true });
       if (r.detail) doc.text(cellX(1), y + 21, fitText(r.detail, cols[1]!.w - 12, 7.5), { size: 7.5, gray: 0.4 });
-      doc.text(cellX(2), r.qtyPieces ? y + 11 : y + 16, r.qty, { size: 9.5, bold: true, align: "center" });
-      if (r.qtyPieces) doc.text(cellX(2), y + 21, r.qtyPieces, { size: 7.5, align: "center", gray: 0.4 });
+      doc.text(cellX(2), r.qtySub ? y + 11 : y + 16, r.qty, { size: 9.5, bold: true, align: "center" });
+      if (r.qtySub) doc.text(cellX(2), y + 21, r.qtySub, { size: 7.5, align: "center", gray: 0.4 });
       doc.text(cellX(3), y + 11, r.rate, { size: 9.5, align: "right" });
       doc.text(cellX(3), y + 21, r.rateUnit, { size: 7.5, align: "right", gray: 0.4 });
       doc.text(cellX(4), y + 16, r.amount, { size: 9.5, bold: true, align: "right" });
@@ -341,6 +341,13 @@ export function buildInvoicePdf(v: InvoiceView): Uint8Array {
     doc.line(M, y + ROW, R, y + ROW, { gray: 0.8, width: 0.4 });
     y += ROW;
   }
+  // Total quantity row: pieces, and sq ft when any item has a sq ft size.
+  doc.rect(M, y, W, ROW, [0.95, 0.96, 0.97]);
+  doc.line(M, y, R, y, { gray: 0.4, width: 0.8 });
+  doc.text(xs[2]! - 6, y + 16, "TOTAL QUANTITY", { size: 8.5, bold: true, align: "right", gray: 0.3 });
+  doc.text(cellX(2), v.totalQty.sqft ? y + 11 : y + 16, v.totalQty.pcs, { size: 9.5, bold: true, align: "center" });
+  if (v.totalQty.sqft) doc.text(cellX(2), y + 21.5, v.totalQty.sqft, { size: 8, bold: true, align: "center", rgb: BRAND });
+  y += ROW;
   closeTable();
 
   // ---- Totals (under Rate / Amount) ----

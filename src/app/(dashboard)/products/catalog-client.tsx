@@ -43,6 +43,7 @@ import {
 } from "./actions";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { inputCls } from "@/components/entries/form-kit";
+import { SqftBadge, piecesToSqft, usesSqft } from "@/components/sqft-badge";
 import {
   priceIn,
   type ArchivedCatalogItem,
@@ -601,7 +602,7 @@ function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {
   const low = variants.filter((v) => v.stock > 0 && v.stock <= v.lowStockLevel).length;
   const out = variants.filter((v) => v.stock <= 0).length;
   const sqftItems = variants.filter(usesSqft);
-  const sqft = sqftItems.reduce((a, v) => a + stockSqft(v), 0);
+  const sqft = sqftItems.reduce((a, v) => a + piecesToSqft(v.stock, v), 0);
   const items: Array<{ icon: React.ComponentType<{ className?: string }>; label: string; value: string; warn?: boolean; extra?: React.ReactNode }> = [
     { icon: Layers, label: "Categories", value: String(categories.length) },
     { icon: Package, label: "Products", value: String(products.length) },
@@ -744,7 +745,7 @@ function ProductRow({
   const colours = product.variants.map((v) => Object.values(v.attributes)[0]).filter(Boolean);
   const stock = product.variants.reduce((a, v) => a + v.stock, 0);
   const sqftVariants = product.variants.filter(usesSqft);
-  const sqft = sqftVariants.reduce((a, v) => a + stockSqft(v), 0);
+  const sqft = sqftVariants.reduce((a, v) => a + piecesToSqft(v.stock, v), 0);
   const low = product.variants.some((v) => v.stock <= v.lowStockLevel);
   const Chevron = isOpen ? ChevronDown : ChevronRight;
 
@@ -862,7 +863,7 @@ function VariantTable({
                 ) : v.stock <= v.lowStockLevel ? (
                   <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Low</span>
                 ) : null}
-                {usesSqft(v) && <SqftBadge sqft={stockSqft(v)} />}
+                {usesSqft(v) && <SqftBadge sqft={piecesToSqft(v.stock, v)} />}
               </td>
               <td className="px-3 py-2 text-right tabular-nums text-slate-700">
                 {v.unitsPerBox}
@@ -923,20 +924,3 @@ function PriceCell({ price, v, unit, currency }: { price: number; v: CatalogVari
   );
 }
 
-/** Sq ft per box of 1 means sq ft is not used for this item (the field was left blank). */
-function usesSqft(v: { sqftPerBox: number; unitsPerBox: number }) {
-  return v.sqftPerBox !== 1 && v.unitsPerBox > 0;
-}
-
-function stockSqft(v: { stock: number; sqftPerBox: number; unitsPerBox: number }) {
-  return (v.stock * v.sqftPerBox) / v.unitsPerBox;
-}
-
-/** The stock in square feet, highlighted under the piece count. */
-function SqftBadge({ sqft, inline }: { sqft: number; inline?: boolean }) {
-  return (
-    <span className={`${inline ? "ml-2 inline-block align-middle" : "ml-auto mt-1 block w-fit"} whitespace-nowrap rounded-md bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-indigo-700 ring-1 ring-indigo-200`}>
-      {sqft.toLocaleString("en-US", { maximumFractionDigits: 2 })} sq ft
-    </span>
-  );
-}

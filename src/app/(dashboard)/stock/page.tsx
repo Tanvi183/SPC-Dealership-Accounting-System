@@ -10,6 +10,7 @@ import { hasValidUnitsPerBox, formatPieces, isLowStock } from "@/lib/ledger";
 import { describeAttributes } from "@/lib/stock-lookup";
 import { stockValues } from "@/lib/finance";
 import { PageHeader } from "@/components/page-header";
+import { SqftBadge, piecesToSqft, usesSqft } from "@/components/sqft-badge";
 import { LinkButton, Pager, Stat, Table, td, tdNum, th } from "@/components/entries/ui";
 
 const PAGE = 100;
@@ -76,6 +77,10 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         dmgValue: dmg?.value ?? ZERO,
         low: isLowStock(sellQty, v.lowStockLevel),
         badUnits: !hasValidUnitsPerBox(v),
+        // Sq ft only for items that have it set (sq ft per box left blank is stored as 1).
+        sqftSize: usesSqft({ sqftPerBox: Number(v.sqftPerBox), unitsPerBox: Number(v.unitsPerBox) })
+          ? { sqftPerBox: Number(v.sqftPerBox), unitsPerBox: Number(v.unitsPerBox) }
+          : null,
       };
     })
     .filter((r) => {
@@ -89,6 +94,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   const totalSellValue = sum(rows.map((r) => r.sellValue));
   const totalDmgValue = sum(rows.map((r) => r.dmgValue));
   const lowCount = rows.filter((r) => r.low && r.isActive).length;
+  const totalPcs = sum(rows.map((r) => r.sellQty));
+  const sqftRows = rows.filter((r) => r.sqftSize);
+  const totalSqft = sqftRows.reduce((a, r) => a + piecesToSqft(r.sellQty.toNumber(), r.sqftSize!), 0);
   const shown = rows.slice((page - 1) * PAGE, page * PAGE);
   const raw = { q, filter, categoryId };
   const href = (n: number) => {
@@ -110,8 +118,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           ) : undefined
         }
       />
-      <div className={`mb-4 grid gap-3 ${canCost ? "sm:grid-cols-4" : "sm:grid-cols-2"}`}>
+      <div className={`mb-4 grid gap-3 sm:grid-cols-3 ${canCost ? "lg:grid-cols-5" : ""}`}>
         <Stat label="Products listed" value={String(rows.length)} />
+        <Stat label="Sellable stock" value={formatPieces(totalPcs)} extra={sqftRows.length ? <SqftBadge sqft={totalSqft} inline /> : undefined} />
         <Stat label="Low stock" value={String(lowCount)} tone={lowCount ? "amber" : undefined} />
         {canCost && <Stat label="Sellable stock value" value={formatCurrency(totalSellValue, currency)} />}
         {canCost && <Stat label="Damaged stock value" value={formatCurrency(totalDmgValue, currency)} tone={totalDmgValue.gt(0) ? "red" : undefined} />}
@@ -177,9 +186,15 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                 {describeAttributes(r.attributes) ? ` · ${describeAttributes(r.attributes)}` : ""}
               </span>
             </td>
-            <td className={tdNum}>{formatPieces(r.sellQty)}</td>
+            <td className={tdNum}>
+              {formatPieces(r.sellQty)}
+              {r.sqftSize && <SqftBadge sqft={piecesToSqft(r.sellQty.toNumber(), r.sqftSize)} />}
+            </td>
             {canCost && <td className={tdNum}>{formatCurrency(r.sellValue, currency)}</td>}
-            <td className={tdNum}>{r.dmgQty.isZero() ? "—" : formatPieces(r.dmgQty)}</td>
+            <td className={tdNum}>
+              {r.dmgQty.isZero() ? "—" : formatPieces(r.dmgQty)}
+              {r.sqftSize && !r.dmgQty.isZero() && <SqftBadge sqft={piecesToSqft(r.dmgQty.toNumber(), r.sqftSize)} />}
+            </td>
             <td className={tdNum}>{formatPieces(r.lowStockLevel)}</td>
             <td className={td}>
               {r.badUnits ? (

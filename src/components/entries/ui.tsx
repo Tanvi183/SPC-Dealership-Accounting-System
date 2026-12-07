@@ -77,7 +77,7 @@ export function LinkButton({ href, children, variant = "primary" }: { href: stri
   );
 }
 
-export function Stat({ label, value, tone }: { label: string; value: string; tone?: "red" | "green" | "amber" }) {
+export function Stat({ label, value, tone, extra }: { label: string; value: string; tone?: "red" | "green" | "amber"; extra?: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
@@ -88,6 +88,7 @@ export function Stat({ label, value, tone }: { label: string; value: string; ton
         )}
       >
         {value}
+        {extra}
       </p>
     </div>
   );

@@ -26,7 +26,7 @@ import { ZERO, roundMoney, sum } from "@/lib/money";
 import { canSeeEntry } from "@/lib/entries/access";
 import { invoiceBalance } from "@/lib/balances";
 import { customerBalances } from "@/lib/finance";
-import { PAYMENT_METHOD_LABEL, perLabel, sqftOf } from "@/lib/entries/lines";
+import { PAYMENT_METHOD_LABEL, hasSqftSize, perLabel, sqftOf } from "@/lib/entries/lines";
 import { buyerLabel } from "@/lib/walk-in";
 import { PageHeader } from "@/components/page-header";
 import { LinkButton, StatusBadge } from "@/components/entries/ui";
@@ -70,7 +70,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const profit = sale.total.minus(cogs);
   const priceChanged = sale.items.some((i) => !i.unitPrice.equals(i.listUnitPrice) || !i.discount.isZero());
   const totalPieces = sum(sale.items.map((i) => i.quantity));
-  const totalSqft = sum(sale.items.filter((i) => i.priceBasis === "SQFT").map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)));
+  const totalSqft = sum(sale.items.filter((i) => hasSqftSize(i.unitsPerBox, i.sqftPerBox)).map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)));
   const due = balance ? balance.due : sale.total.minus(sale.paidAmount);
   // Includes account payments applied here (oldest invoice first).
   const received = balance ? balance.paid.minus(balance.cashRefunded).plus(balance.allocated) : sale.paidAmount;
@@ -266,6 +266,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                   {sale.items.map((i, idx) => {
                     const changed = !i.unitPrice.equals(i.listUnitPrice);
                     const boxes = boxNote(i.quantity, { unitsPerBox: i.unitsPerBox });
+                    const area = hasSqftSize(i.unitsPerBox, i.sqftPerBox) ? sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox).toDecimalPlaces(2).toNumber() : null;
                     const sqft = i.priceBasis === "SQFT" ? sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox).toDecimalPlaces(2).toNumber() : null;
                     return (
                       <tr key={i.id} className="align-top">
@@ -284,7 +285,10 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                               <span className="block text-xs text-slate-500">{formatPieces(i.quantity)}</span>
                             </>
                           ) : (
-                            <span className="font-semibold text-slate-900">{formatPieces(i.quantity)}</span>
+                            <>
+                              <span className="font-semibold text-slate-900">{formatPieces(i.quantity)}</span>
+                              {area !== null && <span className="block text-xs text-slate-500">{num(area)} sq ft</span>}
+                            </>
                           )}
                           {boxes && <span className="block text-xs text-slate-400">{boxes}</span>}
                         </td>

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { sqftOf, type PriceBasis } from "@/lib/entries/lines";
+import { hasSqftSize, sqftOf, type PriceBasis } from "@/lib/entries/lines";
 
 /**
  * Everything printed on a sale invoice, as display strings. One builder feeds both the printable
@@ -24,12 +24,14 @@ export interface InvoiceView {
     detail: string;
     /** The billed quantity: "300 sq ft" for sq-ft products, "120 pcs" otherwise. */
     qty: string;
-    /** The pieces behind a sq ft quantity ("120 pcs"); null for piece-priced lines. */
-    qtyPieces: string | null;
+    /** The second unit under it: pieces for sq-ft lines, sq ft for piece lines that have a sq ft size. */
+    qtySub: string | null;
     rate: string;
     rateUnit: string;
     amount: string;
   }>;
+  /** "320 pcs" and, when any item has a sq ft size, "800 sq ft". */
+  totalQty: { pcs: string; sqft: string | null };
   /** Shown only when there is a discount. */
   subtotal: string | null;
   discount: string | null;
@@ -95,6 +97,10 @@ export function buildInvoiceView(sale: InvoiceSource, s: InvoiceSettings | null)
   const count = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
   const balance = sale.total.minus(sale.paidAmount);
   const hasDiscount = !sale.discount.isZero();
+  const sqftOfLine = (i: InvoiceSource["items"][number]) =>
+    hasSqftSize(i.unitsPerBox, i.sqftPerBox) ? sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox).toDecimalPlaces(2).toNumber() : null;
+  const sqftLines = sale.items.map(sqftOfLine).filter((x): x is number => x !== null);
+  const totalPcs = sale.items.reduce((a, i) => a + i.quantity.toNumber(), 0);
 
   return {
     business: s?.businessName || "STONEXT",
@@ -112,17 +118,22 @@ export function buildInvoiceView(sale: InvoiceSource, s: InvoiceSettings | null)
     rows: sale.items.map((i, idx) => {
       const pcs = `${count(i.quantity.toNumber())} pcs`;
       const sqft = i.priceBasis === "SQFT";
+      const area = sqftOfLine(i);
       return {
         sl: idx + 1,
         description: i.variant.product.name,
         detail: [i.variant.sku, i.batch && `Batch ${i.batch}`, !i.discount.isZero() && `Less ${num(i.discount)}`].filter(Boolean).join(" · "),
         qty: sqft ? `${count(sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox).toDecimalPlaces(2).toNumber())} sq ft` : pcs,
-        qtyPieces: sqft ? pcs : null,
+        qtySub: sqft ? pcs : area !== null ? `${count(area)} sq ft` : null,
         rate: num(i.unitPrice),
         rateUnit: sqft ? "per sq ft" : "per pc",
         amount: num(i.lineTotal),
       };
     }),
+    totalQty: {
+      pcs: `${count(totalPcs)} pcs`,
+      sqft: sqftLines.length ? `${count(sqftLines.reduce((a, b) => a + b, 0))} sq ft` : null,
+    },
     subtotal: hasDiscount ? num(sale.subtotal) : null,
     discount: hasDiscount ? num(sale.discount) : null,
     total: num(sale.total),

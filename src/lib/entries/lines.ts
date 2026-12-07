@@ -76,6 +76,11 @@ export function lineValue(unitPrice: DecimalLike, quantity: DecimalLike): Decima
 export type PriceBasis = "PIECE" | "SQFT";
 
 /** Sq ft covered by `pieces` (sq ft per box / pieces per box, kept exact). */
+/** Sq ft per box of 1 means the item has no sq ft size (the field was left blank). */
+export function hasSqftSize(unitsPerBox: DecimalLike, sqftPerBox: DecimalLike): boolean {
+  return dec(unitsPerBox).gt(0) && !dec(sqftPerBox).eq(1);
+}
+
 export function sqftOf(pieces: DecimalLike, unitsPerBox: DecimalLike, sqftPerBox: DecimalLike): Decimal {
   const per = dec(unitsPerBox);
   return per.gt(0) ? dec(pieces).times(dec(sqftPerBox)).div(per) : ZERO;

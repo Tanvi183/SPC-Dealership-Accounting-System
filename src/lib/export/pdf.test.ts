@@ -70,6 +70,7 @@ describe("pdf writer", () => {
     expect(text).toContain("STONEX");
     expect(text).toContain("60 sq ft");
     expect(text).toContain("24 pcs");
+    expect(text).toContain("TOTAL QUANTITY");
     expect(text).toContain("For Stonex");
     expect(text).toContain("One Thousand Two Hundred Taka Only");
     // The business logo is embedded as a JPEG image and drawn on the first page.
@@ -81,5 +82,35 @@ describe("pdf writer", () => {
     const declared = Number(/\/Length (\d+) >>/.exec(dict)![1]);
     const begin = dict.indexOf("stream\n") + "stream\n".length;
     expect(dict.slice(begin + declared, begin + declared + "\nendstream".length)).toBe("\nendstream");
+  });
+
+  it("shows sq ft for piece-priced lines that have a sq ft size, and totals both units", () => {
+    const line = (basis: "PIECE" | "SQFT", qty: number, sqftPerBox: number) => ({
+      batch: "B1",
+      quantity: new Prisma.Decimal(qty),
+      priceBasis: basis,
+      unitsPerBox: new Prisma.Decimal(12),
+      sqftPerBox: new Prisma.Decimal(sqftPerBox),
+      unitPrice: new Prisma.Decimal(10),
+      discount: new Prisma.Decimal(0),
+      lineTotal: new Prisma.Decimal(qty * 10),
+      variant: { sku: "X", product: { name: "Panel" } },
+    });
+    const view = buildInvoiceView(
+      {
+        invoiceNo: "STX-1", date: "07 Dec 2026", status: "APPROVED", note: null,
+        subtotal: new Prisma.Decimal(0), discount: new Prisma.Decimal(0), total: new Prisma.Decimal(0), paidAmount: new Prisma.Decimal(0),
+        customer: { name: "A", phone: null, address: null },
+        // 2.5 sq ft per piece (30 per box of 12); sq ft per box 1 = no sq ft size.
+        items: [line("PIECE", 320, 30), line("SQFT", 24, 30), line("PIECE", 5, 1)],
+      },
+      null
+    );
+    expect(view.rows.map((r) => [r.qty, r.qtySub])).toEqual([
+      ["320 pcs", "800 sq ft"],
+      ["60 sq ft", "24 pcs"],
+      ["5 pcs", null],
+    ]);
+    expect(view.totalQty).toEqual({ pcs: "349 pcs", sqft: "860 sq ft" });
   });
 });
