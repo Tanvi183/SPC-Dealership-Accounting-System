@@ -360,6 +360,7 @@ export function LineEditor({
   onChange,
   currency,
   opening = false,
+  fixedSide = false,
 }: {
   mode: LineMode;
   lines: LineState[];
@@ -367,6 +368,8 @@ export function LineEditor({
   currency: string;
   /** Adjustment entering opening stock: every line adds, so the Change choice is hidden. */
   opening?: boolean;
+  /** Adjustment for a chosen situation: add/remove and the stock bucket are set by it, so both are hidden. */
+  fixedSide?: boolean;
 }) {
   const update = (key: string, patch: Partial<LineState>) =>
     onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -502,6 +505,12 @@ export function LineEditor({
                   )}
                   <span className="block text-xs text-slate-500">
                     In stock {formatPiecesLabel(v.available)}
+                    {mode === "adjustment" && (
+                      <span className={v.damaged ? "font-medium text-red-700" : "text-slate-400"}>
+                        {" "}
+                        · Damaged {formatPiecesLabel(v.damaged ?? 0)}
+                      </span>
+                    )}
                     {v.unitsPerBox > 1 && (
                       <span className="text-slate-400">
                         {" "}
@@ -533,7 +542,7 @@ export function LineEditor({
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {mode === "adjustment" && (
                   <>
-                    {!opening && (
+                    {!opening && !fixedSide && (
                     <Field label="Change">
                       <select
                         value={line.direction}
@@ -549,6 +558,7 @@ export function LineEditor({
                       </select>
                     </Field>
                     )}
+                    {!fixedSide && (
                     <Field label="Stock bucket">
                       <select
                         value={line.bucket}
@@ -563,6 +573,7 @@ export function LineEditor({
                         <option value="DAMAGED">Damaged</option>
                       </select>
                     </Field>
+                    )}
                   </>
                 )}
 

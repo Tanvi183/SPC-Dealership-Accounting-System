@@ -9,6 +9,7 @@ import { formatCurrency, formatDate } from "@/lib/format";
 import { ZERO, type Decimal } from "@/lib/money";
 import { canSeeCostOf, visibleEntriesWhere } from "@/lib/entries/access";
 import { hasSqftSize, sqftOf } from "@/lib/entries/lines";
+import { describeAdjustment } from "@/lib/adjustment-scenarios";
 import { PAGE_SIZE, entryDateWhere, pageHref, readListParams } from "@/lib/entries/list-query";
 import { PageHeader } from "@/components/page-header";
 import { FilterBar, LinkButton, Pager, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
@@ -56,7 +57,7 @@ export default async function AdjustmentsListPage({ searchParams }: { searchPara
     ...(p.q ? { OR: [{ documentNo: { contains: p.q, mode: "insensitive" } }, { reason: { contains: p.q, mode: "insensitive" } }] } : {}),
   };
   const where: Prisma.StockAdjustmentWhereInput = { ...base, ...(p.status ? { status: p.status } : {}) };
-  const itemSelect = { quantity: true, unitsPerBox: true, unitCost: true, bucket: true, variant: { select: { sqftPerBox: true } } } as const;
+  const itemSelect = { variantId: true, quantity: true, unitsPerBox: true, unitCost: true, bucket: true, variant: { select: { sqftPerBox: true } } } as const;
 
   const [rows, total, counts, approvedItems, currency] = await Promise.all([
     prisma.stockAdjustment.findMany({
@@ -198,14 +199,18 @@ export default async function AdjustmentsListPage({ searchParams }: { searchPara
                         <span className={`block font-mono text-sm font-semibold group-hover:underline ${live ? "text-indigo-700" : "text-slate-500"}`}>
                           {r.documentNo ?? "Draft"}
                         </span>
-                        <span className="block text-xs text-slate-400">{r.isOpening ? "Opening stock" : "Adjustment"}</span>
+                        <span className="block text-xs text-slate-400">{describeAdjustment(r.items, r.isOpening) ?? "Adjustment"}</span>
                       </span>
                     </Link>
                   </td>
                   <td className={`${td} max-w-xs ${muted}`}>
                     <span className={`block truncate ${live ? "text-slate-800" : ""}`}>{r.reason}</span>
                     <span className="block text-xs text-slate-400">
-                      {r.items.length} product{r.items.length === 1 ? "" : "s"}
+                      {(() => {
+                        // A move or replacement is two lines for one product: count products.
+                        const products = new Set(r.items.map((i) => i.variantId)).size;
+                        return `${products} product${products === 1 ? "" : "s"}`;
+                      })()}
                       {r.note ? ` · ${r.note}` : ""}
                     </span>
                   </td>

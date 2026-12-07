@@ -403,3 +403,64 @@ export async function deleteStockIn(actor: EntryActor, id: string, db: Runner = 
     if (removed.count !== 1) throw new EntryWorkflowError("This stock in was changed by someone else just now. Refresh and try again.");
   }, TX_OPTIONS);
 }
+
+/**
+ * Admin only: permanently delete a sale invoice in any status. An APPROVED sale is cancelled
+ * first inside the same transaction (its stock comes back through REVERSAL movements, so the
+ * append-only stock history still balances), then the invoice is removed. Its money effects go
+ * with it: the amount paid at the sale and the customer's due both live on the sale row.
+ * Refused while returns or live payments point at it, and a full copy stays in the audit log.
+ */
+export async function deleteSale(actor: EntryActor, id: string, db: Runner = prisma): Promise<void> {
+  if (actor.role !== "ADMIN") throw new EntryWorkflowError("Only the Admin can delete invoices.");
+  const handler = getEntryHandler("SALE");
+  await db.$transaction(async (tx) => {
+    const ctx = await makeContext(tx, actor);
+    const doc = await tx.sale.findUnique({ where: { id }, include: { items: true } });
+    if (!doc) throw new EntryWorkflowError("Sale not found.");
+    await assertPeriodOpen(tx, doc.entryDate, ctx.timeZone);
+    const label = doc.invoiceNo ?? "This sale";
+
+    const returns = await tx.saleReturn.count({ where: { saleId: id } });
+    if (returns > 0) {
+      throw new EntryWorkflowError(`${label} has ${returns === 1 ? "a return" : `${returns} returns`} recorded against it. Returns keep their invoice, so it cannot be deleted. Cancel the sale instead.`);
+    }
+    const payments = await tx.payment.count({ where: { saleId: id, status: { in: ["PENDING", "APPROVED"] } } });
+    if (payments > 0) {
+      throw new EntryWorkflowError(`${label} has ${payments === 1 ? "a payment" : `${payments} payments`} recorded against it. Cancel or reject those payments first, then delete the invoice.`);
+    }
+    // Rejected or cancelled payments never counted; they only lose the link to the invoice.
+    await tx.payment.updateMany({ where: { saleId: id }, data: { saleId: null } });
+
+    let effects: unknown = null;
+    if (doc.status === "APPROVED") {
+      const entry = await loadOrThrow(handler, tx, id);
+      await claim(handler, ctx, id, "APPROVED", {
+        status: "CANCELLED",
+        cancelledById: actor.id,
+        cancelledAt: ctx.now,
+        cancelReason: "Deleted by Admin",
+      });
+      effects = (await handler.onCancel!(ctx, entry)) ?? null;
+    }
+
+    await tx.entryChangeRequest.deleteMany({ where: { entryType: "SALE", entryId: id, status: "PENDING" } });
+    await tx.auditLog.create({
+      data: {
+        userId: actor.id,
+        action: "ENTRY_DELETED",
+        entity: "Sale",
+        entityId: id,
+        before: JSON.parse(JSON.stringify(doc)) as Prisma.InputJsonValue,
+        after: { deleted: true, invoiceNo: doc.invoiceNo, status: doc.status, reversed: effects } as Prisma.InputJsonValue,
+        ip: actor.ip ?? null,
+      },
+    });
+    const expected = doc.status === "APPROVED" ? "CANCELLED" : doc.status;
+    const removed = await tx.sale.deleteMany({ where: { id, status: expected } });
+    if (removed.count !== 1) throw new EntryWorkflowError("This sale was changed by someone else just now. Refresh and try again.");
+    if (handler.syncTab && doc.status === "APPROVED") {
+      await enqueueSyncJob(tx, { entity: handler.entity, entityId: id, action: "CANCELLED", tab: handler.syncTab });
+    }
+  }, TX_OPTIONS);
+}

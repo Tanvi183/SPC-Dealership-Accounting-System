@@ -15,6 +15,7 @@ import { buyerLabel } from "@/lib/walk-in";
 import { PageHeader } from "@/components/page-header";
 import { FilterBar, LinkButton, Pager, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { StatTile, StatusTabs } from "@/components/entries/list-kit";
+import { DeleteSaleButton } from "./delete-sale-button";
 
 const btn = "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700";
 
@@ -22,6 +23,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
   const session = await requirePagePermission("catalog:view");
   const viewer = { id: session.user.id, role: session.user.role };
   const canCreate = hasPermission(session.user.role, "entries:create");
+  const canDelete = session.user.role === "ADMIN";
   const p = readListParams(await searchParams);
   const customerId = p.raw.customerId;
   const type = p.raw.type === "retail" || p.raw.type === "shop" ? p.raw.type : undefined;
@@ -263,6 +265,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                           </a>
                         </>
                       )}
+                      {canDelete && <DeleteSaleButton id={r.id} label={r.invoiceNo ?? "this sale"} status={r.status} total={money(r.total)} />}
                     </div>
                   </td>
                 </tr>

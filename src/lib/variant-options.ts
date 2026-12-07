@@ -20,10 +20,20 @@ export interface VariantOption {
   /** Sellable whole pieces. */
   available: number;
   batches: Array<{ batch: string; quantity: number }>;
+  /** Pieces in Damaged stock (adjustments that remove damaged pieces need it). */
+  damaged: number;
+}
+
+/** Damaged pieces on hand per variant (approved movements only, like all stock figures). */
+async function damagedByVariant(ids: string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  const rows = await prisma.stockMovement.groupBy({ by: ["variantId"], where: { variantId: { in: ids }, bucket: "DAMAGED" }, _sum: { quantity: true } });
+  return new Map(rows.map((r) => [r.variantId, Number(r._sum.quantity ?? 0)]));
 }
 
 export async function searchVariantOptions(query: string, canViewCost: boolean): Promise<VariantOption[]> {
   const res = await searchStock(query);
+  const damaged = await damagedByVariant(res.results.map((r) => r.variantId));
   const costs = canViewCost
     ? new Map(
         (
@@ -47,6 +57,7 @@ export async function searchVariantOptions(query: string, canViewCost: boolean):
     purchasePrice: costs.get(r.variantId) ?? null,
     available: Number(r.available),
     batches: r.batches.map((b) => ({ batch: b.batch, quantity: Number(b.quantity) })),
+    damaged: damaged.get(r.variantId) ?? 0,
   }));
 }
 
@@ -54,7 +65,7 @@ export async function searchVariantOptions(query: string, canViewCost: boolean):
 export async function variantOptionsByIds(ids: string[], canViewCost: boolean): Promise<VariantOption[]> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
-  const [variants, grouped] = await Promise.all([
+  const [variants, grouped, damaged] = await Promise.all([
     prisma.variant.findMany({
       where: { id: { in: unique } },
       select: {
@@ -74,6 +85,7 @@ export async function variantOptionsByIds(ids: string[], canViewCost: boolean): 
       where: { variantId: { in: unique }, bucket: "SELLABLE" },
       _sum: { quantity: true },
     }),
+    damagedByVariant(unique),
   ]);
   return variants.map((v) => {
     const batches = grouped
@@ -93,6 +105,7 @@ export async function variantOptionsByIds(ids: string[], canViewCost: boolean): 
       purchasePrice: canViewCost ? v.purchasePrice.toFixed(2) : null,
       available: batches.reduce((a, b) => a + b.quantity, 0),
       batches,
+      damaged: damaged.get(v.id) ?? 0,
     };
   });
 }

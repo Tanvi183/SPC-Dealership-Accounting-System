@@ -7,6 +7,7 @@ import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 import { formatPieces } from "@/lib/ledger";
 import { canSeeEntry } from "@/lib/entries/access";
 import { hasSqftSize, sqftOf } from "@/lib/entries/lines";
+import { describeAdjustment } from "@/lib/adjustment-scenarios";
 import { ZERO } from "@/lib/money";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
@@ -59,7 +60,7 @@ export default async function AdjustmentDetailPage({ params }: { params: Promise
     <div className="max-w-5xl space-y-5">
       <PageHeader back={{ href: "/stock-adjustments", label: "Back to Adjustments" }}
         title={`${doc.isOpening ? "Opening stock" : "Adjustment"} ${doc.documentNo ?? "(not yet approved)"}`}
-        description={`${formatDate(doc.entryDate)} · ${doc.reason}`}
+        description={[formatDate(doc.entryDate), describeAdjustment(doc.items, doc.isOpening), doc.reason].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ")}
         actions={
           <span className="flex items-center gap-2">
             {doc.isOpening && (
