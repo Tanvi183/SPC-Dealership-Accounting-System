@@ -7,7 +7,7 @@ import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 import { formatPieces } from "@/lib/ledger";
 import { canSeeEntry } from "@/lib/entries/access";
-import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
+import { PAYMENT_METHOD_LABEL, hasSqftSize, sqftOf } from "@/lib/entries/lines";
 import { REFUND_LABEL } from "@/lib/modules/returns";
 import { PageHeader } from "@/components/page-header";
 import { Card, DetailRow, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
@@ -21,8 +21,8 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
   const ret = await prisma.saleReturn.findUnique({
     where: { id },
     include: {
-      customer: { select: { name: true } },
-      sale: { select: { id: true, invoiceNo: true } },
+      customer: { select: { name: true, isWalkIn: true } },
+      sale: { select: { id: true, invoiceNo: true, buyerName: true } },
       items: {
         orderBy: { id: "asc" },
         include: {
@@ -42,11 +42,13 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
 
   // Batches are optional: show the column only when a line has one.
   const hasBatch = ret.items.some((x) => Boolean(x.batch));
+  // Retail returns name the buyer printed on the invoice, not the built-in walk-in account.
+  const buyer = ret.customer.isWalkIn ? `${ret.sale.buyerName || "Walk-in customer"} (retail)` : ret.customer.name;
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader back={{ href: "/returns", label: "Back to Returns" }}
         title={ret.documentNo ? `Return ${ret.documentNo}` : "Return (not yet approved)"}
-        description={`${ret.customer.name} · ${formatDate(ret.entryDate)}`}
+        description={`${buyer} · ${formatDate(ret.entryDate)}`}
         actions={<StatusBadge status={ret.status} />}
       />
       <EntryChangeBox type="SALE_RETURN" id={ret.id} status={ret.status} createdById={ret.createdById} />
@@ -79,10 +81,21 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
               <span className="block text-xs text-slate-500">{i.variant.product.name}</span>
             </td>
             {hasBatch && <td className={td}>{i.batch || "—"}</td>}
-            <td className={td}>{i.condition === "GOOD" ? "Good → sellable" : "Damaged → damaged stock"}</td>
-            <td className={tdNum}>{formatPieces(i.quantity)}</td>
+            <td className={td}>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${i.condition === "GOOD" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>
+                {i.condition === "GOOD" ? "Good → sellable" : "Damaged → damaged stock"}
+              </span>
+            </td>
+            <td className={tdNum}>
+              {formatPieces(i.quantity)}
+              {hasSqftSize(i.saleItem.unitsPerBox, i.saleItem.sqftPerBox) && (
+                <span className="block text-xs font-semibold text-indigo-700">
+                  {sqftOf(i.quantity, i.saleItem.unitsPerBox, i.saleItem.sqftPerBox).toNumber().toLocaleString("en-US", { maximumFractionDigits: 2 })} sq ft
+                </span>
+              )}
+            </td>
             <td className={tdNum}>{formatCurrency(i.lineTotal, currency)}</td>
-            {showCost && <td className={tdNum}>{i.unitCost ? i.unitCost.toFixed(4) : "on approval"}</td>}
+            {showCost && <td className={tdNum}>{i.unitCost ? formatCurrency(i.unitCost, currency) : "on approval"}</td>}
           </tr>
         ))}
       </Table>
@@ -95,9 +108,13 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
               </Link>
             </DetailRow>
             <DetailRow label="Customer">
-              <Link href={`/customers/${ret.customerId}`} className="text-indigo-700 hover:underline">
-                {ret.customer.name}
-              </Link>
+              {ret.customer.isWalkIn ? (
+                buyer
+              ) : (
+                <Link href={`/customers/${ret.customerId}`} className="text-indigo-700 hover:underline">
+                  {ret.customer.name}
+                </Link>
+              )}
             </DetailRow>
             <DetailRow label="Reason">{ret.reason}</DetailRow>
             <DetailRow label="Refund">{REFUND_LABEL[ret.refundType]}</DetailRow>

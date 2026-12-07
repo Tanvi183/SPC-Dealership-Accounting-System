@@ -11,6 +11,9 @@ import { allocateDocumentNumber, assertVariantsActive, movementSummary, standard
  *    purchase price); for DAMAGED, zero: damaged goods carry no value unless a salvage value is
  *    typed, so "move to damaged" (remove sellable + add damaged) books the loss when it happens.
  * The value moved shows as an adjustment gain/loss in profit and loss.
+ *
+ * Opening stock (isOpening) only adds; blank costs use the catalog purchase price, and its value is
+ * left out of profit and loss (finance.ts): it is stock you already owned, not a gain.
  */
 export const stockAdjustmentHandler = standardHandler({
   type: "STOCK_ADJUSTMENT",
@@ -37,6 +40,8 @@ export const stockAdjustmentHandler = standardHandler({
         cost = item.unitCost;
       } else if (item.bucket === "DAMAGED") {
         cost = ZERO;
+      } else if (adj.isOpening) {
+        cost = pricePerPiece(item.variant.purchasePrice, item.variant.priceBasis, item.variant.unitsPerBox, item.variant.sqftPerBox);
       } else {
         cost =
           (await getStockValuation(ctx.tx, item.variantId, "SELLABLE")).averageUnitCost ??

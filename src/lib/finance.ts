@@ -48,7 +48,7 @@ export interface ProfitAndLoss {
   netSales: Decimal;
   netCost: Decimal;
   grossProfit: Decimal;
-  /** Value of approved stock adjustments: negative = loss (breakage, shortage), positive = gain. */
+  /** Value of approved stock adjustments: negative = loss (breakage, shortage), positive = gain. Opening stock is not counted. */
   adjustments: Decimal;
   expenses: Decimal;
   netProfit: Decimal;
@@ -86,7 +86,7 @@ export async function profitAndLoss(range?: DateRange, db: Db = prisma): Promise
     db.$queryRaw<Array<{ v: Prisma.Decimal | null }>>`
       SELECT SUM(i."quantity" * COALESCE(i."unit_cost", 0)) AS v
       FROM "stock_adjustment_items" i JOIN "stock_adjustments" a ON a."id" = i."adjustment_id"
-      WHERE a."status" = 'APPROVED' ${rangeSql('a."entry_date"', range)}`,
+      WHERE a."status" = 'APPROVED' AND a."is_opening" = false ${rangeSql('a."entry_date"', range)}`,
   ]);
 
   const parts = {

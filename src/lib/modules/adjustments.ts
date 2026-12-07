@@ -22,6 +22,8 @@ import { availableByBatch, entryDateFromKey, loadActiveVariants, resolveLineQuan
  */
 export const adjustmentSchema = z.object({
   date: entryDateSchema,
+  /** Opening stock: only additions; kept out of profit and loss. */
+  opening: z.boolean().default(false),
   reason: z.string().trim().min(3, "Give the reason (at least 3 characters)").max(300),
   note: optionalText(500),
   lines: z
@@ -42,6 +44,9 @@ export const adjustmentSchema = z.object({
     )
     .min(1, "Add at least one line")
     .max(100),
+}).refine((d) => !d.opening || d.lines.every((l) => l.direction === "ADD"), {
+  message: "Opening stock can only add stock. Use a normal adjustment to remove any.",
+  path: ["lines"],
 });
 
 export type AdjustmentInput = z.input<typeof adjustmentSchema>;
@@ -83,7 +88,7 @@ export async function saveAdjustment(actor: EntryActor, input: unknown, existing
       }
     }
 
-    const header = { reason: data.reason, note: data.note ?? null, entryDate };
+    const header = { reason: data.reason, note: data.note ?? null, entryDate, isOpening: data.opening };
     const rows = items.map(({ label: _l, cfg: _c, ...rest }) => rest);
 
     if (id) {

@@ -359,11 +359,14 @@ export function LineEditor({
   lines,
   onChange,
   currency,
+  opening = false,
 }: {
   mode: LineMode;
   lines: LineState[];
   onChange: (next: LineState[]) => void;
   currency: string;
+  /** Adjustment entering opening stock: every line adds, so the Change choice is hidden. */
+  opening?: boolean;
 }) {
   const update = (key: string, patch: Partial<LineState>) =>
     onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -375,7 +378,7 @@ export function LineEditor({
     update(key, {
       variant: v,
       entry:
-        mode !== "adjustment" && v.priceBasis === "SQFT" && sqftPerPiece(v) > 0
+        v.priceBasis === "SQFT" && sqftPerPiece(v) > 0
           ? "SQFT"
           : "PIECE",
       sqft: "",
@@ -530,6 +533,7 @@ export function LineEditor({
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {mode === "adjustment" && (
                   <>
+                    {!opening && (
                     <Field label="Change">
                       <select
                         value={line.direction}
@@ -540,12 +544,11 @@ export function LineEditor({
                         }
                         className={inputCls}
                       >
-                        <option value="REMOVE">
-                          Remove (breakage, shortage)
-                        </option>
-                        <option value="ADD">Add (found, correction)</option>
+                        <option value="REMOVE">Remove (loss)</option>
+                        <option value="ADD">Add (found)</option>
                       </select>
                     </Field>
+                    )}
                     <Field label="Stock bucket">
                       <select
                         value={line.bucket}
@@ -614,7 +617,7 @@ export function LineEditor({
                 )}
 
                 {(() => {
-                  const canSqft = mode !== "adjustment" && sqftPerPiece(v) > 0;
+                  const canSqft = sqftPerPiece(v) > 0;
                   const bySqft = canSqft && line.entry === "SQFT";
                   const toggle = canSqft ? (
                     <span className="-my-1 ml-auto inline-flex shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
@@ -761,7 +764,9 @@ export function LineEditor({
                     hint={
                       line.bucket === "DAMAGED"
                         ? "Optional; blank = no value (written off)"
-                        : "Optional; blank = average cost"
+                        : opening
+                          ? `Optional; blank = catalog cost${v.purchasePrice ? ` (${money(v.priceBasis === "SQFT" ? Number(v.purchasePrice) * sqftPerPiece(v) : Number(v.purchasePrice))}/pc)` : ""}`
+                          : "Optional; blank = average cost"
                     }
                   >
                     <input

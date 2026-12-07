@@ -718,6 +718,9 @@ model StockAdjustment {
   id         String  @id @default(cuid())
   documentNo String? @unique @map("document_no")
   reason     String
+  // Opening stock: goods on hand before using the system. Adds stock and stock value but is
+  // left out of profit and loss (it is not a gain), and touches no cash or company balance.
+  isOpening  Boolean @default(false) @map("is_opening")
 
   status        EntryStatus @default(PENDING)
   // Business date (Asia/Dhaka); decides the accounting month.
