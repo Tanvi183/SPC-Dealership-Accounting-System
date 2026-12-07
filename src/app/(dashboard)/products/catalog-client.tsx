@@ -600,10 +600,12 @@ function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {
   const stock = variants.reduce((a, v) => a + v.stock, 0);
   const low = variants.filter((v) => v.stock > 0 && v.stock <= v.lowStockLevel).length;
   const out = variants.filter((v) => v.stock <= 0).length;
-  const items: Array<{ icon: React.ComponentType<{ className?: string }>; label: string; value: string; warn?: boolean }> = [
+  const sqftItems = variants.filter(usesSqft);
+  const sqft = sqftItems.reduce((a, v) => a + stockSqft(v), 0);
+  const items: Array<{ icon: React.ComponentType<{ className?: string }>; label: string; value: string; warn?: boolean; extra?: React.ReactNode }> = [
     { icon: Layers, label: "Categories", value: String(categories.length) },
     { icon: Package, label: "Products", value: String(products.length) },
-    { icon: Boxes, label: "Total stock", value: `${stock.toLocaleString("en-US")} pcs` },
+    { icon: Boxes, label: "Total stock", value: `${stock.toLocaleString("en-US")} pcs`, extra: sqftItems.length ? <SqftBadge sqft={sqft} inline /> : undefined },
     { icon: AlertTriangle, label: "Low or out of stock", value: `${low + out} product${low + out === 1 ? "" : "s"}`, warn: low + out > 0 },
   ];
   return (
@@ -613,7 +615,7 @@ function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {
           <dt className={`flex items-center gap-1.5 text-xs font-medium ${i.warn ? "text-amber-700" : "text-slate-500"}`}>
             <i.icon className="h-3.5 w-3.5" /> {i.label}
           </dt>
-          <dd className={`mt-1 text-xl font-semibold tabular-nums ${i.warn ? "text-amber-800" : "text-slate-900"}`}>{i.value}</dd>
+          <dd className={`mt-1 text-xl font-semibold tabular-nums ${i.warn ? "text-amber-800" : "text-slate-900"}`}>{i.value}{i.extra}</dd>
         </div>
       ))}
     </dl>
@@ -741,6 +743,8 @@ function ProductRow({
   const max = Math.max(...prices);
   const colours = product.variants.map((v) => Object.values(v.attributes)[0]).filter(Boolean);
   const stock = product.variants.reduce((a, v) => a + v.stock, 0);
+  const sqftVariants = product.variants.filter(usesSqft);
+  const sqft = sqftVariants.reduce((a, v) => a + stockSqft(v), 0);
   const low = product.variants.some((v) => v.stock <= v.lowStockLevel);
   const Chevron = isOpen ? ChevronDown : ChevronRight;
 
@@ -772,6 +776,7 @@ function ProductRow({
       {product.variants.length > 0 && (
         <span className="hidden shrink-0 text-right sm:block sm:w-32">
           <span className={`block text-sm font-semibold tabular-nums ${low ? "text-amber-600" : "text-slate-900"}`}>{stock.toLocaleString("en-US")} pcs</span>
+          {sqftVariants.length > 0 && <SqftBadge sqft={sqft} />}
           <span className="block text-[11px] text-slate-400">in stock{low ? " · low" : ""}</span>
         </span>
       )}
@@ -857,6 +862,7 @@ function VariantTable({
                 ) : v.stock <= v.lowStockLevel ? (
                   <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Low</span>
                 ) : null}
+                {usesSqft(v) && <SqftBadge sqft={stockSqft(v)} />}
               </td>
               <td className="px-3 py-2 text-right tabular-nums text-slate-700">
                 {v.unitsPerBox}
@@ -914,5 +920,23 @@ function PriceCell({ price, v, unit, currency }: { price: number; v: CatalogVari
         = {formatCurrency(priceIn(unit, price, v), currency)}/{unit === "BOX" ? "box" : "pc"}
       </span>
     </>
+  );
+}
+
+/** Sq ft per box of 1 means sq ft is not used for this item (the field was left blank). */
+function usesSqft(v: { sqftPerBox: number; unitsPerBox: number }) {
+  return v.sqftPerBox !== 1 && v.unitsPerBox > 0;
+}
+
+function stockSqft(v: { stock: number; sqftPerBox: number; unitsPerBox: number }) {
+  return (v.stock * v.sqftPerBox) / v.unitsPerBox;
+}
+
+/** The stock in square feet, highlighted under the piece count. */
+function SqftBadge({ sqft, inline }: { sqft: number; inline?: boolean }) {
+  return (
+    <span className={`${inline ? "ml-2 inline-block align-middle" : "ml-auto mt-1 block w-fit"} whitespace-nowrap rounded-md bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-indigo-700 ring-1 ring-indigo-200`}>
+      {sqft.toLocaleString("en-US", { maximumFractionDigits: 2 })} sq ft
+    </span>
   );
 }
