@@ -1,6 +1,6 @@
 import { buyerLabel } from "@/lib/walk-in";
 import Link from "next/link";
-import { AlertTriangle, Banknote, ClipboardCheck, Package, ReceiptText, TrendingUp, Truck, Users, Wallet } from "lucide-react";
+import { AlertTriangle, Banknote, Package, ReceiptText, Truck, Users, Wallet } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -8,19 +8,19 @@ import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ZERO, dec, sum } from "@/lib/money";
 import { formatPieces, isLowStock } from "@/lib/ledger";
-import { cashBalances, customerBalances, partnerStatements, profitAndLoss, stockValues, supplierBalances } from "@/lib/finance";
+import { cashBalances, customerBalances, partnerStatements, stockValues, supplierBalances } from "@/lib/finance";
 import { readReportRange } from "@/lib/report-range";
 import { salesExpenseTrend } from "@/lib/dashboard-data";
 import { companySummary, getCompany } from "@/lib/company";
 import { damagedStock, expenseSplit, purchasesBySupplier, recentActivity, returnsGoodVsDamaged, topDebtors, topProductsAndCategories } from "@/lib/dashboard-insights";
 import { ActivityCard, DamagedStockCard, RankedCard, ReturnsCard } from "@/components/dashboard/insights";
-import { countPendingEntries } from "@/lib/entries/pending";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { RangePicker } from "@/components/entries/range-picker";
 import { Card, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { TrendChart } from "@/components/dashboard/trend-chart";
-import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
+
+const MONEY_LABEL = { CASH: "Cash in hand", BANK: "Bank account", MOBILE: "Mobile banking" } as const;
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await requirePagePermission("dashboard:view");
@@ -31,12 +31,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const r = range.range;
   const inRange = r ? { entryDate: { gte: r.start, lt: r.endExclusive } } : {};
 
-  const [currency, salesAgg, expenseAgg, pl, cBal, sBal, cash, values, variants, trend, recent, pendingAll, pendingMine, changeRequests] =
+  const [currency, salesAgg, expenseAgg, cBal, sBal, cash, values, variants, trend, recent] =
     await Promise.all([
       getCurrency(),
       prisma.sale.aggregate({ where: { status: "APPROVED", ...inRange }, _sum: { total: true, paidAmount: true }, _count: true }),
       prisma.expense.aggregate({ where: { status: "APPROVED", ...inRange }, _sum: { amount: true } }),
-      canCost ? profitAndLoss(r) : Promise.resolve(null),
       customerBalances(),
       canCost ? supplierBalances() : Promise.resolve(null),
       canCost ? cashBalances() : Promise.resolve(null),
@@ -52,15 +51,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         take: 8,
         include: { customer: { select: { name: true, isWalkIn: true } } },
       }),
-      isAdmin ? countPendingEntries() : Promise.resolve(0),
-      role === "MANAGER" ? countPendingEntries(session.user.id) : Promise.resolve(0),
-      isAdmin
-        ? Promise.all([
-            prisma.changeRequest.count({ where: { status: "PENDING" } }),
-            prisma.entryChangeRequest.count({ where: { status: "PENDING" } }),
-            prisma.customer.count({ where: { approvalStatus: "PENDING", deletedAt: null } }),
-          ]).then(([a, b, c]) => a + b + c)
-        : Promise.resolve(0),
     ]);
 
   const company = canCost ? await getCompany() : null;
@@ -111,18 +101,35 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Link>
       )}
 
+      {cash && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {(["CASH", "BANK", "MOBILE"] as const).map((m) => {
+            const short = cash[m].balance.isNegative();
+            return (
+              <StatCard
+                key={m}
+                label={MONEY_LABEL[m]}
+                value={formatCurrency(cash[m].balance, currency)}
+                hint={short ? "Paid out more than came in. Record partner capital" : "Money you have now"}
+                icon={<Banknote className="h-5 w-5" />}
+                tone={short ? "amber" : "emerald"}
+                href={short ? "/partners/transactions/new" : undefined}
+              />
+            );
+          })}
+          <StatCard
+            label="Stock value"
+            value={formatCurrency(stockValue, currency)}
+            hint={damagedValue.gt(0) ? `+ ${formatCurrency(damagedValue, currency)} damaged` : "Sellable stock, at cost"}
+            icon={<Package className="h-5 w-5" />}
+            tone="indigo"
+            href="/stock"
+          />
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Sales" value={formatCurrency(salesTotal, currency)} hint={`${salesAgg._count} invoices`} icon={<ReceiptText className="h-5 w-5" />} tone="indigo" href="/sales?status=APPROVED" />
-        {pl && (
-          <StatCard
-            label="Net profit"
-            value={formatCurrency(pl.netProfit, currency)}
-            hint={`Gross ${formatCurrency(pl.grossProfit, currency)}`}
-            icon={<TrendingUp className="h-5 w-5" />}
-            tone={pl.netProfit.isNegative() ? "amber" : "emerald"}
-            href="/reports"
-          />
-        )}
         <StatCard label="Expenses" value={formatCurrency(expensesTotal, currency)} hint="Approved in period" icon={<Wallet className="h-5 w-5" />} tone="amber" href="/expenses?status=APPROVED" />
         <StatCard label="Customer dues" value={formatCurrency(totalDue, currency)} hint={`${owingCustomers} customers owe`} icon={<Users className="h-5 w-5" />} tone="sky" href="/customers?show=owing" />
         {sBal && (
@@ -135,49 +142,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             href="/company"
           />
         )}
-        {canCost && (
+        {!sBal && (
           <StatCard
-            label="Stock value"
-            value={formatCurrency(stockValue, currency)}
-            hint={damagedValue.gt(0) ? `+ ${formatCurrency(damagedValue, currency)} damaged` : "Sellable, at average cost"}
-            icon={<Package className="h-5 w-5" />}
-            href="/stock"
-          />
-        )}
-        <StatCard
-          label="Low stock"
-          value={String(low.length)}
-          hint="At or below low level"
-          icon={<AlertTriangle className="h-5 w-5" />}
-          tone={low.length ? "amber" : "slate"}
-          href="/stock?filter=low"
-        />
-        {(isAdmin || role === "MANAGER") && (
-          <StatCard
-            label={isAdmin ? "Waiting for approval" : "My pending entries"}
-            value={String(isAdmin ? pendingAll + changeRequests : pendingMine)}
-            hint={isAdmin ? `${pendingAll} entries · ${changeRequests} change requests` : "Sent to the Admin"}
-            icon={<ClipboardCheck className="h-5 w-5" />}
-            tone={(isAdmin ? pendingAll + changeRequests : pendingMine) ? "amber" : "slate"}
-            href="/approvals"
+            label="Low stock"
+            value={String(low.length)}
+            hint="At or below low level"
+            icon={<AlertTriangle className="h-5 w-5" />}
+            tone={low.length ? "amber" : "slate"}
+            href="/stock?filter=low"
           />
         )}
       </div>
-
-      {cash && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {(["CASH", "BANK", "MOBILE"] as const).map((m) => (
-            <StatCard
-              key={m}
-              label={`${PAYMENT_METHOD_LABEL[m]} balance`}
-              value={formatCurrency(cash[m].balance, currency)}
-              hint={`In ${formatCurrency(cash[m].inflow, currency)} · out ${formatCurrency(cash[m].outflow, currency)}`}
-              icon={<Banknote className="h-5 w-5" />}
-              tone={cash[m].balance.isNegative() ? "amber" : "slate"}
-            />
-          ))}
-        </div>
-      )}
 
       <Card title="Sales and expenses">
         <TrendChart data={trend} currency={currency} />
