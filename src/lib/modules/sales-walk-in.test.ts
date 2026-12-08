@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { saleSchema } from "./sales";
-import { buyerLabel } from "@/lib/walk-in";
+import { UNNAMED_BUYER, buyerLabel } from "@/lib/walk-in";
 
 const line = { variantId: "v1", batch: "", unit: "PIECE", quantity: "10", unitPrice: "50" };
 
@@ -19,7 +19,7 @@ describe("sale: shop customer or retail walk-in", () => {
 
   it("shows the buyer's name for walk-in sales and the account name otherwise", () => {
     expect(buyerLabel({ buyerName: "Karim", customer: { name: "Retail / walk-in", isWalkIn: true } })).toBe("Karim");
-    expect(buyerLabel({ buyerName: null, customer: { name: "Retail / walk-in", isWalkIn: true } })).toBe("Walk-in customer");
+    expect(buyerLabel({ buyerName: null, customer: { name: "Retail / walk-in", isWalkIn: true } })).toBe(UNNAMED_BUYER);
     expect(buyerLabel({ buyerName: "ignored", customer: { name: "Rahim Traders", isWalkIn: false } })).toBe("Rahim Traders");
   });
 });

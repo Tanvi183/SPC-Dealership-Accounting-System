@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   ArrowDownToLine,
+  BadgePercent,
   Banknote,
   BarChart3,
   Building2,
@@ -26,6 +27,7 @@ export type IconType = ComponentType<{ className?: string }>;
 
 /** Icon names used by src/lib/permissions.ts nav items -> components. */
 export const ICON_MAP: Record<string, IconType> = {
+  BadgePercent,
   Banknote,
   Building2,
   CalendarCheck,

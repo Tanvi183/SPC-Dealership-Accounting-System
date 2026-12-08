@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/page-header";
 import { FilterBar, LinkButton, Pager, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { StatTile, StatusTabs } from "@/components/entries/list-kit";
 import { DeleteSaleButton } from "./delete-sale-button";
+import { RETAIL_SALES } from "@/lib/features";
 
 const btn = "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700";
 
@@ -89,7 +90,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
     <div>
       <PageHeader
         title="Sales & Invoices"
-        description="Shop customers and retail buyers. An invoice gets its number and reduces stock when approved."
+        description={`${RETAIL_SALES ? "Shop customers and retail buyers." : "Sales to shop customers."} An invoice gets its number and reduces stock when approved.`}
         actions={
           canCreate ? (
             <LinkButton href="/sales/new">
@@ -106,7 +107,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
           </span>
           <h2 className="mt-3 text-base font-semibold text-slate-900">No sales yet</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
-            Sell to a shop customer on their account, or to a retail walk-in buyer paying on the spot. Each approved sale gets an invoice you can print or send as PDF.
+            {RETAIL_SALES ? "Sell to a shop customer on their account, or to a retail walk-in buyer paying on the spot." : "Sell to a shop customer on their account."} Each approved sale gets an invoice you can print or send as PDF.
           </p>
           {canCreate && (
             <Link href="/sales/new" className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
@@ -120,7 +121,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
             <StatTile
               label="Today"
               value={money(todayValue)}
-              hint={todaySales.length ? `${todaySales.length} invoice${todaySales.length === 1 ? "" : "s"}${todayRetail ? ` · ${todayRetail} retail` : ""}` : "No sales approved today"}
+              hint={todaySales.length ? `${todaySales.length} invoice${todaySales.length === 1 ? "" : "s"}${todayRetail && RETAIL_SALES ? ` · ${todayRetail} retail` : ""}` : "No sales approved today"}
             />
             <StatTile
               label={filtered ? "Sales value (filtered)" : "Sales value"}
@@ -137,10 +138,10 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
           </div>
 
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 [&>nav]:mb-0">
+            <div className="min-w-[18rem] flex-1 [&>nav]:mb-0">
               <StatusTabs path="/sales" raw={p.raw} current={p.status} counts={counts} />
             </div>
-            <TypeTabs raw={p.raw} current={type} />
+            {(RETAIL_SALES || type) && <TypeTabs raw={p.raw} current={type} />}
           </div>
 
           <FilterBar
@@ -178,6 +179,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
               const paid = due === null ? r.paidAmount : r.total.minus(due.gt(0) ? due : ZERO);
               const pct = r.total.gt(0) ? Math.min(100, Math.max(0, paid.div(r.total).times(100).toNumber())) : 100;
               const retail = r.customer.isWalkIn;
+              const retailBadge = retail && RETAIL_SALES;
               const phone = retail ? r.buyerPhone : r.customer.phone;
               return (
                 <tr key={r.id} className={`hover:bg-slate-50 ${live ? "" : "bg-slate-50/40"}`}>
@@ -196,10 +198,10 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                   <td className={`${td} ${muted}`}>
                     <div className="flex items-center gap-2.5">
                       <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${retail ? "bg-sky-50 text-sky-600" : "bg-indigo-50 text-indigo-600"} ${live ? "" : "opacity-60"}`}
-                        title={retail ? "Retail (walk-in)" : "Shop customer"}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${retailBadge ? "bg-sky-50 text-sky-600" : "bg-indigo-50 text-indigo-600"} ${live ? "" : "opacity-60"}`}
+                        title={retailBadge ? "Retail (walk-in)" : "Shop customer"}
                       >
-                        {retail ? <ShoppingBag className="h-4 w-4" /> : <Store className="h-4 w-4" />}
+                        {retailBadge ? <ShoppingBag className="h-4 w-4" /> : <Store className="h-4 w-4" />}
                       </span>
                       <span className="min-w-0">
                         {retail ? (
@@ -210,7 +212,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                           </Link>
                         )}
                         <span className="block text-xs text-slate-400">
-                          {retail ? "Retail" : "Shop"}
+                          {retailBadge ? "Retail" : "Shop"}
                           {phone ? ` · ${phone}` : ""}
                         </span>
                       </span>

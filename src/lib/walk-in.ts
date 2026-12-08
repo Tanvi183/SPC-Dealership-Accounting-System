@@ -1,5 +1,9 @@
 import { Prisma } from "@prisma/client";
 import type { Tx } from "@/lib/entries/types";
+import { RETAIL_SALES } from "@/lib/features";
+
+/** Shown and printed for a retail sale saved without a buyer name (no "walk-in" while retail is off). */
+export const UNNAMED_BUYER = RETAIL_SALES ? "Walk-in customer" : "Customer";
 
 /** Name of the built-in customer that takes every retail (walk-in) sale. */
 export const WALK_IN_NAME = "Retail / walk-in";
@@ -41,6 +45,6 @@ export async function walkInCustomer(tx: Tx, createdById: string): Promise<{ id:
 
 /** Who a sale is shown as: the retail buyer's name, or the customer account. */
 export function buyerLabel(sale: { buyerName?: string | null; customer: { name: string; isWalkIn?: boolean } }): string {
-  if (sale.customer.isWalkIn) return sale.buyerName ? sale.buyerName : "Walk-in customer";
+  if (sale.customer.isWalkIn) return sale.buyerName ? sale.buyerName : UNNAMED_BUYER;
   return sale.customer.name;
 }

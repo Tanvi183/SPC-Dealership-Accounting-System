@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { toBusinessDateKey } from "@/lib/business-time";
+import { buyerLabel } from "@/lib/walk-in";
 
 /**
  * One sheet row per document event. Sheets are an append-only backup log: an approval appends
@@ -34,14 +35,14 @@ export async function buildSheetRow(entity: string, id: string, action: string, 
       return [action, day(e.entryDate), s(e.documentNo), e.supplier.name, s(e.supplierRef), e._count.items, m(e.subtotal), m(e.transportCost), m(e.paidAmount), e.paymentMethod, e.createdBy.name, s(e.approvedBy?.name), s(e.note), e.id];
     }
     case "Sale": {
-      const e = await prisma.sale.findUnique({ where: { id }, include: { ...people, customer: { select: { name: true } }, _count: { select: { items: true } } } });
+      const e = await prisma.sale.findUnique({ where: { id }, include: { ...people, customer: { select: { name: true, isWalkIn: true } }, _count: { select: { items: true } } } });
       if (!e) return null;
-      return [action, day(e.entryDate), s(e.invoiceNo), e.customer.name, e._count.items, m(e.subtotal), m(e.discount), m(e.total), m(e.paidAmount), e.paymentMethod, e.createdBy.name, s(e.approvedBy?.name), s(e.note), e.id];
+      return [action, day(e.entryDate), s(e.invoiceNo), buyerLabel(e), e._count.items, m(e.subtotal), m(e.discount), m(e.total), m(e.paidAmount), e.paymentMethod, e.createdBy.name, s(e.approvedBy?.name), s(e.note), e.id];
     }
     case "SaleReturn": {
-      const e = await prisma.saleReturn.findUnique({ where: { id }, include: { ...people, customer: { select: { name: true } }, sale: { select: { invoiceNo: true } } } });
+      const e = await prisma.saleReturn.findUnique({ where: { id }, include: { ...people, customer: { select: { name: true, isWalkIn: true } }, sale: { select: { invoiceNo: true, buyerName: true } } } });
       if (!e) return null;
-      return [action, day(e.entryDate), s(e.documentNo), s(e.sale.invoiceNo), e.customer.name, e.refundType, m(e.total), m(e.refundAmount), e.reason, e.createdBy.name, s(e.approvedBy?.name), e.id];
+      return [action, day(e.entryDate), s(e.documentNo), s(e.sale.invoiceNo), buyerLabel({ buyerName: e.sale.buyerName, customer: e.customer }), e.refundType, m(e.total), m(e.refundAmount), e.reason, e.createdBy.name, s(e.approvedBy?.name), e.id];
     }
     case "StockAdjustment": {
       const e = await prisma.stockAdjustment.findUnique({ where: { id }, include: { ...people, items: { include: { variant: { select: { sku: true } } } } } });

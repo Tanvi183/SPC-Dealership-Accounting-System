@@ -1,4 +1,5 @@
 import { buyerLabel } from "@/lib/walk-in";
+import { RETAIL_SALES } from "@/lib/features";
 import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
@@ -111,7 +112,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
         rows: rows.map((s) => [
           day(s.entryDate),
           s.invoiceNo,
-          s.customer.isWalkIn ? `${buyerLabel(s)} (retail)` : s.customer.name,
+          s.customer.isWalkIn ? `${buyerLabel(s)}${RETAIL_SALES ? " (retail)" : ""}` : s.customer.name,
           n(s.subtotal),
           n(s.discount),
           n(s.total),
@@ -294,7 +295,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           condition: true,
           quantity: true,
           lineTotal: true,
-          saleReturn: { select: { entryDate: true, documentNo: true, reason: true, sale: { select: { invoiceNo: true } }, customer: { select: { name: true } } } },
+          saleReturn: { select: { entryDate: true, documentNo: true, reason: true, sale: { select: { invoiceNo: true, buyerName: true } }, customer: { select: { name: true, isWalkIn: true } } } },
           variant: { select: { sku: true, product: { select: { name: true } } } },
         },
       });
@@ -308,7 +309,8 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           day(i.saleReturn.entryDate),
           i.saleReturn.documentNo ?? "",
           i.saleReturn.sale.invoiceNo ?? "",
-          i.saleReturn.customer.name,
+          // A retail return names its buyer, not the built-in walk-in account.
+          buyerLabel({ buyerName: i.saleReturn.sale.buyerName, customer: i.saleReturn.customer }),
           i.variant.sku,
           i.variant.product.name,
           i.batch,

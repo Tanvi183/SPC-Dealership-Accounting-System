@@ -42,7 +42,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
       <article className="relative overflow-hidden border border-slate-200 bg-white text-sm text-slate-900 shadow-sm print:border-0 print:shadow-none">
         <div className="h-1.5 bg-[#0f4d5c]" />
-        <div className="px-10 pb-8 pt-7 print:px-2">
+        <div className="px-4 pb-8 pt-7 sm:px-10 print:px-2">
           {/* Letterhead */}
           <header className="relative text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -85,7 +85,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           )}
 
           {/* Items */}
-          <table className="mt-5 w-full border-collapse border border-slate-500 text-left">
+          {/* On a phone the item table scrolls sideways inside the invoice instead of being cut off. */}
+          <div className="mt-5 overflow-x-auto print:overflow-visible">
+          <table className="w-full min-w-[34rem] border-collapse border border-slate-500 text-left print:min-w-0">
             <thead>
               <tr className="bg-[#0f4d5c] text-xs font-bold text-white">
                 <th className="w-14 border border-slate-500 px-2 py-2 text-center">SL NO</th>
@@ -135,6 +137,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               </tr>
             </tfoot>
           </table>
+          </div>
 
           {/* Totals + in words */}
           <section className="flex items-start justify-between gap-6">

@@ -7,6 +7,7 @@ import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf, linesFromItems } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
 import { accountCustomers } from "@/lib/walk-in";
+import { RETAIL_SALES } from "@/lib/features";
 import { SaleForm, type SaleFormValues } from "../sale-form";
 
 export default async function NewSalePage({ searchParams }: { searchParams: Promise<{ edit?: string; customerId?: string }> }) {
@@ -53,7 +54,7 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
 
   return (
     <div>
-      <PageHeader back={{ href: "/sales", label: "Back to Sales" }} title={edit ? "Fix and resubmit sale" : "New sale"} description="Sell to a shop customer account, or a retail walk-in buyer." />
+      <PageHeader back={{ href: "/sales", label: "Back to Sales" }} title={edit ? "Fix and resubmit sale" : "New sale"} description={RETAIL_SALES ? "Sell to a shop customer account, or a retail walk-in buyer." : "Sell to a shop customer account."} />
       <SaleForm
         initial={initial}
         customers={customers.map((c) => ({ value: c.id, label: c.name, hint: c.phone ?? undefined }))}

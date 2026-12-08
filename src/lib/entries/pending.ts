@@ -1,4 +1,5 @@
 import { buyerLabel } from "@/lib/walk-in";
+import { RETAIL_SALES } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 import type { EntryType } from "@/lib/entries/types";
 import { sum } from "@/lib/money";
@@ -58,7 +59,7 @@ export async function listPendingEntries(opts: { createdById?: string; includeRe
   const [stockIns, sales, returns, adjustments, expenses, payments, partnerTx] = await Promise.all([
     prisma.stockIn.findMany({ where, ...base, include: { ...who, supplier: { select: { name: true } }, expenses: { select: { amount: true } } } }),
     prisma.sale.findMany({ where, ...base, include: { ...who, customer: { select: { name: true, isWalkIn: true } } } }),
-    prisma.saleReturn.findMany({ where, ...base, include: { ...who, customer: { select: { name: true } } } }),
+    prisma.saleReturn.findMany({ where, ...base, include: { ...who, customer: { select: { name: true, isWalkIn: true } }, sale: { select: { buyerName: true } } } }),
     prisma.stockAdjustment.findMany({ where, ...base, include: who }),
     prisma.expense.findMany({ where: { ...where, stockInId: null }, ...base, include: { ...who, category: { select: { name: true } } } }),
     prisma.payment.findMany({ where, ...base, include: { ...who, customer: { select: { name: true } }, supplier: { select: { name: true } } } }),
@@ -84,8 +85,8 @@ export async function listPendingEntries(opts: { createdById?: string; includeRe
         e,
         `${e.supplier.name} · goods ${amt(e.subtotal)}${e.expenses.length ? ` + ${e.expenses.length} delivery cost${e.expenses.length === 1 ? "" : "s"} ${amt(sum(e.expenses.map((x) => x.amount)))}` : ""}`
       )),
-    ...sales.map((e) => row("SALE", e, `${e.customer.isWalkIn ? `Retail: ${buyerLabel(e)}` : e.customer.name} · total ${amt(e.total)}`)),
-    ...returns.map((e) => row("SALE_RETURN", e, `${e.customer.name} · ${amt(e.total)} · ${e.reason}`)),
+    ...sales.map((e) => row("SALE", e, `${e.customer.isWalkIn && RETAIL_SALES ? "Retail: " : ""}${buyerLabel(e)} · total ${amt(e.total)}`)),
+    ...returns.map((e) => row("SALE_RETURN", e, `${buyerLabel({ buyerName: e.sale.buyerName, customer: e.customer })} · ${amt(e.total)} · ${e.reason}`)),
     ...adjustments.map((e) => row("STOCK_ADJUSTMENT", e, e.reason)),
     ...expenses.map((e) => row("EXPENSE", e, `${e.category.name} · ${amt(e.amount)}`)),
     ...payments.map((e) =>

@@ -111,7 +111,7 @@ export function ReturnForm({
       <p className="text-sm text-slate-600">
         Invoice <span className="font-mono font-semibold">{invoiceNo}</span>. Enter a quantity only on the lines being returned.
       </p>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+      <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
             <tr>

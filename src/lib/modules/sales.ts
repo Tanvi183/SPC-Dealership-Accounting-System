@@ -25,6 +25,7 @@ import {
   resolveLineQuantity,
   saveEntry,
 } from "./common";
+import { RETAIL_SALES } from "@/lib/features";
 
 /**
  * Sale form (System Design 4.4). Price defaults to the catalog selling price per piece and may be
@@ -73,6 +74,9 @@ export async function saveSale(
   const entryDate = await entryDateFromKey(data.date);
 
   return saveEntry(actor, "SALE", entryDate, existingId, async (ctx, id) => {
+    if (data.walkIn && !RETAIL_SALES && !id) {
+      throw new UserFacingError("Retail (walk-in) sales are switched off. Sell to a shop customer.");
+    }
     const customer = data.walkIn
       ? await walkInCustomer(ctx.tx, actor.id)
       : await ctx.tx.customer.findFirst({

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { UNNAMED_BUYER } from "@/lib/walk-in";
+import { RETAIL_SALES } from "@/lib/features";
 import { Banknote, FileText, Plus, ReceiptText, Undo2 } from "lucide-react";
 import type { EntryStatus, Prisma, RefundType } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
@@ -176,7 +178,7 @@ export default async function ReturnsListPage({ searchParams }: { searchParams: 
               const live = r.status === "APPROVED" || r.status === "PENDING";
               const muted = live ? "" : "text-slate-400";
               const style = REFUND_STYLE[r.refundType];
-              const buyer = r.customer.isWalkIn ? r.sale.buyerName || "Walk-in customer" : r.customer.name;
+              const buyer = r.customer.isWalkIn ? r.sale.buyerName || UNNAMED_BUYER : r.customer.name;
               return (
                 <tr key={r.id} className={`hover:bg-slate-50 ${live ? "" : "bg-slate-50/40"}`}>
                   <td className={`${td} whitespace-nowrap ${live ? "text-slate-600" : muted}`}>{formatDate(r.entryDate)}</td>
@@ -201,7 +203,7 @@ export default async function ReturnsListPage({ searchParams }: { searchParams: 
                         {buyer}
                       </Link>
                     )}
-                    <span className="block truncate text-xs text-slate-400">{r.customer.isWalkIn ? "Retail" : r.reason}</span>
+                    <span className="block truncate text-xs text-slate-400">{r.customer.isWalkIn && RETAIL_SALES ? "Retail" : r.reason}</span>
                   </td>
                   <td className={`${tdNum} whitespace-nowrap`}>
                     {t.goodPcs.gt(0) && (

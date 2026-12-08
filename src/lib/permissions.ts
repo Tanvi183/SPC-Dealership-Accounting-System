@@ -110,6 +110,7 @@ export const DASHBOARD_NAV_ITEMS: NavItemConfig[] = [
   { href: "/products", label: "Products", icon: "Package", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/stock-in", label: "Stock In", icon: "ArrowDownToLine", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/sales", label: "Sales & Invoices", icon: "Receipt", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
+  { href: "/discounts", label: "Discounts", icon: "BadgePercent", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/customers", label: "Customers & Dues", icon: "Users", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/returns", label: "Returns", icon: "RotateCcw", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/stock-adjustments", label: "Adjustments", icon: "SlidersHorizontal", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },

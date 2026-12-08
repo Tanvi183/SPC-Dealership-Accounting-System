@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { UNNAMED_BUYER } from "@/lib/walk-in";
+import { RETAIL_SALES } from "@/lib/features";
 import { notFound } from "next/navigation";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -43,7 +45,7 @@ export default async function ReturnDetailPage({ params }: { params: Promise<{ i
   // Batches are optional: show the column only when a line has one.
   const hasBatch = ret.items.some((x) => Boolean(x.batch));
   // Retail returns name the buyer printed on the invoice, not the built-in walk-in account.
-  const buyer = ret.customer.isWalkIn ? `${ret.sale.buyerName || "Walk-in customer"} (retail)` : ret.customer.name;
+  const buyer = ret.customer.isWalkIn ? `${ret.sale.buyerName || UNNAMED_BUYER}${RETAIL_SALES ? " (retail)" : ""}` : ret.customer.name;
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader back={{ href: "/returns", label: "Back to Returns" }}

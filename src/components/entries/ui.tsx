@@ -38,7 +38,7 @@ export function Card({ title, actions, children, className }: { title?: string; 
 export function Table({ head, children, empty }: { head: React.ReactNode; children: React.ReactNode; empty?: string }) {
   const hasRows = Array.isArray(children) ? children.length > 0 : Boolean(children);
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+    <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
       <table className="w-full min-w-[640px] text-left text-sm">
         <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
           {head}

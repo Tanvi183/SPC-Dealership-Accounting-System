@@ -9,6 +9,7 @@ import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
 import { buyerLabel } from "@/lib/walk-in";
+import { RETAIL_SALES } from "@/lib/features";
 import { Table, td, tdNum, th } from "@/components/entries/ui";
 import { ReturnForm, type ReturnFormValues, type ReturnSaleLine } from "../return-form";
 
@@ -38,6 +39,8 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
     const sales = await prisma.sale.findMany({
       where: {
         status: "APPROVED",
+        // Retail selling is off (lib/features): only shop customers' invoices are offered.
+        ...(RETAIL_SALES ? {} : { customer: { isWalkIn: false } }),
         ...(q
           ? { OR: [{ invoiceNo: { contains: q, mode: "insensitive" } }, { customer: { name: { contains: q, mode: "insensitive" } } }, { buyerName: { contains: q, mode: "insensitive" } }] }
           : {}),
@@ -69,7 +72,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
             <tr key={s.id}>
               <td className={td}>{formatDate(s.entryDate)}</td>
               <td className={`${td} font-mono`}>{s.invoiceNo}</td>
-              <td className={td}>{s.customer.isWalkIn ? `${buyerLabel(s)} (retail)` : s.customer.name}</td>
+              <td className={td}>{s.customer.isWalkIn ? `${buyerLabel(s)}${RETAIL_SALES ? " (retail)" : ""}` : s.customer.name}</td>
               <td className={tdNum}>{formatCurrency(s.total, currency)}</td>
               <td className={td}>
                 <Link href={`/returns/new?saleId=${s.id}`} className="font-medium text-indigo-700 hover:underline">
@@ -116,7 +119,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="max-w-5xl">
-      <PageHeader back={{ href: "/returns", label: "Back to Returns" }} title={sp.edit ? "Fix and resubmit return" : "New return"} description={`${sale.customer.isWalkIn ? `${buyerLabel(sale)} (retail)` : sale.customer.name} · invoice dated ${formatDate(sale.entryDate)}`} />
+      <PageHeader back={{ href: "/returns", label: "Back to Returns" }} title={sp.edit ? "Fix and resubmit return" : "New return"} description={`${sale.customer.isWalkIn ? `${buyerLabel(sale)}${RETAIL_SALES ? " (retail)" : ""}` : sale.customer.name} · invoice dated ${formatDate(sale.entryDate)}`} />
       <ReturnForm
         saleId={sale.id}
         invoiceNo={sale.invoiceNo}

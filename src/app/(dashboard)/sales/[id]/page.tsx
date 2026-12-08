@@ -28,6 +28,7 @@ import { invoiceBalance } from "@/lib/balances";
 import { customerBalances } from "@/lib/finance";
 import { PAYMENT_METHOD_LABEL, hasSqftSize, perLabel, sqftOf } from "@/lib/entries/lines";
 import { buyerLabel } from "@/lib/walk-in";
+import { RETAIL_SALES } from "@/lib/features";
 import { PageHeader } from "@/components/page-header";
 import { LinkButton, StatusBadge } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
@@ -57,6 +58,8 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   if (!sale || !canSeeEntry(viewer, sale)) notFound();
 
   const retail = sale.customer.isWalkIn;
+  // Retail selling is off (lib/features): an old walk-in sale is shown like any other customer.
+  const retailBadge = retail && RETAIL_SALES;
   const [currency, balance, account] = await Promise.all([
     getCurrency(),
     sale.status === "APPROVED" ? invoiceBalance(prisma, sale.id) : Promise.resolve(null),
@@ -196,11 +199,11 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
             {/* Buyer + invoice facts */}
             <div className="grid gap-5 border-b border-slate-100 p-5 sm:grid-cols-[minmax(0,1fr)_auto]">
               <div className="flex min-w-0 items-start gap-3.5">
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${retail ? "bg-sky-50 text-sky-600" : "bg-indigo-50 text-indigo-600"}`}>
-                  {retail ? <ShoppingBag className="h-5 w-5" /> : <Store className="h-5 w-5" />}
+                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${retailBadge ? "bg-sky-50 text-sky-600" : "bg-indigo-50 text-indigo-600"}`}>
+                  {retailBadge ? <ShoppingBag className="h-5 w-5" /> : <Store className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{retail ? "Retail buyer · walk-in" : "Shop customer"}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{retailBadge ? "Retail buyer · walk-in" : retail ? "Customer" : "Shop customer"}</p>
                   {retail ? (
                     <p className="truncate text-lg font-semibold text-slate-900">{name}</p>
                   ) : (

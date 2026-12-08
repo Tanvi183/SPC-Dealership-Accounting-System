@@ -1,5 +1,7 @@
 "use client";
 
+import { RETAIL_SALES } from "@/lib/features";
+
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -212,6 +214,8 @@ export function SaleForm({
       {/* ---------------- Steps ---------------- */}
       <div className="min-w-0 space-y-5">
         <Step n={1} title="Customer" done={hasBuyer}>
+          {/* Retail selling is switched off in lib/features; a saved retail sale can still be fixed. */}
+          {(RETAIL_SALES || initial.walkIn) && (
           <div className="mb-4 grid gap-2 sm:grid-cols-2">
             {[
               {
@@ -253,6 +257,7 @@ export function SaleForm({
               </button>
             ))}
           </div>
+          )}
           {v.walkIn ? (
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Buyer name" hint="Optional: printed on the invoice">
@@ -570,7 +575,9 @@ export function SaleForm({
             help={
               !ready
                 ? !hasBuyer
-                  ? "Choose a customer, or switch to Retail (walk-in)."
+                  ? RETAIL_SALES
+                    ? "Choose a customer, or switch to Retail (walk-in)."
+                    : "Choose a customer."
                   : !linesReady
                     ? "Add at least one product with pieces and a price."
                     : dups.size > 0

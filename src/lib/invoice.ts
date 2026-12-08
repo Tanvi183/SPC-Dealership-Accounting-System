@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { UNNAMED_BUYER } from "@/lib/walk-in";
 import { hasSqftSize, sqftOf, type PriceBasis } from "@/lib/entries/lines";
 
 /**
@@ -113,7 +114,7 @@ export function buildInvoiceView(sale: InvoiceSource, s: InvoiceSettings | null)
     cancelled: sale.status === "CANCELLED",
     cur: usd ? "USD" : "Tk",
     customer: sale.customer.isWalkIn
-      ? { name: sale.buyerName || "Walk-in customer", phone: sale.buyerPhone ?? null, address: sale.buyerAddress ?? null }
+      ? { name: sale.buyerName || UNNAMED_BUYER, phone: sale.buyerPhone ?? null, address: sale.buyerAddress ?? null }
       : { name: sale.customer.name, phone: sale.customer.phone, address: sale.customer.address },
     rows: sale.items.map((i, idx) => {
       const pcs = `${count(i.quantity.toNumber())} pcs`;
