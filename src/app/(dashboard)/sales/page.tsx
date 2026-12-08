@@ -212,8 +212,8 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                           </Link>
                         )}
                         <span className="block text-xs text-slate-400">
-                          {retailBadge ? "Retail" : "Shop"}
-                          {phone ? ` · ${phone}` : ""}
+                          {/* An old retail sale (retail switched off) is not a shop customer: show only its phone. */}
+                          {[retailBadge ? "Retail" : retail ? null : "Shop", phone].filter(Boolean).join(" · ")}
                         </span>
                       </span>
                     </div>

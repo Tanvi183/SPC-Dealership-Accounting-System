@@ -203,7 +203,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                   {retailBadge ? <ShoppingBag className="h-5 w-5" /> : <Store className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{retailBadge ? "Retail buyer · walk-in" : retail ? "Customer" : "Shop customer"}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{retailBadge ? "Retail buyer · walk-in" : retail ? "Buyer · no customer account" : "Shop customer"}</p>
                   {retail ? (
                     <p className="truncate text-lg font-semibold text-slate-900">{name}</p>
                   ) : (
