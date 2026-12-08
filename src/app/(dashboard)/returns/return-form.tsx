@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
-import { Field, FormFooter, formatPiecesLabel, inputCls, money, previewPieces, type Unit } from "@/components/entries/form-kit";
+import { Field, FormFooter, formatPiecesLabel, inputCls, money, previewPieces, sqftFor, sqftLabel, type Unit } from "@/components/entries/form-kit";
 import { DatePicker } from "@/components/ui/date-picker";
 
 export interface ReturnSaleLine {
@@ -126,6 +126,11 @@ export function ReturnForm({
             {saleLines.map((s, idx) => {
               const l = v.lines[idx];
               const pv = previews[idx];
+              // Sq ft per box of 1 means the product has no sq ft size.
+              const sq = (pcs: number) =>
+                s.sqftPerBox !== 1 && s.unitsPerBox > 0 ? (
+                  <span className="block text-xs font-semibold text-indigo-700">{sqftLabel(sqftFor(s, pcs))}</span>
+                ) : null;
               return (
                 <tr key={s.saleItemId}>
                   <td className="px-3 py-2.5 align-top">
@@ -135,8 +140,14 @@ export function ReturnForm({
                       {s.batch ? ` · batch ${s.batch}` : ""}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-right align-top tabular-nums">{formatPiecesLabel(s.soldPieces)}</td>
-                  <td className="px-3 py-2.5 text-right align-top tabular-nums">{formatPiecesLabel(s.returnablePieces)}</td>
+                  <td className="px-3 py-2.5 text-right align-top tabular-nums">
+                    {formatPiecesLabel(s.soldPieces)}
+                    {sq(s.soldPieces)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right align-top tabular-nums">
+                    {formatPiecesLabel(s.returnablePieces)}
+                    {sq(s.returnablePieces)}
+                  </td>
                   <td className="px-3 py-2.5 align-top">
                     <input
                       inputMode="numeric"
@@ -147,7 +158,7 @@ export function ReturnForm({
                       placeholder="pieces"
                       aria-label={`Pieces to return for ${s.sku}`}
                     />
-                    {pv.error && <p className="mt-1 text-xs text-red-700">{pv.error}</p>}
+                    {pv.error ? <p className="mt-1 text-xs text-red-700">{pv.error}</p> : pv.pieces ? <span className="mt-1 block">{sq(pv.pieces)}</span> : null}
                   </td>
                   <td className="px-3 py-2.5 align-top">
                     <select value={l.condition} onChange={(e) => setLine(idx, { condition: e.target.value as "GOOD" | "DAMAGED" })} className={inputCls}>

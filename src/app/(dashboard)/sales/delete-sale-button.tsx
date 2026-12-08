@@ -10,8 +10,23 @@ import { useConfirm } from "@/components/confirm-dialog";
 const btn =
   "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50";
 
-/** Admin only: delete one invoice after a confirmation that says what it changes. */
-export function DeleteSaleButton({ id, label, status, total }: { id: string; label: string; status: EntryStatus; total: string }) {
+/**
+ * Admin only: delete one invoice after a confirmation that says what it changes. With `labelled`
+ * it is a full button (details page) and goes back to the Sales list once the invoice is gone.
+ */
+export function DeleteSaleButton({
+  id,
+  label,
+  status,
+  total,
+  labelled = false,
+}: {
+  id: string;
+  label: string;
+  status: EntryStatus;
+  total: string;
+  labelled?: boolean;
+}) {
   const router = useRouter();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -32,7 +47,21 @@ export function DeleteSaleButton({ id, label, status, total }: { id: string; lab
       await confirm({ title: "Could not delete", text: res.error ?? "Try again.", confirmText: "OK", cancelText: "Close", tone: "warning" });
       return;
     }
+    if (labelled) router.push("/sales");
     router.refresh();
+  }
+
+  if (labelled) {
+    return (
+      <button
+        type="button"
+        onClick={remove}
+        disabled={busy}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete
+      </button>
+    );
   }
 
   return (

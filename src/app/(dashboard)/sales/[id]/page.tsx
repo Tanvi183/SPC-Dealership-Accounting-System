@@ -32,6 +32,7 @@ import { PageHeader } from "@/components/page-header";
 import { LinkButton, StatusBadge } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
 import { EntryChangeBox } from "@/components/entries/entry-change-box";
+import { DeleteSaleButton } from "../delete-sale-button";
 
 const card = "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs";
 const cardHead = "border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500";
@@ -160,6 +161,9 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
               <LinkButton href={`/payments/new?type=CUSTOMER_IN&partyId=${sale.customerId}&saleId=${sale.id}`}>
                 <Banknote className="h-4 w-4" /> Receive payment
               </LinkButton>
+            )}
+            {role === "ADMIN" && (
+              <DeleteSaleButton id={sale.id} label={sale.invoiceNo ?? "this sale"} status={sale.status} total={formatCurrency(sale.total, currency)} labelled />
             )}
           </>
         }

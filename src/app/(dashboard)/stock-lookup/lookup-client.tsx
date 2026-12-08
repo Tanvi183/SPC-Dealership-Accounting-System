@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronDown, Clock, Loader2, PackageSearch, Search, X } 
 import { EmptyState } from "@/components/empty-state";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { piecesToSqft, usesSqft } from "@/components/sqft-badge";
 import type { StockLookupResponse, StockLookupResult, StockStatus } from "@/lib/stock-lookup";
 
 const RECENT_KEY = "spc.stockLookup.recent";
@@ -38,6 +39,8 @@ function ResultCard({
   const status = STATUS_STYLE[item.status];
   const piecesPerBox = Number(item.unitsPerBox);
   const namedBatches = item.batches.filter((b) => b.batch !== "");
+  const size = { unitsPerBox: piecesPerBox, sqftPerBox: Number(item.sqftPerBox) };
+  const sqft = usesSqft(size) ? piecesToSqft(Number(item.available), size) : null;
 
   return (
     <li className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
@@ -64,7 +67,7 @@ function ResultCard({
         </span>
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+      <dl className={cn("mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4", sqft !== null && "sm:grid-cols-3")}>
         <div>
           <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Available</dt>
           <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">
@@ -88,6 +91,17 @@ function ResultCard({
           </dd>
           <dd className="text-xs text-slate-500">{item.priceBasis === "SQFT" ? "per sq ft" : "per piece"}</dd>
         </div>
+        {sqft !== null && (
+          <div className="col-span-2 rounded-lg bg-indigo-50 px-3 py-2 ring-1 ring-inset ring-indigo-200 sm:col-span-1">
+            <dt className="text-xs font-medium uppercase tracking-wide text-indigo-500">Available sq ft</dt>
+            <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-indigo-700">
+              {sqft.toLocaleString("en-US", { maximumFractionDigits: 2 })} <span className="text-base">sq ft</span>
+            </dd>
+            <dd className="text-xs text-indigo-500">
+              1 box = {Number(item.sqftPerBox).toLocaleString("en-US", { maximumFractionDigits: 4 })} sq ft
+            </dd>
+          </div>
+        )}
       </dl>
 
       {namedBatches.length > 0 && (
@@ -103,7 +117,14 @@ function ResultCard({
                 className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-1.5 text-sm"
               >
                 <span className="font-mono text-slate-600">{b.batch || "No batch"}</span>
-                <span className="font-semibold tabular-nums text-slate-900">{b.label}</span>
+                <span className="text-right">
+                  <span className="font-semibold tabular-nums text-slate-900">{b.label}</span>
+                  {sqft !== null && (
+                    <span className="ml-2 whitespace-nowrap rounded-md bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-indigo-700 ring-1 ring-indigo-200">
+                      {piecesToSqft(Number(b.quantity), size).toLocaleString("en-US", { maximumFractionDigits: 2 })} sq ft
+                    </span>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

@@ -9,6 +9,7 @@ import { ZERO, dec } from "@/lib/money";
 import { formatPieces } from "@/lib/ledger";
 import { describeAttributes } from "@/lib/stock-lookup";
 import { PageHeader } from "@/components/page-header";
+import { SqftBadge, piecesToSqft, usesSqft } from "@/components/sqft-badge";
 import { Card, Pager, Stat, Table, td, tdNum, th } from "@/components/entries/ui";
 
 const PAGE = 100;
@@ -82,6 +83,10 @@ export default async function VariantLedgerPage({
 
   // Batches are optional: show the column only when a line has one.
   const hasBatch = movements.some((x) => Boolean(x.batch));
+  const size = { sqftPerBox: Number(variant.sqftPerBox), unitsPerBox: Number(variant.unitsPerBox) };
+  const sqftOfPcs = (pcs: { toNumber(): number }) => (usesSqft(size) ? piecesToSqft(pcs.toNumber(), size) : null);
+  const sellSqft = sqftOfPcs(sellable);
+  const dmgSqft = damaged.isZero() ? null : sqftOfPcs(damaged);
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader
@@ -89,8 +94,13 @@ export default async function VariantLedgerPage({
         description={`${variant.product.name}${describeAttributes(variant.attributes) ? ` · ${describeAttributes(variant.attributes)}` : ""}`}
       />
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Sellable" value={formatPieces(sellable)} />
-        <Stat label="Damaged" value={formatPieces(damaged)} tone={damaged.gt(0) ? "red" : undefined} />
+        <Stat label="Sellable" value={formatPieces(sellable)} extra={sellSqft !== null ? <SqftBadge sqft={sellSqft} inline /> : undefined} />
+        <Stat
+          label="Damaged"
+          value={formatPieces(damaged)}
+          tone={damaged.gt(0) ? "red" : undefined}
+          extra={dmgSqft !== null ? <SqftBadge sqft={dmgSqft} inline /> : undefined}
+        />
         <Stat label="Pieces per box" value={variant.unitsPerBox.toString()} />
       </div>
       <Card title="By batch">
@@ -98,12 +108,17 @@ export default async function VariantLedgerPage({
           {batches.filter((b) => !dec(b._sum.quantity ?? 0).isZero()).length === 0 && <span className="text-slate-500">No stock.</span>}
           {batches
             .filter((b) => !dec(b._sum.quantity ?? 0).isZero())
-            .map((b) => (
-              <span key={`${b.batch}|${b.bucket}`} className="rounded-lg border border-slate-200 px-2.5 py-1">
-                {b.batch || "no batch"} · {b.bucket === "SELLABLE" ? "sellable" : "damaged"}:{" "}
-                <span className="font-semibold">{formatPieces(dec(b._sum.quantity ?? 0))}</span>
-              </span>
-            ))}
+            .map((b) => {
+              const qty = dec(b._sum.quantity ?? 0);
+              const sq = sqftOfPcs(qty);
+              return (
+                <span key={`${b.batch}|${b.bucket}`} className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-1">
+                  {b.batch || "no batch"} · {b.bucket === "SELLABLE" ? "sellable" : "damaged"}:&nbsp;
+                  <span className="font-semibold">{formatPieces(qty)}</span>
+                  {sq !== null && <SqftBadge sqft={sq} inline />}
+                </span>
+              );
+            })}
         </div>
       </Card>
       <div className="flex gap-2 text-sm">

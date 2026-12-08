@@ -344,6 +344,14 @@ export function sqftLabel(n: number): string {
   return `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} sq ft`;
 }
 
+/** "200 pcs · 500 sq ft", or just the pieces when the product has no sq ft size (sq ft per box of 1). */
+export function piecesWithSqft(v: { unitsPerBox: number; sqftPerBox: number }, pieces: number): string {
+  // Non-breaking spaces keep each number with its unit when a narrow field wraps.
+  const keep = (s: string) => s.replace(/ /g, "\u00a0");
+  const pcs = keep(formatPiecesLabel(pieces));
+  return v.sqftPerBox !== 1 && v.unitsPerBox > 0 ? `${pcs} · ${keep(sqftLabel(sqftFor(v, pieces)))}` : pcs;
+}
+
 /** Value preview of a line: price x (pieces or sq ft) - discount. */
 export function lineAmount(line: LineState): number | null {
   if (!line.variant) return null;
@@ -582,7 +590,7 @@ export function LineEditor({
                     label="Batch / lot"
                     hint={
                       mode === "sale" && batchInfo
-                        ? `Available ${formatPiecesLabel(batchInfo.quantity)}`
+                        ? `Available ${piecesWithSqft(v, batchInfo.quantity)}`
                         : undefined
                     }
                   >
@@ -600,7 +608,7 @@ export function LineEditor({
                         {v.batches.map((b) => (
                           <option key={b.batch || "none"} value={b.batch}>
                             {(b.batch || "No batch") +
-                              ` — ${formatPiecesLabel(b.quantity)}`}
+                              ` — ${piecesWithSqft(v, b.quantity)}`}
                           </option>
                         ))}
                       </select>
