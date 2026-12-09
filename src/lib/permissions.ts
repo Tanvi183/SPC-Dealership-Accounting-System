@@ -131,7 +131,6 @@ export const DASHBOARD_NAV_ITEMS: NavItemConfig[] = [
   { href: "/reports", label: "Reports & Export", icon: "BarChart3", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/month-closing", label: "Month Closing", icon: "CalendarCheck", roles: ["ADMIN"] },
   { href: "/sync", label: "Sheets Backup", icon: "RefreshCw", roles: ["ADMIN"] },
-  { href: "/archive", label: "Archive", icon: "Archive", roles: ["ADMIN", "SHAREHOLDER"] },
   { href: "/audit-log", label: "Audit Log", icon: "ShieldCheck", roles: ["ADMIN"] },
   { href: "/users", label: "Users & Settings", icon: "Settings", roles: ["ADMIN"] },
 ];

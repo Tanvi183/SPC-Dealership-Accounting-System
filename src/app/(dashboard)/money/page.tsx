@@ -1,5 +1,6 @@
-import Link from "next/link";
-import { Archive, Banknote, PiggyBank } from "lucide-react";
+import { Archive, Banknote, FileDown, FileSpreadsheet, PiggyBank } from "lucide-react";
+import { listArchive } from "@/lib/archive";
+import { ArchiveTable } from "../archive/archive-table";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -12,6 +13,9 @@ import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { Card, Table, td, tdNum, th } from "@/components/entries/ui";
 import { AddDeductForm, DeleteMoneyEntryButton, TransferForm } from "./money-forms";
+
+const exportBtn =
+  "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
 const MONEY_LABEL = { CASH: "Cash in hand", BANK: "Bank account", MOBILE: "Mobile banking" } as const;
 
@@ -29,6 +33,7 @@ export default async function MoneyPage() {
     }),
     todayKey(),
   ]);
+  const archived = await listArchive("MoneyEntry");
 
   return (
     <div className="space-y-5">
@@ -67,9 +72,14 @@ export default async function MoneyPage() {
       <Card
         title="History"
         actions={
-          <Link href="/archive?kind=MoneyEntry" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            <Archive className="h-4 w-4" /> Deleted entries (Archive)
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <a href="/api/money/export?format=pdf" className={exportBtn}>
+              <FileDown className="h-4 w-4" /> PDF
+            </a>
+            <a href="/api/money/export" className={exportBtn}>
+              <FileSpreadsheet className="h-4 w-4" /> Excel
+            </a>
+          </div>
         }
       >
         <Table
@@ -103,6 +113,18 @@ export default async function MoneyPage() {
           ))}
         </Table>
       </Card>
+
+      <section id="archive" className="scroll-mt-24 space-y-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+            <Archive className="h-4 w-4 text-slate-500" /> Archive
+          </h2>
+          <p className="text-sm text-slate-500">
+            Deleted entries, kept as they were. They no longer count in the balances.{canManage ? " Restore one, or delete it forever." : ""}
+          </p>
+        </div>
+        <ArchiveTable rows={archived} currency={currency} isAdmin={canManage} withStatus={false} />
+      </section>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { RestoreButton } from "../restore-button";
+import { PurgeButton, RestoreButton } from "../restore-button";
+import { ARCHIVE_HOME } from "../archive-table";
 import type { EntryStatus } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
@@ -45,17 +46,20 @@ export default async function ArchiveItemPage({ params }: { params: Promise<{ id
   return (
     <div className="max-w-4xl space-y-5">
       <PageHeader
-        back={{ href: "/archive", label: "Back to Archive" }}
+        back={{ href: ARCHIVE_HOME[row.kind], label: "Back to Archive" }}
         title={row.reference}
         description={row.restored ? "Deleted, then restored. This is the copy kept at deletion." : "Deleted. This is a read-only copy; it no longer counts anywhere."}
         actions={
-          row.restored ? (
-            <Link href={row.restored.href} className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
-              Restored {formatDate(row.restored.at)}: open it →
-            </Link>
-          ) : session.user.role === "ADMIN" ? (
-            <RestoreButton archiveId={row.id} kind={row.kind} reference={row.reference} labelled />
-          ) : null
+          <div className="flex flex-wrap gap-2">
+            {row.restored ? (
+              <Link href={row.restored.href} className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+                Restored {formatDate(row.restored.at)}: open it →
+              </Link>
+            ) : (
+              session.user.role === "ADMIN" && <RestoreButton archiveId={row.id} kind={row.kind} reference={row.reference} labelled />
+            )}
+            {session.user.role === "ADMIN" && <PurgeButton archiveId={row.id} reference={row.reference} labelled after={ARCHIVE_HOME[row.kind]} />}
+          </div>
         }
       />
       <Card title="Details">

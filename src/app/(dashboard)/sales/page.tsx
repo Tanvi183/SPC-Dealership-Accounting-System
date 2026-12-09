@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Eye, FileDown, Plus, Printer, ReceiptText, ShoppingBag, Store } from "lucide-react";
+import { Archive, Eye, FileDown, Plus, Printer, ReceiptText, ShoppingBag, Store } from "lucide-react";
 import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -24,6 +24,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
   const session = await requirePagePermission("catalog:view");
   const viewer = { id: session.user.id, role: session.user.role };
   const canCreate = hasPermission(session.user.role, "entries:create");
+  const canArchive = hasPermission(session.user.role, "history:view_all");
   const canDelete = session.user.role === "ADMIN";
   const p = readListParams(await searchParams);
   const customerId = p.raw.customerId;
@@ -92,10 +93,19 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
         title="Sales & Invoices"
         description={`${RETAIL_SALES ? "Shop customers and retail buyers." : "Sales to shop customers."} An invoice gets its number and reduces stock when approved.`}
         actions={
-          canCreate ? (
+          canCreate || canArchive ? (
+            <div className="flex flex-wrap gap-2">
+              {canArchive && (
+                <LinkButton href="/sales/archive" variant="secondary">
+                  <Archive className="h-4 w-4" /> Archive
+                </LinkButton>
+              )}
+              {canCreate && (
             <LinkButton href="/sales/new">
               <Plus className="h-4 w-4" /> New sale
             </LinkButton>
+              )}
+            </div>
           ) : undefined
         }
       />

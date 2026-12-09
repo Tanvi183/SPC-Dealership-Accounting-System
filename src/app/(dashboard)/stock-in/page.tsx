@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PackagePlus, Plus } from "lucide-react";
+import { Archive, PackagePlus, Plus } from "lucide-react";
 import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -24,6 +24,7 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
   const canViewCost = hasPermission(session.user.role, "catalog:view_cost");
   const isAdmin = session.user.role === "ADMIN";
   const canCreate = hasPermission(session.user.role, "entries:create");
+  const canArchive = hasPermission(session.user.role, "history:view_all");
   const p = readListParams(await searchParams);
   const supplierId = p.raw.supplierId;
 
@@ -84,10 +85,19 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
         title="Stock In"
         description={`Deliveries received from ${single && suppliers[0] ? suppliers[0].name : "the company"}. Stock increases only when an entry is approved.`}
         actions={
-          canCreate ? (
+          canCreate || canArchive ? (
+            <div className="flex flex-wrap gap-2">
+              {canArchive && (
+                <LinkButton href="/stock-in/archive" variant="secondary">
+                  <Archive className="h-4 w-4" /> Archive
+                </LinkButton>
+              )}
+              {canCreate && (
             <LinkButton href="/stock-in/new">
               <Plus className="h-4 w-4" /> New stock in
             </LinkButton>
+              )}
+            </div>
           ) : undefined
         }
       />

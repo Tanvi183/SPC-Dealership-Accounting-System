@@ -1,5 +1,6 @@
 import type { PaymentMethod } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { UserFacingError } from "@/lib/errors";
 import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
 
 /**
@@ -169,4 +170,32 @@ export async function getArchiveRow(id: string): Promise<ArchiveRow | null> {
   const row = log ? toArchiveRow(log) : null;
   if (!row) return null;
   return { ...row, restored: (await restoredMap([row.id])).get(row.id) };
+}
+
+/**
+ * Admin only: remove an archived record for good. The full copy is erased; one line (what it was,
+ * its amount, who erased it) stays in the Audit Log so the books still show that something was.
+ */
+export async function purgeArchiveRow(actor: { id: string; role: string; ip?: string | null }, id: string): Promise<ArchiveKind> {
+  if (actor.role !== "ADMIN") throw new UserFacingError("Only the Admin can delete records for good.");
+  return prisma.$transaction(async (tx) => {
+    const log = await tx.auditLog.findFirst({
+      where: { id, action: { in: [...ARCHIVE_ACTIONS] } },
+      select: { id: true, entity: true, action: true, entityId: true, before: true, createdAt: true, user: { select: { name: true } } },
+    });
+    const row = log ? toArchiveRow(log) : null;
+    if (!log || !row) throw new UserFacingError("This record is no longer in the archive.");
+    await tx.auditLog.delete({ where: { id } });
+    await tx.auditLog.create({
+      data: {
+        userId: actor.id,
+        action: "ARCHIVE_PURGED",
+        entity: log.entity,
+        entityId: id,
+        before: { reference: row.reference, detail: row.detail, amount: row.amount, entryDate: row.entryDate, deletedAt: row.deletedAt.toISOString() },
+        ip: actor.ip ?? null,
+      },
+    });
+    return row.kind;
+  });
 }
