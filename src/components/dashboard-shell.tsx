@@ -49,7 +49,7 @@ const NAV_GROUPS: Array<{ label: string | null; hrefs: string[] }> = [
   { label: null, hrefs: ["/stock-lookup", "/dashboard"] },
   { label: "Catalog & stock", hrefs: ["/products", "/stock-in", "/stock", "/stock-adjustments", "/returns"] },
   { label: "Sales & money", hrefs: ["/sales", "/discounts", "/money", "/customers", "/payments", "/company", "/suppliers", "/expenses", "/partners"] },
-  { label: "Control", hrefs: ["/approvals", "/reports", "/month-closing", "/audit-log", "/sync", "/users"] },
+  { label: "Control", hrefs: ["/approvals", "/reports", "/month-closing", "/archive", "/audit-log", "/sync", "/users"] },
 ];
 
 /** Modules whose screens are not built yet; shown with a small "Soon" tag. */

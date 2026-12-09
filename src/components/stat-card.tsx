@@ -31,7 +31,7 @@ export function StatCard({
   const body = (
     <>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <p className="text-[15px] font-semibold text-slate-800">{label}</p>
         <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", TONES[tone].icon)}>
           {icon}
         </span>

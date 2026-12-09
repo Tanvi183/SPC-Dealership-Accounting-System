@@ -5,6 +5,7 @@ import { getNavItemsForRole, hasPermission } from "@/lib/permissions";
 import { getBusinessName, getBusinessTimeZone } from "@/lib/settings";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ConfirmProvider } from "@/components/confirm-dialog";
+import { ToastProvider } from "@/components/toast";
 
 async function getPendingCount(userId: string, role: "ADMIN" | "MANAGER" | "SHAREHOLDER") {
   if (role === "SHAREHOLDER") return 0;
@@ -56,7 +57,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       canCreate={hasPermission(session.user.role, "entries:create")}
       todayLabel={todayLabel}
     >
-      <ConfirmProvider>{children}</ConfirmProvider>
+      <ToastProvider>
+        <ConfirmProvider>{children}</ConfirmProvider>
+      </ToastProvider>
     </DashboardShell>
   );
 }

@@ -887,6 +887,8 @@ enum MoneyEntryType {
   INVESTMENT
   // Moving money between cash, bank and mobile banking (e.g. depositing cash into the bank).
   TRANSFER
+  // Money taken out of the business.
+  WITHDRAWAL
 }
 
 // Investments and transfers. Admin-only and effective at once (no approval step).
@@ -894,10 +896,10 @@ model MoneyEntry {
   id          String         @id @default(cuid())
   type        MoneyEntryType
   amount      Decimal        @db.Decimal(14, 2)
-  // Where the money leaves (TRANSFER only).
+  // Where the money leaves (TRANSFER and WITHDRAWAL).
   fromMethod  PaymentMethod? @map("from_method")
-  // Where the money arrives.
-  toMethod    PaymentMethod  @map("to_method")
+  // Where the money arrives (INVESTMENT and TRANSFER).
+  toMethod    PaymentMethod? @map("to_method")
   // Business date (Asia/Dhaka).
   entryDate   DateTime       @map("entry_date")
   note        String?

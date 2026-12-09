@@ -70,6 +70,14 @@ describe("RBAC permissions matrix (Section 2 & 7)", () => {
     // Partners & Profit is switched off (features.ts); Investment & Money replaces it.
     expect(shareholderHrefs).not.toContain("/partners");
     expect(shareholderHrefs).toContain("/money");
+    expect(managerHrefs).not.toContain("/money");
+    expect(canAccessRoute("MANAGER", "/money")).toBe(false);
+    expect(canAccessRoute("SHAREHOLDER", "/money")).toBe(true);
+    // Viewing needs cost access (Admin + Shareholder); adding or deleting is Admin only.
+    expect(hasPermission("MANAGER", "catalog:view_cost")).toBe(false);
+    expect(hasPermission("SHAREHOLDER", "catalog:view_cost")).toBe(true);
+    expect(hasPermission("SHAREHOLDER", "partners:manage")).toBe(false);
+    expect(hasPermission("ADMIN", "partners:manage")).toBe(true);
     expect(shareholderHrefs).not.toContain("/approvals");
     expect(shareholderHrefs).not.toContain("/audit-log");
     expect(shareholderHrefs).not.toContain("/users");

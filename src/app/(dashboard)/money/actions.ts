@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { handleActionError, requirePermission } from "@/lib/auth-guards";
 import { getRequestIp } from "@/lib/audit";
 import type { EntryActor } from "@/lib/entries/types";
-import { addInvestment, addTransfer, deleteMoneyEntry } from "@/lib/money-book";
+import { addInvestment, addTransfer, addWithdrawal, deleteMoneyEntry } from "@/lib/money-book";
 
 export interface MoneyActionResult {
   ok: boolean;
@@ -24,6 +24,16 @@ export async function addInvestmentAction(input: unknown): Promise<MoneyActionRe
     return { ok: true };
   } catch (error) {
     return handleActionError(error, "Could not add the investment.");
+  }
+}
+
+export async function addWithdrawalAction(input: unknown): Promise<MoneyActionResult> {
+  try {
+    await addWithdrawal(await actor(), input);
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (error) {
+    return handleActionError(error, "Could not deduct the money.");
   }
 }
 

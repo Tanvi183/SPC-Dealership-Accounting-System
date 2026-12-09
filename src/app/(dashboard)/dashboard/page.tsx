@@ -1,4 +1,5 @@
 import { buyerLabel } from "@/lib/walk-in";
+import { investmentTotals } from "@/lib/money-book";
 import { PARTNERS_PAGE } from "@/lib/features";
 import Link from "next/link";
 import { AlertTriangle, ArrowRightLeft, Banknote, Package, PiggyBank, Plus, ReceiptText, Truck, Users, Wallet } from "lucide-react";
@@ -52,12 +53,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         take: 8,
         include: { customer: { select: { name: true, isWalkIn: true } } },
       }),
-      canCost
-        ? Promise.all([
-            prisma.moneyEntry.aggregate({ where: { type: "INVESTMENT" }, _sum: { amount: true } }),
-            prisma.partnerTransaction.aggregate({ where: { type: "CAPITAL_IN", status: "APPROVED" }, _sum: { amount: true } }),
-          ]).then(([a, b]) => dec(a._sum.amount ?? 0).plus(dec(b._sum.amount ?? 0)))
-        : Promise.resolve(null),
+      canCost ? investmentTotals().then((t) => t.net) : Promise.resolve(null),
     ]);
 
   const company = canCost ? await getCompany() : null;
@@ -123,7 +119,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           {isAdmin ? (
             <div className="flex flex-wrap gap-2">
               <Link href="/money#invest" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
-                <Plus className="h-4 w-4" /> Add investment
+                <Plus className="h-4 w-4" /> Add / deduct money
               </Link>
               <Link href="/money#transfer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 <ArrowRightLeft className="h-4 w-4" /> Cash to bank

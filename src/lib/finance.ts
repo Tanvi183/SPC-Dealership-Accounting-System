@@ -216,7 +216,7 @@ export async function cashBalances(range?: DateRange, db: Db = prisma): Promise<
     db.partnerTransaction.groupBy({ by: ["method", "type"], where: w, _sum: { amount: true } }),
     // Money book (investments and transfers) has no approval step.
     db.moneyEntry.groupBy({ by: ["toMethod"], where: rangeWhere(range), _sum: { amount: true } }),
-    db.moneyEntry.groupBy({ by: ["fromMethod"], where: { ...rangeWhere(range), type: "TRANSFER" }, _sum: { amount: true } }),
+    db.moneyEntry.groupBy({ by: ["fromMethod"], where: { ...rangeWhere(range), type: { in: ["TRANSFER", "WITHDRAWAL"] } }, _sum: { amount: true } }),
   ]);
 
   const result = {} as CashBalances;

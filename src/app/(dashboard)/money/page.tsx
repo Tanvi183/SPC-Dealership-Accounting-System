@@ -4,25 +4,23 @@ import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { dec } from "@/lib/money";
 import { cashBalances } from "@/lib/finance";
 import { todayKey } from "@/lib/entries/list-query";
-import { moneyEntryLabel } from "@/lib/money-book";
+import { investmentTotals, moneyEntryLabel } from "@/lib/money-book";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { Card, Table, td, tdNum, th } from "@/components/entries/ui";
-import { DeleteMoneyEntryButton, InvestmentForm, TransferForm } from "./money-forms";
+import { AddDeductForm, DeleteMoneyEntryButton, TransferForm } from "./money-forms";
 
 const MONEY_LABEL = { CASH: "Cash in hand", BANK: "Bank account", MOBILE: "Mobile banking" } as const;
 
 export default async function MoneyPage() {
   const session = await requirePagePermission("catalog:view_cost");
   const canManage = hasPermission(session.user.role, "partners:manage");
-  const [currency, cash, invested, partnerCapital, entries, today] = await Promise.all([
+  const [currency, cash, totals, entries, today] = await Promise.all([
     getCurrency(),
     cashBalances(),
-    prisma.moneyEntry.aggregate({ where: { type: "INVESTMENT" }, _sum: { amount: true } }),
-    prisma.partnerTransaction.aggregate({ where: { type: "CAPITAL_IN", status: "APPROVED" }, _sum: { amount: true } }),
+    investmentTotals(),
     prisma.moneyEntry.findMany({
       orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }],
       take: 200,
@@ -30,7 +28,6 @@ export default async function MoneyPage() {
     }),
     todayKey(),
   ]);
-  const totalInvested = dec(invested._sum.amount ?? 0).plus(dec(partnerCapital._sum.amount ?? 0));
 
   return (
     <div className="space-y-5">
@@ -42,8 +39,8 @@ export default async function MoneyPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Total investment"
-          value={formatCurrency(totalInvested, currency)}
-          hint="All money put into the business"
+          value={formatCurrency(totals.net, currency)}
+          hint={totals.takenOut.gt(0) ? `Added ${formatCurrency(totals.putIn, currency)} · deducted ${formatCurrency(totals.takenOut, currency)}` : "All money put into the business"}
           icon={<PiggyBank className="h-5 w-5" />}
           tone="emerald"
         />
@@ -61,7 +58,7 @@ export default async function MoneyPage() {
 
       {canManage && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <InvestmentForm today={today} currency={currency} />
+          <AddDeductForm today={today} currency={currency} />
           <TransferForm today={today} currency={currency} />
         </div>
       )}
@@ -84,9 +81,9 @@ export default async function MoneyPage() {
             <tr key={e.id}>
               <td className={td}>{formatDate(e.entryDate)}</td>
               <td className={td}>
-                <span className={e.type === "INVESTMENT" ? "font-medium text-emerald-700" : "text-slate-800"}>{moneyEntryLabel(e)}</span>
+                <span className={e.type === "INVESTMENT" ? "font-medium text-emerald-700" : e.type === "WITHDRAWAL" ? "font-medium text-red-700" : "text-slate-800"}>{moneyEntryLabel(e)}</span>
               </td>
-              <td className={tdNum}>{formatCurrency(e.amount, currency)}</td>
+              <td className={tdNum}>{e.type === "WITHDRAWAL" ? "−" : ""}{formatCurrency(e.amount, currency)}</td>
               <td className={`${td} text-slate-600`}>{e.note ?? "—"}</td>
               <td className={`${td} text-slate-600`}>{e.createdBy.name}</td>
               {canManage && (
