@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Archive, PackagePlus, Plus } from "lucide-react";
+import { Archive, FileDown, FileSpreadsheet, PackagePlus, Plus } from "lucide-react";
 import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -78,6 +78,10 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
   const owed = balances ? sum([...balances.values()].map((b) => b.payable)) : ZERO;
   const filtered = Boolean(p.q || supplierId || p.status || p.raw.from || p.raw.to);
   const nothingYet = !filtered && counts.length === 0;
+  const exportQs = new URLSearchParams(
+    Object.entries(p.raw).filter((e): e is [string, string] => Boolean(e[1]) && ["status", "q", "supplierId", "from", "to"].includes(e[0]))
+  ).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
   return (
     <div>
@@ -85,17 +89,27 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
         title="Stock In"
         description={`Deliveries received from ${single && suppliers[0] ? suppliers[0].name : "the company"}. Stock increases only when an entry is approved.`}
         actions={
-          canCreate || canArchive ? (
+          canCreate || canArchive || !nothingYet ? (
             <div className="flex flex-wrap gap-2">
+              {!nothingYet && (
+                <>
+                  <a href={`/api/stock-in/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+                    <FileDown className="h-4 w-4" /> PDF
+                  </a>
+                  <a href={`/api/stock-in/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+                    <FileSpreadsheet className="h-4 w-4" /> Excel
+                  </a>
+                </>
+              )}
               {canArchive && (
                 <LinkButton href="/stock-in/archive" variant="secondary">
                   <Archive className="h-4 w-4" /> Archive
                 </LinkButton>
               )}
               {canCreate && (
-            <LinkButton href="/stock-in/new">
-              <Plus className="h-4 w-4" /> New stock in
-            </LinkButton>
+                <LinkButton href="/stock-in/new">
+                  <Plus className="h-4 w-4" /> New stock in
+                </LinkButton>
               )}
             </div>
           ) : undefined
