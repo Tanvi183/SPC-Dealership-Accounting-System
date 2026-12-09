@@ -60,6 +60,9 @@ export const XS = {
   moneyInk: 34,
   brandTotalLabel: 35,
   brandTotalMoney: 36,
+  tagAmber: 37,
+  tagSlate: 38,
+  moneyMuted: 39,
 } as const;
 
 const CRC_TABLE = (() => {
@@ -207,11 +210,15 @@ const xf = (numFmt: number, fontId: number, fillId: number, borderId: number, al
 // fonts: 0 normal, 1 bold, 2 title, 3 muted, 4 bold white, 5 bold 12, 6 bold green, 7 bold amber
 const FONTS = [font(), font({ b: true }), font({ b: true, sz: 16, color: "1E1B4B" }), font({ sz: 10, color: "6B7280" }), font({ b: true, color: "FFFFFF" }), font({ b: true, sz: 12, color: "111827" }), font({ b: true, sz: 12, color: "047857" }), font({ b: true, sz: 12, color: "B45309" }),
   // 8 white title, 9 bold green, 10 bold red, 11 bold indigo, 12 small muted bold, 13 bold 14, 14 light teal
-  font({ b: true, sz: 16, color: "FFFFFF" }), font({ b: true, color: "047857" }), font({ b: true, color: "B91C1C" }), font({ b: true, color: "4338CA" }), font({ b: true, sz: 9, color: "6B7280" }), font({ b: true, sz: 14, color: "111827" }), font({ sz: 10, color: "CCE3E7" })];
+  font({ b: true, sz: 16, color: "FFFFFF" }), font({ b: true, color: "047857" }), font({ b: true, color: "B91C1C" }), font({ b: true, color: "4338CA" }), font({ b: true, sz: 9, color: "6B7280" }), font({ b: true, sz: 14, color: "111827" }), font({ sz: 10, color: "CCE3E7" }),
+  // 15 bold amber, 16 bold slate
+  font({ b: true, color: "B45309" }), font({ b: true, color: "64748B" })];
 // fills: 0 none, 1 gray125, 2 dark, 3 light gray, 4 indigo tint, 5 green tint, 6 amber tint
 const FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', fill("1F2937"), fill("F3F4F6"), fill("EEF2FF"), fill("ECFDF5"), fill("FFFBEB"),
   // 7 brand teal, 8 teal tint, 9 green tag, 10 red tag, 11 indigo tag
-  fill("0F4C5C"), fill("EAF4F5"), fill("DCFCE7"), fill("FEE2E2"), fill("E0E7FF")];
+  fill("0F4C5C"), fill("EAF4F5"), fill("DCFCE7"), fill("FEE2E2"), fill("E0E7FF"),
+  // 12 amber tag, 13 slate tag
+  fill("FEF3C7"), fill("F1F5F9")];
 // borders: 0 none, 1 thin bottom, 2 thin top + double bottom
 const BORDERS = [
   "<border><left/><right/><top/><bottom/><diagonal/></border>",
@@ -235,6 +242,7 @@ const XFS = [
   xf(0, 9, 9, 1, "center"), xf(0, 10, 10, 1, "center"), xf(0, 11, 11, 1, "center"),
   xf(164, 9, 0, 1), xf(164, 10, 0, 1), xf(164, 1, 0, 1),
   xf(0, 1, 8, 2), xf(164, 1, 8, 2),
+  xf(0, 15, 12, 1, "center"), xf(0, 16, 13, 1, "center"), xf(164, 16, 0, 1),
 ];
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${NUMFMTS}<fonts count="${FONTS.length}">${FONTS.join("")}</fonts><fills count="${FILLS.length}">${FILLS.join("")}</fills><borders count="${BORDERS.length}">${BORDERS.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${XFS.length}">${XFS.join("")}</cellXfs></styleSheet>`;
 

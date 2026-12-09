@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CheckCircle2, Plus, X } from "lucide-react";
+import { Plus, Wallet, X } from "lucide-react";
+import { useToast } from "@/components/toast";
 import { ExpenseForm, type ExpenseFormValues } from "./expense-form";
 
 /** "New expense" button that opens the expense form in a pop-up on the Expenses page. */
@@ -35,7 +36,7 @@ export function NewExpenseDialog({
   );
   // A fresh form each time it opens.
   const [round, setRound] = useState(0);
-  const [saved, setSaved] = useState<string | null>(null);
+  const toast = useToast();
   const initial: ExpenseFormValues = { date: today, categoryId: "", amount: "", method: "CASH", paidBy: "", payee: "", receiptUrl: "", note: "" };
 
   useEffect(() => {
@@ -44,12 +45,6 @@ export function NewExpenseDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, setOpen]);
-
-  useEffect(() => {
-    if (!saved) return;
-    const t = setTimeout(() => setSaved(null), 4000);
-    return () => clearTimeout(t);
-  }, [saved]);
 
   return (
     <>
@@ -64,12 +59,6 @@ export function NewExpenseDialog({
         <Plus className="h-4 w-4" /> New expense
       </button>
 
-      {saved && (
-        <div role="status" className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" /> {saved}
-        </div>
-      )}
-
       {open && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 sm:items-center"
@@ -78,13 +67,18 @@ export function NewExpenseDialog({
           aria-labelledby="new-expense-title"
           onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
         >
-          <div className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
-              <div>
-                <h2 id="new-expense-title" className="text-lg font-bold text-slate-900">
-                  New expense
-                </h2>
-                <p className="mt-0.5 text-sm text-slate-500">Rent, salary, transport, bills: any money paid out of the business.</p>
+          <div className="flex max-h-[calc(100vh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-2xl">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                  <Wallet className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 id="new-expense-title" className="text-lg font-bold leading-tight text-slate-900">
+                    New expense
+                  </h2>
+                  <p className="text-sm text-slate-500">Rent, salary, transport, bills: any money paid out of the business.</p>
+                </div>
               </div>
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Close">
                 <X className="h-5 w-5" />
@@ -100,7 +94,7 @@ export function NewExpenseDialog({
               onCancel={() => setOpen(false)}
               onSaved={() => {
                 setOpen(false);
-                setSaved(isAdmin ? "Expense saved." : "Expense sent for approval.");
+                toast(isAdmin ? "Expense saved." : "Expense sent for approval.");
               }}
             />
           </div>

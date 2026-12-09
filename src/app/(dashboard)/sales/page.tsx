@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Archive, Eye, FileDown, Plus, Printer, ReceiptText, ShoppingBag, Store } from "lucide-react";
+import { Archive, Eye, FileDown, FileSpreadsheet, Plus, Printer, ReceiptText, ShoppingBag, Store } from "lucide-react";
 import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -86,6 +86,10 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
   const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);
   const filtered = Boolean(p.q || customerId || type || p.status || p.raw.from || p.raw.to);
   const nothingYet = !filtered && counts.length === 0;
+  const exportQs = new URLSearchParams(
+    Object.entries(p.raw).filter((e): e is [string, string] => Boolean(e[1]) && ["status", "q", "customerId", "type", "from", "to"].includes(e[0]))
+  ).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
   return (
     <div>
@@ -93,17 +97,27 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
         title="Sales & Invoices"
         description={`${RETAIL_SALES ? "Shop customers and retail buyers." : "Sales to shop customers."} An invoice gets its number and reduces stock when approved.`}
         actions={
-          canCreate || canArchive ? (
+          canCreate || canArchive || !nothingYet ? (
             <div className="flex flex-wrap gap-2">
+              {!nothingYet && (
+                <>
+                  <a href={`/api/sales/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+                    <FileDown className="h-4 w-4" /> PDF
+                  </a>
+                  <a href={`/api/sales/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+                    <FileSpreadsheet className="h-4 w-4" /> Excel
+                  </a>
+                </>
+              )}
               {canArchive && (
                 <LinkButton href="/sales/archive" variant="secondary">
                   <Archive className="h-4 w-4" /> Archive
                 </LinkButton>
               )}
               {canCreate && (
-            <LinkButton href="/sales/new">
-              <Plus className="h-4 w-4" /> New sale
-            </LinkButton>
+                <LinkButton href="/sales/new">
+                  <Plus className="h-4 w-4" /> New sale
+                </LinkButton>
               )}
             </div>
           ) : undefined

@@ -7,8 +7,8 @@ import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { cashBalances } from "@/lib/finance";
 import { investmentTotals, moneyEntryLabel } from "@/lib/money-book";
-import { buildMoneyPdf } from "@/lib/export/money-pdf";
-import { buildMoneyXlsx } from "@/lib/export/money-xlsx";
+import { buildBrandedPdf, type Tone } from "@/lib/export/branded-pdf";
+import { buildBrandedXlsx } from "@/lib/export/branded-xlsx";
 import { todayKey } from "@/lib/entries/list-query";
 
 export const dynamic = "force-dynamic";
@@ -60,15 +60,60 @@ export async function GET(req: NextRequest) {
   ];
   const money = (v: number) => formatCurrency(v, currency);
 
+  const KIND: Record<string, { label: string; tone: Tone }> = {
+    INVESTMENT: { label: "Added", tone: "green" },
+    WITHDRAWAL: { label: "Deducted", tone: "red" },
+    TRANSFER: { label: "Moved", tone: "indigo" },
+  };
+  const amountTone = (k: string): Tone => (k === "INVESTMENT" ? "green" : k === "WITHDRAWAL" ? "red" : "ink");
+  const title = "Investment & Money - History";
+  const empty = "No investments or transfers yet.";
+
   const file = asPdf
-    ? buildMoneyPdf({
+    ? buildBrandedPdf({
         business,
+        title,
         generated,
         cards: cards.map((c) => ({ label: c.label, value: money(c.value) })),
-        rows: rows.map((r) => ({ ...r, amount: `${r.amount > 0 && r.kind === "INVESTMENT" ? "+" : ""}${money(r.amount)}` })),
+        section: "History",
+        columns: [
+          { label: "Date", weight: 64 },
+          { label: "Type", weight: 62 },
+          { label: "Details", weight: 118 },
+          { label: "Note", weight: 112 },
+          { label: "By", weight: 75, muted: true },
+          { label: "Amount", weight: 84, align: "right" },
+        ],
+        rows: rows.map((r) => ({
+          cells: [r.date, KIND[r.kind]!.label, r.what, r.note, r.by, `${r.kind === "INVESTMENT" ? "+" : ""}${money(r.amount)}`],
+          tag: { col: 1, tone: KIND[r.kind]!.tone },
+          amountTone: amountTone(r.kind),
+        })),
+        empty,
         totals: totalRows.map((t) => ({ ...t, value: money(t.value) })),
       })
-    : buildMoneyXlsx({ business, currency, generated, cards, rows, totals: totalRows });
+    : buildBrandedXlsx({
+        business,
+        title,
+        generated,
+        sheetName: "History",
+        cards,
+        columns: [
+          { label: "Date", width: 14, kind: "muted" },
+          { label: "Type", width: 12 },
+          { label: "Details", width: 30 },
+          { label: "Note", width: 30 },
+          { label: "By", width: 18, kind: "muted" },
+          { label: `Amount (${currency})`, width: 20, kind: "money" },
+        ],
+        rows: rows.map((r) => ({
+          cells: [r.date, KIND[r.kind]!.label, r.what, r.note, r.by, r.amount],
+          tag: { col: 1, tone: KIND[r.kind]!.tone },
+          amountTone: amountTone(r.kind),
+        })),
+        empty,
+        totals: totalRows,
+      });
 
   await prisma.auditLog.create({
     data: {

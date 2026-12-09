@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Eye, Paperclip, Wallet } from "lucide-react";
+import { Eye, FileDown, FileSpreadsheet, Paperclip, Wallet } from "lucide-react";
 import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -62,6 +62,22 @@ export default async function ExpensesListPage({ searchParams }: { searchParams:
   const filtered = Boolean(p.q || categoryId || p.status || p.raw.from || p.raw.to);
   const nothingYet = !filtered && counts.length === 0;
 
+  // Exports follow the filters on screen.
+  const exportQs = new URLSearchParams(
+    Object.entries(p.raw).filter((e): e is [string, string] => Boolean(e[1]) && ["status", "q", "categoryId", "from", "to"].includes(e[0]))
+  ).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
+  const exports = (
+    <>
+      <a href={`/api/expenses/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+        <FileDown className="h-4 w-4" /> PDF
+      </a>
+      <a href={`/api/expenses/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+        <FileSpreadsheet className="h-4 w-4" /> Excel
+      </a>
+    </>
+  );
+
   const dialog = canCreate ? (
     <NewExpenseDialog
       key={p.raw.new === "1" ? "open" : "closed"}
@@ -76,7 +92,16 @@ export default async function ExpensesListPage({ searchParams }: { searchParams:
 
   return (
     <div>
-      <PageHeader title="Expenses" description="Rent, salary, transport, utilities and other costs. Only approved expenses count in profit and cash." actions={dialog} />
+      <PageHeader
+        title="Expenses"
+        description="Rent, salary, transport, utilities and other costs. Only approved expenses count in profit and cash."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {!nothingYet && exports}
+            {dialog}
+          </div>
+        }
+      />
 
       {nothingYet ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
