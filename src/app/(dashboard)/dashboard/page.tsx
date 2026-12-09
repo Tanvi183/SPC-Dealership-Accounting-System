@@ -1,6 +1,7 @@
 import { buyerLabel } from "@/lib/walk-in";
+import { PARTNERS_PAGE } from "@/lib/features";
 import Link from "next/link";
-import { AlertTriangle, Banknote, Package, ReceiptText, Truck, Users, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Banknote, Package, PiggyBank, Plus, ReceiptText, Truck, Users, Wallet } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -31,7 +32,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const r = range.range;
   const inRange = r ? { entryDate: { gte: r.start, lt: r.endExclusive } } : {};
 
-  const [currency, salesAgg, expenseAgg, cBal, sBal, cash, values, variants, trend, recent] =
+  const [currency, salesAgg, expenseAgg, cBal, sBal, cash, values, variants, trend, recent, invested] =
     await Promise.all([
       getCurrency(),
       prisma.sale.aggregate({ where: { status: "APPROVED", ...inRange }, _sum: { total: true, paidAmount: true }, _count: true }),
@@ -51,6 +52,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         take: 8,
         include: { customer: { select: { name: true, isWalkIn: true } } },
       }),
+      canCost
+        ? Promise.all([
+            prisma.moneyEntry.aggregate({ where: { type: "INVESTMENT" }, _sum: { amount: true } }),
+            prisma.partnerTransaction.aggregate({ where: { type: "CAPITAL_IN", status: "APPROVED" }, _sum: { amount: true } }),
+          ]).then(([a, b]) => dec(a._sum.amount ?? 0).plus(dec(b._sum.amount ?? 0)))
+        : Promise.resolve(null),
     ]);
 
   const company = canCost ? await getCompany() : null;
@@ -63,13 +70,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     canCost ? expenseSplit(r) : Promise.resolve([]),
     topDebtors(cBal),
     canCost ? purchasesBySupplier(r) : Promise.resolve([]),
-    canCost ? partnerStatements(r) : Promise.resolve(null),
+    canCost && PARTNERS_PAGE ? partnerStatements(r) : Promise.resolve(null),
     isAdmin ? recentActivity() : Promise.resolve([]),
     damagedStock(values),
   ]);
 
   const totalDue = sum([...cBal.values()].map((b) => (b.due.gt(0) ? b.due : ZERO)));
   const owingCustomers = [...cBal.values()].filter((b) => b.due.gt(0)).length;
+  const advance = companyInfo?.owed.isNegative() ? companyInfo.owed.negated() : null;
   const totalPayable = sBal ? sum([...sBal.values()].map((b) => (b.payable.gt(0) ? b.payable : ZERO))) : ZERO;
   const sellable = new Map(values.filter((v) => v.bucket === "SELLABLE").map((v) => [v.variantId, v]));
   const stockValue = sum(values.filter((v) => v.bucket === "SELLABLE").map((v) => v.value));
@@ -101,6 +109,34 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Link>
       )}
 
+      {invested && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+              <PiggyBank className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-xs font-medium text-emerald-800">Total investment</p>
+              <p className="text-xl font-semibold tabular-nums text-slate-900">{formatCurrency(invested, currency)}</p>
+            </div>
+          </div>
+          {isAdmin ? (
+            <div className="flex flex-wrap gap-2">
+              <Link href="/money#invest" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+                <Plus className="h-4 w-4" /> Add investment
+              </Link>
+              <Link href="/money#transfer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <ArrowRightLeft className="h-4 w-4" /> Cash to bank
+              </Link>
+            </div>
+          ) : (
+            <Link href="/money" className="text-sm font-semibold text-emerald-800 hover:underline">
+              View history
+            </Link>
+          )}
+        </div>
+      )}
+
       {cash && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {(["CASH", "BANK", "MOBILE"] as const).map((m) => {
@@ -110,17 +146,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 key={m}
                 label={MONEY_LABEL[m]}
                 value={formatCurrency(cash[m].balance, currency)}
-                hint={short ? "Paid out more than came in. Record partner capital" : "Money you have now"}
+                hint={short ? "More paid out than came in. Add investment" : "Money you have now"}
                 icon={<Banknote className="h-5 w-5" />}
                 tone={short ? "amber" : "emerald"}
-                href={short ? "/partners/transactions/new" : undefined}
+                href="/money"
               />
             );
           })}
           <StatCard
             label="Stock value"
             value={formatCurrency(stockValue, currency)}
-            hint={damagedValue.gt(0) ? `+ ${formatCurrency(damagedValue, currency)} damaged` : "Sellable stock, at cost"}
+            hint={damagedValue.gt(0) ? `+ ${formatCurrency(damagedValue, currency)} damaged` : "Sellable stock, at buying price"}
             icon={<Package className="h-5 w-5" />}
             tone="indigo"
             href="/stock"
@@ -134,9 +170,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <StatCard label="Customer dues" value={formatCurrency(totalDue, currency)} hint={`${owingCustomers} customers owe`} icon={<Users className="h-5 w-5" />} tone="sky" href="/customers?show=owing" />
         {sBal && (
           <StatCard
-            label="Payable to company"
-            value={formatCurrency(totalPayable, currency)}
-            hint={companyPct !== null ? `${companyPct}% of credit limit used` : "What we owe the company"}
+            label={advance ? "Advance with company" : "Payable to company"}
+            value={formatCurrency(advance ?? totalPayable, currency)}
+            hint={advance ? "Paid ahead; used up by the next deliveries" : companyPct !== null ? `${companyPct}% of credit limit used` : "What we owe the company"}
             icon={<Truck className="h-5 w-5" />}
             tone={companyPct !== null && companyPct >= 80 ? "amber" : undefined}
             href="/company"

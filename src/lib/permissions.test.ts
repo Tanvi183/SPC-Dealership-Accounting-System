@@ -67,7 +67,9 @@ describe("RBAC permissions matrix (Section 2 & 7)", () => {
     expect(getNavItemsForRole("MANAGER").find((i) => i.href === "/approvals")?.label).toBe("My Submissions");
 
     const shareholderHrefs = getNavItemsForRole("SHAREHOLDER").map((i) => i.href);
-    expect(shareholderHrefs).toContain("/partners");
+    // Partners & Profit is switched off (features.ts); Investment & Money replaces it.
+    expect(shareholderHrefs).not.toContain("/partners");
+    expect(shareholderHrefs).toContain("/money");
     expect(shareholderHrefs).not.toContain("/approvals");
     expect(shareholderHrefs).not.toContain("/audit-log");
     expect(shareholderHrefs).not.toContain("/users");

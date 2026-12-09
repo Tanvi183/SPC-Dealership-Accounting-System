@@ -13,7 +13,7 @@ export interface DateRange {
   endExclusive?: Date;
 }
 
-type Db = Pick<typeof prisma, "$queryRaw" | "sale" | "payment" | "saleReturn" | "stockIn" | "expense" | "partnerTransaction" | "customer" | "supplier" | "partner">;
+type Db = Pick<typeof prisma, "$queryRaw" | "sale" | "payment" | "saleReturn" | "stockIn" | "expense" | "partnerTransaction" | "customer" | "supplier" | "partner" | "moneyEntry">;
 
 function rangeWhere(range?: DateRange): { entryDate?: { gte?: Date; lt?: Date } } {
   if (!range?.start && !range?.endExclusive) return {};
@@ -206,7 +206,7 @@ export type CashBalances = Record<PaymentMethod, { inflow: Decimal; outflow: Dec
  */
 export async function cashBalances(range?: DateRange, db: Db = prisma): Promise<CashBalances> {
   const w = { status: APPROVED, ...rangeWhere(range) };
-  const [sales, custPay, suppPay, stockIns, expenses, refunds, partnerTx] = await Promise.all([
+  const [sales, custPay, suppPay, stockIns, expenses, refunds, partnerTx, moneyIn, moneyOut] = await Promise.all([
     db.sale.groupBy({ by: ["paymentMethod"], where: w, _sum: { paidAmount: true } }),
     db.payment.groupBy({ by: ["method"], where: { ...w, type: "CUSTOMER_IN" }, _sum: { amount: true } }),
     db.payment.groupBy({ by: ["method"], where: { ...w, type: "SUPPLIER_OUT" }, _sum: { amount: true } }),
@@ -214,6 +214,9 @@ export async function cashBalances(range?: DateRange, db: Db = prisma): Promise<
     db.expense.groupBy({ by: ["method"], where: w, _sum: { amount: true } }),
     db.saleReturn.groupBy({ by: ["paymentMethod"], where: { ...w, refundType: "CASH_REFUND" }, _sum: { refundAmount: true } }),
     db.partnerTransaction.groupBy({ by: ["method", "type"], where: w, _sum: { amount: true } }),
+    // Money book (investments and transfers) has no approval step.
+    db.moneyEntry.groupBy({ by: ["toMethod"], where: rangeWhere(range), _sum: { amount: true } }),
+    db.moneyEntry.groupBy({ by: ["fromMethod"], where: { ...rangeWhere(range), type: "TRANSFER" }, _sum: { amount: true } }),
   ]);
 
   const result = {} as CashBalances;
@@ -222,6 +225,7 @@ export async function cashBalances(range?: DateRange, db: Db = prisma): Promise<
       d(sales.find((s) => s.paymentMethod === m)?._sum.paidAmount),
       d(custPay.find((p) => p.method === m)?._sum.amount),
       d(partnerTx.find((p) => p.method === m && p.type === "CAPITAL_IN")?._sum.amount),
+      d(moneyIn.find((e) => e.toMethod === m)?._sum.amount),
     ]);
     const stockIn = stockIns.find((s) => s.paymentMethod === m)?._sum;
     const outflow = sum([
@@ -231,6 +235,7 @@ export async function cashBalances(range?: DateRange, db: Db = prisma): Promise<
       d(expenses.find((e) => e.method === m)?._sum.amount),
       d(refunds.find((r) => r.paymentMethod === m)?._sum.refundAmount),
       ...partnerTx.filter((p) => p.method === m && p.type !== "CAPITAL_IN").map((p) => d(p._sum.amount)),
+      d(moneyOut.find((e) => e.fromMethod === m)?._sum.amount),
     ]);
     result[m] = { inflow, outflow, balance: roundMoney(inflow.minus(outflow)) };
   }

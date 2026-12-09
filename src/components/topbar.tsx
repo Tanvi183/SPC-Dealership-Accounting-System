@@ -20,7 +20,7 @@ export interface TopbarNavGroup {
   items: TopbarNavItem[];
 }
 
-const ROLE_LABEL: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", SHAREHOLDER: "Partner" };
+const ROLE_LABEL: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", SHAREHOLDER: "Shareholder" };
 const ROLE_BADGE: Record<Role, string> = {
   ADMIN: "bg-slate-900 text-white",
   MANAGER: "bg-emerald-100 text-emerald-800",

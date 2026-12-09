@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { PARTNERS_PAGE } from "@/lib/features";
 import { Plus } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -17,6 +19,7 @@ import { PartnerEditor } from "./partner-editor";
 
 export default async function PartnersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await requirePagePermission("partners:view");
+  if (!PARTNERS_PAGE) redirect("/money");
   const range = await readReportRange(await searchParams, "all");
   const canManage = hasPermission(session.user.role, "partners:manage");
   const [statements, partners, txns, shareholders, currency] = await Promise.all([

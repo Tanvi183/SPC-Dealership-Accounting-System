@@ -1,4 +1,5 @@
 import type { Role } from "@prisma/client";
+import { PARTNERS_PAGE } from "@/lib/features";
 
 export type Permission =
   | "users:manage"
@@ -114,6 +115,7 @@ export const DASHBOARD_NAV_ITEMS: NavItemConfig[] = [
   { href: "/customers", label: "Customers & Dues", icon: "Users", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/returns", label: "Returns", icon: "RotateCcw", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/stock-adjustments", label: "Adjustments", icon: "SlidersHorizontal", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
+  { href: "/money", label: "Investment & Money", icon: "PiggyBank", roles: ["ADMIN", "SHAREHOLDER"] },
   { href: "/payments", label: "Payments", icon: "Banknote", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/stock", label: "Stock & Ledger", icon: "Warehouse", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/expenses", label: "Expenses", icon: "Wallet", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
@@ -142,7 +144,7 @@ export function homePathFor(role: Role | undefined | null): string {
 }
 
 export function getNavItemsForRole(role: Role): Array<{ href: string; label: string; icon: string }> {
-  return DASHBOARD_NAV_ITEMS.filter((item) => item.roles.includes(role)).map((item) => ({
+  return DASHBOARD_NAV_ITEMS.filter((item) => item.roles.includes(role) && (PARTNERS_PAGE || item.href !== "/partners")).map((item) => ({
     href: item.href,
     label: role === "MANAGER" && item.managerLabel ? item.managerLabel : item.label,
     icon: item.icon,

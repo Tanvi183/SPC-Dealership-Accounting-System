@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/permissions";
 import { ZERO, dec, sum } from "@/lib/money";
 import { toBusinessDateKey } from "@/lib/business-time";
 import { getBusinessTimeZone } from "@/lib/settings";
+import { PARTNERS_PAGE } from "@/lib/features";
 import { cashBalances, customerBalances, partnerStatements, profitAndLoss, stockValues, supplierBalances, type DateRange } from "@/lib/finance";
 import { PAYMENT_METHOD_LABEL } from "@/lib/entries/lines";
 import { invoiceDues } from "@/lib/balances";
@@ -54,7 +55,9 @@ export function isReportKey(k: string): k is ReportKey {
 export function reportsFor(role: Role): ReportKey[] {
   const full = hasPermission(role, "reports:export_full");
   const limited = hasPermission(role, "reports:export_limited");
-  return (Object.keys(REPORTS) as ReportKey[]).filter((k) => (REPORTS[k].full ? full : full || limited));
+  return (Object.keys(REPORTS) as ReportKey[])
+    .filter((k) => PARTNERS_PAGE || k !== "partner-statement")
+    .filter((k) => (REPORTS[k].full ? full : full || limited));
 }
 
 const n = (v: { toNumber(): number } | null | undefined) => (v ? Number(v.toNumber().toFixed(2)) : 0);

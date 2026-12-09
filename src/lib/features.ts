@@ -6,3 +6,10 @@
  * sales already saved still show, print and can be returned as before.
  */
 export const RETAIL_SALES = false;
+
+/**
+ * PARTNERS_PAGE: Partners & Profit (profit split by share %, capital and withdrawals). Off: the
+ * partners work this out themselves. Hidden from the sidebar, dashboard and reports. Investment is
+ * recorded on the Investment & Money page instead.
+ */
+export const PARTNERS_PAGE = false;

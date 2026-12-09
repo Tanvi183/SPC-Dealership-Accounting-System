@@ -111,6 +111,7 @@ model User {
   paymentApproved          Payment[]            @relation("PaymentApprovedBy")
   paymentCancelled         Payment[]            @relation("PaymentCancelledBy")
   partnerTxnCreated        PartnerTransaction[] @relation("PartnerTxnCreatedBy")
+  moneyEntriesCreated      MoneyEntry[]
   partnerTxnApproved       PartnerTransaction[] @relation("PartnerTxnApprovedBy")
   partnerTxnCancelled      PartnerTransaction[] @relation("PartnerTxnCancelledBy")
 
@@ -879,6 +880,34 @@ model Partner {
   transactions PartnerTransaction[]
 
   @@map("partners")
+}
+
+enum MoneyEntryType {
+  // New money put into the business (e.g. starting capital into the bank).
+  INVESTMENT
+  // Moving money between cash, bank and mobile banking (e.g. depositing cash into the bank).
+  TRANSFER
+}
+
+// Investments and transfers. Admin-only and effective at once (no approval step).
+model MoneyEntry {
+  id          String         @id @default(cuid())
+  type        MoneyEntryType
+  amount      Decimal        @db.Decimal(14, 2)
+  // Where the money leaves (TRANSFER only).
+  fromMethod  PaymentMethod? @map("from_method")
+  // Where the money arrives.
+  toMethod    PaymentMethod  @map("to_method")
+  // Business date (Asia/Dhaka).
+  entryDate   DateTime       @map("entry_date")
+  note        String?
+  createdById String         @map("created_by")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([entryDate])
+  @@map("money_entries")
 }
 
 model PartnerTransaction {

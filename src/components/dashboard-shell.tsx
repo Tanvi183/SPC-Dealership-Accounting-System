@@ -35,7 +35,7 @@ interface DashboardShellProps {
 const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "Admin",
   MANAGER: "Manager",
-  SHAREHOLDER: "Partner",
+  SHAREHOLDER: "Shareholder",
 };
 
 const ROLE_BADGE_STYLES: Record<Role, string> = {
@@ -48,7 +48,7 @@ const ROLE_BADGE_STYLES: Record<Role, string> = {
 const NAV_GROUPS: Array<{ label: string | null; hrefs: string[] }> = [
   { label: null, hrefs: ["/stock-lookup", "/dashboard"] },
   { label: "Catalog & stock", hrefs: ["/products", "/stock-in", "/stock", "/stock-adjustments", "/returns"] },
-  { label: "Sales & money", hrefs: ["/sales", "/discounts", "/customers", "/payments", "/company", "/suppliers", "/expenses", "/partners"] },
+  { label: "Sales & money", hrefs: ["/sales", "/discounts", "/money", "/customers", "/payments", "/company", "/suppliers", "/expenses", "/partners"] },
   { label: "Control", hrefs: ["/approvals", "/reports", "/month-closing", "/audit-log", "/sync", "/users"] },
 ];
 
