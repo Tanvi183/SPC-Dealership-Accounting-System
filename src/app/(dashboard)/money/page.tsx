@@ -1,4 +1,5 @@
-import { Banknote, PiggyBank } from "lucide-react";
+import Link from "next/link";
+import { Archive, Banknote, PiggyBank } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -63,7 +64,14 @@ export default async function MoneyPage() {
         </div>
       )}
 
-      <Card title="History">
+      <Card
+        title="History"
+        actions={
+          <Link href="/archive?kind=MoneyEntry" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <Archive className="h-4 w-4" /> Deleted entries (Archive)
+          </Link>
+        }
+      >
         <Table
           head={
             <tr>
