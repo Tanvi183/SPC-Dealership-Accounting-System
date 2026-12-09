@@ -45,6 +45,21 @@ export const XS = {
   advanceLabel: 20,
   heading: 21,
   textMuted: 22,
+  // Branded (teal) styles for the Investment & Money export.
+  band: 23,
+  bandMuted: 24,
+  brandHead: 25,
+  brandHeadRight: 26,
+  cardLabel: 27,
+  cardValue: 28,
+  tagAdded: 29,
+  tagDeducted: 30,
+  tagMoved: 31,
+  moneyGreen: 32,
+  moneyRed: 33,
+  moneyInk: 34,
+  brandTotalLabel: 35,
+  brandTotalMoney: 36,
 } as const;
 
 const CRC_TABLE = (() => {
@@ -190,9 +205,13 @@ const xf = (numFmt: number, fontId: number, fillId: number, borderId: number, al
   `<xf numFmtId="${numFmt}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${align ? ` applyAlignment="1"><alignment horizontal="${align}" vertical="center"/></xf>` : "/>"}`;
 
 // fonts: 0 normal, 1 bold, 2 title, 3 muted, 4 bold white, 5 bold 12, 6 bold green, 7 bold amber
-const FONTS = [font(), font({ b: true }), font({ b: true, sz: 16, color: "1E1B4B" }), font({ sz: 10, color: "6B7280" }), font({ b: true, color: "FFFFFF" }), font({ b: true, sz: 12, color: "111827" }), font({ b: true, sz: 12, color: "047857" }), font({ b: true, sz: 12, color: "B45309" })];
+const FONTS = [font(), font({ b: true }), font({ b: true, sz: 16, color: "1E1B4B" }), font({ sz: 10, color: "6B7280" }), font({ b: true, color: "FFFFFF" }), font({ b: true, sz: 12, color: "111827" }), font({ b: true, sz: 12, color: "047857" }), font({ b: true, sz: 12, color: "B45309" }),
+  // 8 white title, 9 bold green, 10 bold red, 11 bold indigo, 12 small muted bold, 13 bold 14, 14 light teal
+  font({ b: true, sz: 16, color: "FFFFFF" }), font({ b: true, color: "047857" }), font({ b: true, color: "B91C1C" }), font({ b: true, color: "4338CA" }), font({ b: true, sz: 9, color: "6B7280" }), font({ b: true, sz: 14, color: "111827" }), font({ sz: 10, color: "CCE3E7" })];
 // fills: 0 none, 1 gray125, 2 dark, 3 light gray, 4 indigo tint, 5 green tint, 6 amber tint
-const FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', fill("1F2937"), fill("F3F4F6"), fill("EEF2FF"), fill("ECFDF5"), fill("FFFBEB")];
+const FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', fill("1F2937"), fill("F3F4F6"), fill("EEF2FF"), fill("ECFDF5"), fill("FFFBEB"),
+  // 7 brand teal, 8 teal tint, 9 green tag, 10 red tag, 11 indigo tag
+  fill("0F4C5C"), fill("EAF4F5"), fill("DCFCE7"), fill("FEE2E2"), fill("E0E7FF")];
 // borders: 0 none, 1 thin bottom, 2 thin top + double bottom
 const BORDERS = [
   "<border><left/><right/><top/><bottom/><diagonal/></border>",
@@ -211,6 +230,11 @@ const XFS = [
   xf(0, 3, 0, 0), xf(164, 1, 0, 0, "right"), xf(0, 1, 0, 0, "right"),
   xf(164, 7, 6, 0, "right"), xf(164, 6, 5, 0, "right"), xf(0, 7, 6, 0), xf(0, 6, 5, 0),
   xf(0, 5, 0, 0), xf(0, 3, 0, 1),
+  xf(0, 8, 7, 0, "left"), xf(0, 14, 7, 0, "left"), xf(0, 4, 7, 0, "left"), xf(0, 4, 7, 0, "right"),
+  xf(0, 12, 8, 0, "left"), xf(164, 13, 8, 0, "left"),
+  xf(0, 9, 9, 1, "center"), xf(0, 10, 10, 1, "center"), xf(0, 11, 11, 1, "center"),
+  xf(164, 9, 0, 1), xf(164, 10, 0, 1), xf(164, 1, 0, 1),
+  xf(0, 1, 8, 2), xf(164, 1, 8, 2),
 ];
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${NUMFMTS}<fonts count="${FONTS.length}">${FONTS.join("")}</fonts><fills count="${FILLS.length}">${FILLS.join("")}</fills><borders count="${BORDERS.length}">${BORDERS.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${XFS.length}">${XFS.join("")}</cellXfs></styleSheet>`;
 

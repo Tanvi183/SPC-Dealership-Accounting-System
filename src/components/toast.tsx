@@ -13,7 +13,7 @@ type Show = (text: string, tone?: ToastTone) => void;
 
 const ToastContext = createContext<Show | null>(null);
 
-/** Small messages in the corner that close by themselves. Use `const toast = useToast(); toast("Saved")`. */
+/** Small messages in the top-right corner (below the top bar) that close by themselves. Use `const toast = useToast(); toast("Saved")`. */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const next = useRef(1);
@@ -31,7 +31,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[80] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
+      <div className="pointer-events-none fixed right-4 top-20 z-[80] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
         {toasts.map((t) => (
           <div
             key={t.id}
