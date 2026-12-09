@@ -18,6 +18,10 @@ export interface Sheet {
   merges?: string[];
   /** Rows above this (1-based row number of the first scrolling row) stay frozen. Default 2. */
   freezeAt?: number;
+  /** Row heights in points, by 0-based row index (undefined = Excel default). */
+  heights?: Array<number | undefined>;
+  /** Print landscape, fitted to one page wide. */
+  landscape?: boolean;
 }
 
 /** Style ids for styled sheets (see styles.xml below). */
@@ -63,6 +67,25 @@ export const XS = {
   tagAmber: 37,
   tagSlate: 38,
   moneyMuted: 39,
+  // Branded report layout (cards, section heading, striped rows, totals box).
+  bandRight: 40,
+  sectionTitle: 41,
+  sectionMeta: 42,
+  cardBoxLabel: 43,
+  cardBoxMoney: 44,
+  cardBoxText: 45,
+  totLabel: 46,
+  totValue: 47,
+  totLabelStrong: 48,
+  totValueStrong: 49,
+  /** Table body styles; add 1 for the striped (zebra) row version. */
+  rowText: 50,
+  rowMuted: 52,
+  rowBold: 54,
+  rowMoneyInk: 56,
+  rowMoneyGreen: 58,
+  rowMoneyRed: 60,
+  rowMoneyMuted: 62,
 } as const;
 
 const CRC_TABLE = (() => {
@@ -191,7 +214,8 @@ function sheetXml(sheet: Sheet): string {
           return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${esc(text)}</t></is></c>`;
         })
         .join("");
-      return `<row r="${r + 1}">${cells}</row>`;
+      const ht = sheet.heights?.[r];
+      return `<row r="${r + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ""}>${cells}</row>`;
     })
     .join("");
   const freeze = sheet.freezeAt ?? 2;
@@ -199,13 +223,28 @@ function sheetXml(sheet: Sheet): string {
   const grid = sheet.styled ? ' showGridLines="0"' : "";
   const cols = sheet.cols?.length ? `<cols>${sheet.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` : "";
   const merges = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${grid}>${pane}</sheetView></sheetViews>${cols}<sheetData>${body}</sheetData>${merges}</worksheet>`;
+  const pr = sheet.landscape ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : "";
+  const print = sheet.landscape
+    ? '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
+    : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${pr}<sheetViews><sheetView workbookViewId="0"${grid}>${pane}</sheetView></sheetViews>${cols}<sheetData>${body}</sheetData>${merges}${print}</worksheet>`;
 }
 
 const fill = (rgb: string) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${rgb}"/><bgColor indexed="64"/></patternFill></fill>`;
 const font = (o: { b?: boolean; sz?: number; color?: string } = {}) => `<font>${o.b ? "<b/>" : ""}<sz val="${o.sz ?? 11}"/>${o.color ? `<color rgb="FF${o.color}"/>` : ""}<name val="Calibri"/></font>`;
-const xf = (numFmt: number, fontId: number, fillId: number, borderId: number, align?: "left" | "right" | "center") =>
-  `<xf numFmtId="${numFmt}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${align ? ` applyAlignment="1"><alignment horizontal="${align}" vertical="center"/></xf>` : "/>"}`;
+const xf = (
+  numFmt: number,
+  fontId: number,
+  fillId: number,
+  borderId: number,
+  align?: "left" | "right" | "center",
+  o: { v?: "top" | "center" | "bottom"; wrap?: boolean; indent?: number } = {}
+) =>
+  `<xf numFmtId="${numFmt}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${
+    align
+      ? ` applyAlignment="1"><alignment horizontal="${align}" vertical="${o.v ?? "center"}"${o.wrap ? ' wrapText="1"' : ""}${o.indent ? ` indent="${o.indent}"` : ""}/></xf>`
+      : "/>"
+  }`;
 
 // fonts: 0 normal, 1 bold, 2 title, 3 muted, 4 bold white, 5 bold 12, 6 bold green, 7 bold amber
 const FONTS = [font(), font({ b: true }), font({ b: true, sz: 16, color: "1E1B4B" }), font({ sz: 10, color: "6B7280" }), font({ b: true, color: "FFFFFF" }), font({ b: true, sz: 12, color: "111827" }), font({ b: true, sz: 12, color: "047857" }), font({ b: true, sz: 12, color: "B45309" }),
@@ -218,12 +257,20 @@ const FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><pattern
   // 7 brand teal, 8 teal tint, 9 green tag, 10 red tag, 11 indigo tag
   fill("0F4C5C"), fill("EAF4F5"), fill("DCFCE7"), fill("FEE2E2"), fill("E0E7FF"),
   // 12 amber tag, 13 slate tag
-  fill("FEF3C7"), fill("F1F5F9")];
+  fill("FEF3C7"), fill("F1F5F9"),
+  // 14 zebra stripe
+  fill("F7FAFB")];
 // borders: 0 none, 1 thin bottom, 2 thin top + double bottom
 const BORDERS = [
   "<border><left/><right/><top/><bottom/><diagonal/></border>",
   '<border><left/><right/><top/><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border>',
   '<border><left/><right/><top style="thin"><color rgb="FF374151"/></top><bottom style="double"><color rgb="FF374151"/></bottom><diagonal/></border>',
+  // 3 summary card: teal accent bar on the left, white gap on the right
+  '<border><left style="thick"><color rgb="FF0F4C5C"/></left><right style="thick"><color rgb="FFFFFFFF"/></right><top/><bottom/><diagonal/></border>',
+  // 4 totals box top rule
+  '<border><left/><right/><top style="medium"><color rgb="FF0F4C5C"/></top><bottom style="thin"><color rgb="FFD5E3E6"/></bottom><diagonal/></border>',
+  // 5 totals box row divider
+  '<border><left/><right/><top/><bottom style="thin"><color rgb="FFD5E3E6"/></bottom><diagonal/></border>',
 ];
 // 164 money, 165 balance (negative shown as an advance)
 const NUMFMTS = '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.00;#,##0.00&quot; advance&quot;;0.00"/></numFmts>';
@@ -237,12 +284,22 @@ const XFS = [
   xf(0, 3, 0, 0), xf(164, 1, 0, 0, "right"), xf(0, 1, 0, 0, "right"),
   xf(164, 7, 6, 0, "right"), xf(164, 6, 5, 0, "right"), xf(0, 7, 6, 0), xf(0, 6, 5, 0),
   xf(0, 5, 0, 0), xf(0, 3, 0, 1),
-  xf(0, 8, 7, 0, "left"), xf(0, 14, 7, 0, "left"), xf(0, 4, 7, 0, "left"), xf(0, 4, 7, 0, "right"),
+  xf(0, 8, 7, 0, "left", { indent: 1 }), xf(0, 14, 7, 0, "left", { indent: 1 }), xf(0, 4, 7, 0, "left", { indent: 1 }), xf(0, 4, 7, 0, "right", { indent: 1 }),
   xf(0, 12, 8, 0, "left"), xf(164, 13, 8, 0, "left"),
   xf(0, 9, 9, 1, "center"), xf(0, 10, 10, 1, "center"), xf(0, 11, 11, 1, "center"),
   xf(164, 9, 0, 1), xf(164, 10, 0, 1), xf(164, 1, 0, 1),
   xf(0, 1, 8, 2), xf(164, 1, 8, 2),
   xf(0, 15, 12, 1, "center"), xf(0, 16, 13, 1, "center"), xf(164, 16, 0, 1),
+  // 40 band right, 41 section title, 42 section meta
+  xf(0, 14, 7, 0, "right", { indent: 1 }), xf(0, 5, 0, 0, "left", { v: "bottom" }), xf(0, 3, 0, 0, "right", { v: "bottom" }),
+  // 43-45 summary cards
+  xf(0, 12, 8, 3, "left", { v: "bottom", indent: 1 }), xf(164, 13, 8, 3, "left", { v: "top", indent: 1 }), xf(0, 13, 8, 3, "left", { v: "top", indent: 1 }),
+  // 46-49 totals box
+  xf(0, 3, 8, 5, "left", { indent: 1 }), xf(164, 1, 8, 5, "right", { indent: 1 }), xf(0, 5, 8, 4, "left", { indent: 1 }), xf(164, 5, 8, 4, "right", { indent: 1 }),
+  // 50-63 table body: [plain, striped] for text, muted, bold, money ink/green/red/muted
+  ...([[0, 0], [0, 3], [0, 1], [164, 1], [164, 9], [164, 10], [164, 16]] as const).flatMap(([fmt, fnt]) =>
+    [0, 14].map((fl) => xf(fmt, fnt, fl, 1, fmt ? "right" : "left", fmt ? { indent: 1 } : { wrap: true, indent: 1 }))
+  ),
 ];
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${NUMFMTS}<fonts count="${FONTS.length}">${FONTS.join("")}</fonts><fills count="${FILLS.length}">${FILLS.join("")}</fills><borders count="${BORDERS.length}">${BORDERS.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${XFS.length}">${XFS.join("")}</cellXfs></styleSheet>`;
 

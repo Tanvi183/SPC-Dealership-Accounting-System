@@ -97,10 +97,11 @@ export async function GET(req: NextRequest) {
         title,
         generated,
         sheetName: "History",
+        section: "History",
         cards,
         columns: [
           { label: "Date", width: 14, kind: "muted" },
-          { label: "Type", width: 12 },
+          { label: "Type", width: 13 },
           { label: "Details", width: 30 },
           { label: "Note", width: 30 },
           { label: "By", width: 18, kind: "muted" },
