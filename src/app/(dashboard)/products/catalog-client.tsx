@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ConfirmDialog, useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import {
@@ -43,6 +43,7 @@ import {
 } from "./actions";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { inputCls } from "@/components/entries/form-kit";
+import { useToast } from "@/components/toast";
 import { SqftBadge, atLowStock, piecesToSqft, usesSqft } from "@/components/sqft-badge";
 import {
   priceIn,
@@ -102,7 +103,7 @@ export function CatalogClient({
   const [open, setOpen] = useState<Set<string>>(() => new Set(categories[0]?.products[0] ? [categories[0].products[0].id] : []));
   const [unit, setUnit] = useState<PriceUnit>("PIECE");
   const [modal, setModal] = useState<ModalState>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const confirm = useConfirm();
   const [archiveError, setArchiveError] = useState<string | null>(null);
 
@@ -144,7 +145,7 @@ export function CatalogClient({
           return res.error ?? "Could not save.";
         }
         setModal(null);
-        setNotice(done);
+        toast(done);
         router.refresh();
         return null;
       })
@@ -294,8 +295,6 @@ export function CatalogClient({
 
       {/* ---------------- Products ---------------- */}
       <section className="min-w-0 space-y-4">
-        {notice && <Toast message={notice} onClose={() => setNotice(null)} />}
-
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1">
@@ -693,33 +692,6 @@ function EmptyState({
           <Plus className="h-4 w-4" /> {action.label}
         </button>
       )}
-    </div>
-  );
-}
-
-/** A message that floats in the corner and goes away by itself after a few seconds. */
-function Toast({ message, onClose }: { message: string; onClose: () => void }) {
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
-  useEffect(() => {
-    const t = setTimeout(() => closeRef.current(), 4500);
-    return () => clearTimeout(t);
-  }, [message]);
-  return (
-    <div className="pointer-events-none fixed inset-x-0 top-4 z-[60] flex justify-center px-4">
-      <div
-        role="status"
-        aria-live="polite"
-        className="pointer-events-auto flex max-w-md items-start gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-lg"
-      >
-        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">✓</span>
-        <span className="flex-1">{message}</span>
-        <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700">
-          ✕
-        </button>
-      </div>
     </div>
   );
 }

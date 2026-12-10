@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { UNNAMED_BUYER } from "@/lib/walk-in";
 import { RETAIL_SALES } from "@/lib/features";
-import { Banknote, FileText, Plus, ReceiptText, Undo2 } from "lucide-react";
+import { Banknote, FileDown, FileSpreadsheet, FileText, Plus, ReceiptText, Undo2 } from "lucide-react";
 import type { EntryStatus, Prisma, RefundType } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -99,6 +99,10 @@ export default async function ReturnsListPage({ searchParams }: { searchParams: 
   const pending = counts.find((c) => c.status === ("PENDING" as EntryStatus))?._count ?? 0;
   const filtered = Boolean(p.q || p.status || refund || p.raw.from || p.raw.to);
   const nothingYet = !filtered && counts.length === 0;
+  const exportQs = new URLSearchParams(
+    Object.entries(p.raw).filter((e): e is [string, string] => Boolean(e[1]) && ["status", "q", "refund", "from", "to"].includes(e[0]))
+  ).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
   return (
     <div>
@@ -106,10 +110,24 @@ export default async function ReturnsListPage({ searchParams }: { searchParams: 
         title="Product Returns"
         description="Returns are linked to an approved invoice. Good items go back to sellable stock, damaged items to damaged stock."
         actions={
-          canCreate ? (
-            <LinkButton href="/returns/new">
-              <Plus className="h-4 w-4" /> New return
-            </LinkButton>
+          canCreate || !nothingYet ? (
+            <div className="flex flex-wrap gap-2">
+              {!nothingYet && (
+                <>
+                  <a href={`/api/returns/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+                    <FileDown className="h-4 w-4" /> PDF
+                  </a>
+                  <a href={`/api/returns/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+                    <FileSpreadsheet className="h-4 w-4" /> Excel
+                  </a>
+                </>
+              )}
+              {canCreate && (
+                <LinkButton href="/returns/new">
+                  <Plus className="h-4 w-4" /> New return
+                </LinkButton>
+              )}
+            </div>
           ) : undefined
         }
       />

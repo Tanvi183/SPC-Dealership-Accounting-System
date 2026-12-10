@@ -211,6 +211,9 @@ export function ItemModal({
   const [selling, setSelling] = useState("");
   const [basis, setBasis] = useState<PriceBasis>(item?.priceBasis ?? seed?.priceBasis ?? "PIECE");
   const sqftBox = Number(sqft) > 0 && perBox > 0 ? Number((Number(sqft) * perBox).toFixed(4)) : 0;
+  // The low stock alert is in sq ft, so setting one needs the coverage (see lib/ledger lowStockUnit).
+  const [lowLevel, setLowLevel] = useState<string>(String(seed?.lowStockLevel ?? 50));
+  const needsCoverage = Number(lowLevel) > 0;
   const sellingNum = Number(selling);
   const perPieceSqft = Number(sqft) > 0 ? Number(sqft) : 0;
   const unitWord = basis === "SQFT" ? "sq ft" : "piece";
@@ -284,13 +287,15 @@ export function ItemModal({
               className={inputCls}
             />
           </Field>
-          <Field label={`Coverage (sq ft per piece)${basis === "SQFT" ? " *" : ""}`} hint={basis === "SQFT" ? "Needed: prices are per sq ft." : "Leave blank if not measured."}>
-            <input type="number" step="any" min="0" required={basis === "SQFT"} value={sqft} onChange={(e) => setSqft(e.target.value)} placeholder="e.g. 2.5" className={inputCls} />
+          <Field
+            label={`Coverage (sq ft per piece)${basis === "SQFT" || needsCoverage ? " *" : ""}`}
+            hint={basis === "SQFT" ? "Needed: prices are per sq ft." : needsCoverage ? "Needed for the low stock alert in sq ft." : "Leave blank if not measured."}
+          >
+            <input type="number" step="any" min="0" required={basis === "SQFT" || needsCoverage} value={sqft} onChange={(e) => setSqft(e.target.value)} placeholder="e.g. 2.5" className={inputCls} />
             <input type="hidden" name="sqftPerBox" value={sqftBox || ""} />
           </Field>
-          {/* In sq ft once the product has a coverage figure, else in pieces (see lowStockUnit). */}
-          <Field label={`Low stock alert (${sqftBox > 0 ? "sq ft" : "pieces"})`} hint={sqftBox > 0 ? "Warn when stock falls to this many sq ft." : "Warn when stock falls to this many pieces."}>
-            <input name="lowStockLevel" type="number" step={sqftBox > 0 ? "any" : "1"} min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
+          <Field label="Low stock alert (sq ft)" hint={sqftBox > 0 ? `Warn when stock falls to this many sq ft (about ${Math.ceil((Number(lowLevel) || 0) / Number(sqft))} pcs).` : "Warn when stock falls to this many sq ft. Needs the coverage."}>
+            <input name="lowStockLevel" type="number" step="any" min="0" value={lowLevel} onChange={(e) => setLowLevel(e.target.value)} className={inputCls} />
           </Field>
         </div>
 
@@ -475,6 +480,9 @@ export function VariantModal({
     seed && seed.sqftPerBox !== 1 && seed.unitsPerBox > 0 ? String(Number((seed.sqftPerBox / seed.unitsPerBox).toFixed(4))) : ""
   );
   const sqftBox = Number(sqft) > 0 && perBox > 0 ? Number((Number(sqft) * perBox).toFixed(4)) : 0;
+  // The low stock alert is in sq ft, so setting one needs the coverage (see lib/ledger lowStockUnit).
+  const [lowLevel, setLowLevel] = useState<string>(String(seed?.lowStockLevel ?? 50));
+  const needsCoverage = Number(lowLevel) > 0;
   const [selling, setSelling] = useState<string>(variant || template ? String((variant ?? template)!.sellingPrice) : "");
   const [attrs, setAttrs] = useState<Record<string, string>>(() => {
     if (variant) return { ...variant.attributes };
@@ -555,11 +563,15 @@ export function VariantModal({
               className={inputCls}
             />
           </Field>
-          <Field label="Coverage (sq ft per piece)" hint="How many sq ft one piece covers. Leave blank if not measured.">
+          <Field
+            label={`Coverage (sq ft per piece)${needsCoverage ? " *" : ""}`}
+            hint={needsCoverage ? "How many sq ft one piece covers. Needed for the low stock alert." : "How many sq ft one piece covers. Leave blank if not measured."}
+          >
             <input
               type="number"
               step="any"
               min="0"
+              required={needsCoverage}
               value={sqft}
               onChange={(e) => setSqft(e.target.value)}
               placeholder="e.g. 1.96"
@@ -567,9 +579,8 @@ export function VariantModal({
             />
             <input type="hidden" name="sqftPerBox" value={sqftBox || ""} />
           </Field>
-          {/* In sq ft once the product has a coverage figure, else in pieces (see lowStockUnit). */}
-          <Field label={`Low stock alert (${sqftBox > 0 ? "sq ft" : "pieces"})`} hint={sqftBox > 0 ? "Warn when stock falls to this many sq ft." : "Warn when stock falls to this many pieces."}>
-            <input name="lowStockLevel" type="number" step={sqftBox > 0 ? "any" : "1"} min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
+          <Field label="Low stock alert (sq ft)" hint={sqftBox > 0 ? `Warn when stock falls to this many sq ft (about ${Math.ceil((Number(lowLevel) || 0) / Number(sqft))} pcs).` : "Warn when stock falls to this many sq ft. Needs the coverage."}>
+            <input name="lowStockLevel" type="number" step="any" min="0" value={lowLevel} onChange={(e) => setLowLevel(e.target.value)} className={inputCls} />
           </Field>
         </div>
 

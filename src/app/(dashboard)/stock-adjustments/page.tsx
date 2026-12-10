@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PackagePlus, Plus, SlidersHorizontal } from "lucide-react";
+import { FileDown, FileSpreadsheet, PackagePlus, Plus, SlidersHorizontal } from "lucide-react";
 import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -88,6 +88,10 @@ export default async function AdjustmentsListPage({ searchParams }: { searchPara
   const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);
   const filtered = Boolean(p.q || p.status || type || p.raw.from || p.raw.to);
   const nothingYet = !filtered && counts.length === 0;
+  const exportQs = new URLSearchParams(
+    Object.entries(p.raw).filter((e): e is [string, string] => Boolean(e[1]) && ["status", "q", "type", "from", "to"].includes(e[0]))
+  ).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
   const withSqft = (pcs: Decimal, sqft: Decimal, has: boolean) => `${num(pcs)} pcs${has && sqft.gt(0) ? ` · ${num(sqft)} sq ft` : ""}`;
 
   return (
@@ -96,14 +100,28 @@ export default async function AdjustmentsListPage({ searchParams }: { searchPara
         title="Stock Adjustments"
         description="Breakage, count corrections, moves to damaged stock and opening stock. Every entry needs a reason and approval."
         actions={
-          canCreate ? (
+          canCreate || !nothingYet ? (
             <div className="flex flex-wrap gap-2">
-              <LinkButton href="/stock-adjustments/new?opening=1" variant="secondary">
-                <PackagePlus className="h-4 w-4" /> Enter opening stock
-              </LinkButton>
-              <LinkButton href="/stock-adjustments/new">
-                <Plus className="h-4 w-4" /> New adjustment
-              </LinkButton>
+              {!nothingYet && (
+                <>
+                  <a href={`/api/stock-adjustments/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+                    <FileDown className="h-4 w-4" /> PDF
+                  </a>
+                  <a href={`/api/stock-adjustments/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+                    <FileSpreadsheet className="h-4 w-4" /> Excel
+                  </a>
+                </>
+              )}
+              {canCreate && (
+                <>
+                  <LinkButton href="/stock-adjustments/new?opening=1" variant="secondary">
+                    <PackagePlus className="h-4 w-4" /> Enter opening stock
+                  </LinkButton>
+                  <LinkButton href="/stock-adjustments/new">
+                    <Plus className="h-4 w-4" /> New adjustment
+                  </LinkButton>
+                </>
+              )}
             </div>
           ) : undefined
         }

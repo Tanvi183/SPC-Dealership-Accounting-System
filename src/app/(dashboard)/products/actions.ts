@@ -536,11 +536,16 @@ export async function createProductAction(formData: FormData): Promise<CatalogAc
  * together, so the user fills in one form. The variant stays underneath because the stock ledger,
  * prices and sales all work on variants.
  */
-/** Per sq ft pricing needs the coverage; the form sends it blank when it is not measured. */
-function requireCoverage(basis: "PIECE" | "SQFT", sqftPerBoxInput: FormDataEntryValue | null): string | null {
-  if (basis !== "SQFT") return null;
+/**
+ * Per sq ft pricing needs the coverage, and so does a low stock alert, which the product form takes
+ * in sq ft (lib/ledger lowStockUnit). The form sends coverage blank when it is not measured.
+ */
+function requireCoverage(basis: "PIECE" | "SQFT", sqftPerBoxInput: FormDataEntryValue | null, lowStockInput?: FormDataEntryValue | null): string | null {
   const n = Number(String(sqftPerBoxInput ?? "").trim());
-  return Number.isFinite(n) && n > 0 ? null : "Products priced per sq ft need the coverage (sq ft per piece).";
+  const hasCoverage = Number.isFinite(n) && n > 0 && n !== 1; // 1 is the "not measured" value
+  if (basis === "SQFT" && !(Number.isFinite(n) && n > 0)) return "Products priced per sq ft need the coverage (sq ft per piece).";
+  if (Number(String(lowStockInput ?? "").trim()) > 0 && !hasCoverage) return "Enter the coverage (sq ft per piece): the low stock alert is counted in sq ft.";
+  return null;
 }
 
 export async function createItemAction(formData: FormData): Promise<CatalogActionResult> {
@@ -576,7 +581,7 @@ export async function createItemAction(formData: FormData): Promise<CatalogActio
       attributes: attrResult.attributes,
     });
     if (!parsedItem.success) return { ok: false, error: firstIssue(parsedItem, "Invalid details") };
-    const coverageError = requireCoverage(parsedItem.data.priceBasis, formData.get("sqftPerBox"));
+    const coverageError = requireCoverage(parsedItem.data.priceBasis, formData.get("sqftPerBox"), formData.get("lowStockLevel"));
     if (coverageError) return { ok: false, error: coverageError };
 
     const code = parsedProduct.data.code;
@@ -885,7 +890,7 @@ export async function updateVariantAction(
 
     // Switching between per piece and per sq ft converts both prices, so they stay the same money.
     const basis = parsed.data.priceBasis ?? existing.priceBasis;
-    const coverageError = requireCoverage(basis, formData.get("sqftPerBox"));
+    const coverageError = requireCoverage(basis, formData.get("sqftPerBox"), formData.get("lowStockLevel"));
     if (coverageError) return { ok: false, error: coverageError };
     const switched = basis !== existing.priceBasis;
     const perPieceSqft = new Prisma.Decimal(parsed.data.sqftPerBox).div(parsed.data.unitsPerBox);
