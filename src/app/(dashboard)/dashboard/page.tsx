@@ -12,7 +12,6 @@ import { ZERO, dec, sum } from "@/lib/money";
 import { formatPieces, isLowStock } from "@/lib/ledger";
 import { cashBalances, customerBalances, partnerStatements, stockValues, supplierBalances } from "@/lib/finance";
 import { readReportRange } from "@/lib/report-range";
-import { salesExpenseTrend } from "@/lib/dashboard-data";
 import { companySummary, getCompany } from "@/lib/company";
 import { damagedStock, expenseSplit, purchasesBySupplier, recentActivity, returnsGoodVsDamaged, topDebtors, topProductsAndCategories } from "@/lib/dashboard-insights";
 import { ActivityCard, DamagedStockCard, RankedCard, ReturnsCard } from "@/components/dashboard/insights";
@@ -20,7 +19,6 @@ import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { RangePicker } from "@/components/entries/range-picker";
 import { Card, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
-import { TrendChart } from "@/components/dashboard/trend-chart";
 
 const MONEY_LABEL = { CASH: "Cash in hand", BANK: "Bank account", MOBILE: "Mobile banking" } as const;
 
@@ -33,7 +31,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const r = range.range;
   const inRange = r ? { entryDate: { gte: r.start, lt: r.endExclusive } } : {};
 
-  const [currency, salesAgg, expenseAgg, cBal, sBal, cash, values, variants, trend, recent, invested] =
+  const [currency, salesAgg, expenseAgg, cBal, sBal, cash, values, variants, recent, invested] =
     await Promise.all([
       getCurrency(),
       prisma.sale.aggregate({ where: { status: "APPROVED", ...inRange }, _sum: { total: true, paidAmount: true }, _count: true }),
@@ -46,7 +44,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
         select: { id: true, sku: true, unitsPerBox: true, sqftPerBox: true, lowStockLevel: true, product: { select: { name: true } } },
       }),
-      salesExpenseTrend(r),
       prisma.sale.findMany({
         where: isAdmin || role === "SHAREHOLDER" ? { status: { in: ["APPROVED", "PENDING"] } } : { createdById: session.user.id },
         orderBy: { createdAt: "desc" },
@@ -186,10 +183,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         )}
       </div>
 
-      <Card title="Sales and expenses">
-        <TrendChart data={trend} currency={currency} />
-      </Card>
-
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title={isAdmin || role === "SHAREHOLDER" ? "Recent sales" : "My recent sales"}>
           <Table
@@ -247,7 +240,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <div className="grid gap-5 lg:grid-cols-2">
         <RankedCard title="Top products" rows={tops.products} currency={currency} empty="No sales in this period." unit="pcs" />
-        <RankedCard title="Top categories" rows={tops.categories} currency={currency} empty="No sales in this period." unit="pcs" />
         <RankedCard title="Top debtors" rows={debtors} currency={currency} empty="No customer owes anything." />
         <ReturnsCard good={byReturns.good} damaged={byReturns.damaged} currency={currency} />
         {canCost && <RankedCard title="Purchases by supplier" rows={bySupplier} currency={currency} empty="No purchases in this period." />}
