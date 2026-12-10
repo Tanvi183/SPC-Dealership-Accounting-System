@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDown, Banknote, PackagePlus, Search, ShoppingBag, Users } from "lucide-react";
+import { ArrowDown, Banknote, FileDown, FileSpreadsheet, PackagePlus, Search, ShoppingBag, Users } from "lucide-react";
 import { notFound } from "next/navigation";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -105,13 +105,33 @@ export async function PartyListPage({ kind, searchParams }: { kind: Kind; search
     { key: "archived", label: "Archived", count: archived.length },
   ];
   const filtered = Boolean(q) || show !== "active";
+  // Customers only: PDF / Excel of this list with the same tab, search and sort.
+  const exportable = kind === "customer" && all.length > 0;
+  const exportQs = new URLSearchParams(Object.entries({ q: q || undefined, show: show === "active" ? undefined : show, sort: sort === "name" ? undefined : sort }).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
   return (
     <div className="max-w-6xl">
       <PageHeader
         title={t.title}
         description={t.desc}
-        actions={canCreate ? <PartyEditor kind={kind} allowOpeningBalance={canManage} currency={currency} /> : undefined}
+        actions={
+          canCreate || exportable ? (
+            <div className="flex flex-wrap gap-2">
+              {exportable && (
+                <>
+                  <a href={`/api/customers/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+                    <FileDown className="h-4 w-4" /> PDF
+                  </a>
+                  <a href={`/api/customers/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+                    <FileSpreadsheet className="h-4 w-4" /> Excel
+                  </a>
+                </>
+              )}
+              {canCreate && <PartyEditor kind={kind} allowOpeningBalance={canManage} currency={currency} />}
+            </div>
+          ) : undefined
+        }
       />
 
       {amounts && (
