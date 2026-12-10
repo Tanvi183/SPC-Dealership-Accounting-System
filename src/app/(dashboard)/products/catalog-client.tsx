@@ -43,7 +43,7 @@ import {
 } from "./actions";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { inputCls } from "@/components/entries/form-kit";
-import { SqftBadge, piecesToSqft, usesSqft } from "@/components/sqft-badge";
+import { SqftBadge, atLowStock, piecesToSqft, usesSqft } from "@/components/sqft-badge";
 import {
   priceIn,
   type ArchivedCatalogItem,
@@ -599,7 +599,7 @@ function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {
   const products = categories.flatMap((c) => c.products);
   const variants = products.flatMap((p) => p.variants);
   const stock = variants.reduce((a, v) => a + v.stock, 0);
-  const low = variants.filter((v) => v.stock > 0 && v.stock <= v.lowStockLevel).length;
+  const low = variants.filter((v) => v.stock > 0 && atLowStock(v)).length;
   const out = variants.filter((v) => v.stock <= 0).length;
   const sqftItems = variants.filter(usesSqft);
   const sqft = sqftItems.reduce((a, v) => a + piecesToSqft(v.stock, v), 0);
@@ -746,7 +746,7 @@ function ProductRow({
   const stock = product.variants.reduce((a, v) => a + v.stock, 0);
   const sqftVariants = product.variants.filter(usesSqft);
   const sqft = sqftVariants.reduce((a, v) => a + piecesToSqft(v.stock, v), 0);
-  const low = product.variants.some((v) => v.stock <= v.lowStockLevel);
+  const low = product.variants.some((v) => atLowStock(v));
   const Chevron = isOpen ? ChevronDown : ChevronRight;
 
   return (
@@ -856,11 +856,11 @@ function VariantTable({
                   {v.attributes[f.key] || <span className="text-slate-300">—</span>}
                 </td>
               ))}
-              <td className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${v.stock <= 0 ? "text-red-600" : v.stock <= v.lowStockLevel ? "text-amber-600" : "text-slate-900"}`}>
+              <td className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${v.stock <= 0 ? "text-red-600" : atLowStock(v) ? "text-amber-600" : "text-slate-900"}`}>
                 {v.stock.toLocaleString("en-US")} pcs
                 {v.stock <= 0 ? (
                   <span className="ml-1.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">Out</span>
-                ) : v.stock <= v.lowStockLevel ? (
+                ) : atLowStock(v) ? (
                   <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Low</span>
                 ) : null}
                 {usesSqft(v) && <SqftBadge sqft={piecesToSqft(v.stock, v)} />}
@@ -880,7 +880,7 @@ function VariantTable({
                 </td>
               )}
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
-                {v.lowStockLevel.toLocaleString("en-US")} pcs
+                {v.lowStockLevel.toLocaleString("en-US", { maximumFractionDigits: 2 })} {usesSqft(v) ? "sq ft" : "pcs"}
               </td>
               <td className="px-3 py-2">
                 <div className="flex justify-end gap-1">

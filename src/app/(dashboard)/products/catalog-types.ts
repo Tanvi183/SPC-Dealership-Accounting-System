@@ -23,7 +23,7 @@ export interface CatalogVariantNode {
   /** null when the viewer may not see cost prices (stripped on the server). */
   purchasePrice: number | null;
   sellingPrice: number;
-  /** Alert level, in pieces. */
+  /** Alert level: in sq ft when the product has coverage (usesSqft), else in pieces. */
   lowStockLevel: number;
   /** Sellable pieces on hand (approved ledger). */
   stock: number;

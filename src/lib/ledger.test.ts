@@ -10,7 +10,11 @@ import {
   distributeProfitToPartners,
   boxNote,
   formatPieces,
+  formatLowStockLevel,
+  formatStockForAlert,
   isLowStock,
+  isVariantLow,
+  lowStockUnit,
   pricePerPiece,
   splitPieces,
 } from "./ledger";
@@ -105,6 +109,23 @@ describe("Ledger, unit conversion & financial formulas (Section 5)", () => {
     // low-stock level is in pieces
     expect(isLowStock(30, 30)).toBe(true);
     expect(isLowStock(31, 30)).toBe(false);
+  });
+
+  it("checks the low-stock alert in sq ft when the product has coverage, else in pieces", () => {
+    // 12 pcs/box at 2.5 sq ft per piece = 30 sq ft per box.
+    const tile = { unitsPerBox: 12, sqftPerBox: 30, lowStockLevel: 100 };
+    expect(lowStockUnit(tile)).toBe("SQFT");
+    expect(isVariantLow(40, tile)).toBe(true); // 100 sq ft
+    expect(isVariantLow(41, tile)).toBe(false); // 102.5 sq ft
+    expect(formatLowStockLevel(tile)).toBe("100 sq ft");
+    expect(formatStockForAlert(19, tile)).toBe("47.5 sq ft (19 pcs)");
+    // Coverage left blank is stored as 1: the alert stays in pieces.
+    const plain = { unitsPerBox: 12, sqftPerBox: 1, lowStockLevel: 50 };
+    expect(lowStockUnit(plain)).toBe("PIECE");
+    expect(isVariantLow(50, plain)).toBe(true);
+    expect(isVariantLow(51, plain)).toBe(false);
+    expect(formatLowStockLevel(plain)).toBe("50 pcs");
+    expect(formatStockForAlert(19, plain)).toBe("19 pcs");
   });
 
   it("computes sellable and damaged stock from approved movements", () => {

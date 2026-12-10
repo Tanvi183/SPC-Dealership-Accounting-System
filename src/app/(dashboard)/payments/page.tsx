@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, Eye, Plus, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Eye, FileDown, FileSpreadsheet, Plus, Wallet } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -70,6 +70,10 @@ export default async function PaymentsListPage({ searchParams }: { searchParams:
   const outLabel = suppliers <= 1 ? "Paid to company" : "Paid to suppliers";
   const filtered = Boolean(p.q || type || p.status || p.raw.from || p.raw.to);
   const nothingYet = !filtered && counts.length === 0;
+  const exportQs = new URLSearchParams(
+    Object.entries(p.raw).filter((e): e is [string, string] => Boolean(e[1]) && ["status", "q", "type", "from", "to"].includes(e[0]))
+  ).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
   const dirHref = (d?: Dir) => {
     const q = new URLSearchParams();
@@ -90,14 +94,28 @@ export default async function PaymentsListPage({ searchParams }: { searchParams:
         title="Payments"
         description="Dues collected from customers and payments (or advances) to the company."
         actions={
-          canCreate ? (
+          canCreate || !nothingYet ? (
             <div className="flex flex-wrap gap-2">
-              <Link href="/payments/new?type=SUPPLIER_OUT" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                <ArrowUpRight className="h-4 w-4" /> {suppliers <= 1 ? "Pay company" : "Pay supplier"}
-              </Link>
-              <LinkButton href="/payments/new?type=CUSTOMER_IN">
-                <Plus className="h-4 w-4" /> Receive payment
-              </LinkButton>
+              {!nothingYet && (
+                <>
+                  <a href={`/api/payments/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+                    <FileDown className="h-4 w-4" /> PDF
+                  </a>
+                  <a href={`/api/payments/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+                    <FileSpreadsheet className="h-4 w-4" /> Excel
+                  </a>
+                </>
+              )}
+              {canCreate && (
+                <>
+                  <Link href="/payments/new?type=SUPPLIER_OUT" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                    <ArrowUpRight className="h-4 w-4" /> {suppliers <= 1 ? "Pay company" : "Pay supplier"}
+                  </Link>
+                  <LinkButton href="/payments/new?type=CUSTOMER_IN">
+                    <Plus className="h-4 w-4" /> Receive payment
+                  </LinkButton>
+                </>
+              )}
             </div>
           ) : undefined
         }

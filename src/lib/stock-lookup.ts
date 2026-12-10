@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { type Decimal, ZERO, dec } from "@/lib/money";
-import { boxNote, formatPieces, isLowStock } from "@/lib/ledger";
+import { boxNote, formatPieces, isLowStock, stockInAlertUnit } from "@/lib/ledger";
 
 /**
  * Read-only product/stock search for the sales team. Never returns purchase price or profit:
@@ -82,10 +82,13 @@ export function matchRank(
   return 5; // matched only through separate words
 }
 
-/** Status from sellable pieces and the low-stock level (both in pieces). */
-export function stockStatus(pieces: Decimal, lowStockLevel: Decimal): StockStatus {
+/**
+ * Status from sellable pieces and the low-stock level. `inAlertUnit` is the same stock in the
+ * level's unit (sq ft for products with coverage); it defaults to the pieces.
+ */
+export function stockStatus(pieces: Decimal, lowStockLevel: Decimal, inAlertUnit: Decimal = pieces): StockStatus {
   if (pieces.lte(0)) return "OUT";
-  if (isLowStock(pieces, lowStockLevel)) return "LOW";
+  if (isLowStock(inAlertUnit, lowStockLevel)) return "LOW";
   return "IN_STOCK";
 }
 
@@ -188,7 +191,7 @@ export async function searchStock(rawQuery: string): Promise<StockLookupResponse
       availableLabel: formatPieces(total),
       boxNote: boxNote(total, v),
       lowStockLevel: trimQty(low),
-      status: stockStatus(total, low),
+      status: stockStatus(total, low, stockInAlertUnit(total, v)),
       batches: rows
         .filter((r) => r.quantity.gt(0))
         .sort((a, b) => a.batch.localeCompare(b.batch))

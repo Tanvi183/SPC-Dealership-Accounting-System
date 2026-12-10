@@ -288,8 +288,9 @@ export function ItemModal({
             <input type="number" step="any" min="0" required={basis === "SQFT"} value={sqft} onChange={(e) => setSqft(e.target.value)} placeholder="e.g. 2.5" className={inputCls} />
             <input type="hidden" name="sqftPerBox" value={sqftBox || ""} />
           </Field>
-          <Field label="Low stock alert (pieces)" hint="Warn when stock falls to this.">
-            <input name="lowStockLevel" type="number" step="1" min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
+          {/* In sq ft once the product has a coverage figure, else in pieces (see lowStockUnit). */}
+          <Field label={`Low stock alert (${sqftBox > 0 ? "sq ft" : "pieces"})`} hint={sqftBox > 0 ? "Warn when stock falls to this many sq ft." : "Warn when stock falls to this many pieces."}>
+            <input name="lowStockLevel" type="number" step={sqftBox > 0 ? "any" : "1"} min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
           </Field>
         </div>
 
@@ -566,8 +567,9 @@ export function VariantModal({
             />
             <input type="hidden" name="sqftPerBox" value={sqftBox || ""} />
           </Field>
-          <Field label="Low stock alert (pieces)" hint="Warn when stock falls to this.">
-            <input name="lowStockLevel" type="number" step="1" min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
+          {/* In sq ft once the product has a coverage figure, else in pieces (see lowStockUnit). */}
+          <Field label={`Low stock alert (${sqftBox > 0 ? "sq ft" : "pieces"})`} hint={sqftBox > 0 ? "Warn when stock falls to this many sq ft." : "Warn when stock falls to this many pieces."}>
+            <input name="lowStockLevel" type="number" step={sqftBox > 0 ? "any" : "1"} min="0" defaultValue={seed?.lowStockLevel ?? 50} className={inputCls} />
           </Field>
         </div>
 

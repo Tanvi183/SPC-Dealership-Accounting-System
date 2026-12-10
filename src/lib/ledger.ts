@@ -116,9 +116,43 @@ export function pricePerPiece(boxPrice: DecimalLike, config: UnitConversionConfi
   return roundUnitCost(dec(boxPrice).div(piecesPerBox(config)));
 }
 
-/** True when sellable pieces are at or below the variant's low-stock level (also in pieces). */
-export function isLowStock(pieces: DecimalLike, lowStockLevel: DecimalLike): boolean {
-  return dec(pieces).lte(dec(lowStockLevel));
+/** True when a stock quantity is at or below a low-stock level in the same unit. */
+export function isLowStock(quantity: DecimalLike, lowStockLevel: DecimalLike): boolean {
+  return dec(quantity).lte(dec(lowStockLevel));
+}
+
+type LowStockConfig = { unitsPerBox: DecimalLike; sqftPerBox: DecimalLike };
+
+/**
+ * A variant's low-stock level is in SQ FT when it has a coverage figure, else in pieces (no
+ * coverage is stored as sqftPerBox = 1, the same rule the product form uses to hide it).
+ */
+export function lowStockUnit(v: LowStockConfig): "SQFT" | "PIECE" {
+  return dec(v.sqftPerBox).eq(1) || dec(v.unitsPerBox).lte(0) ? "PIECE" : "SQFT";
+}
+
+/** Sellable pieces expressed in the variant's low-stock unit (sq ft or pieces). */
+export function stockInAlertUnit(pieces: DecimalLike, v: LowStockConfig): Decimal {
+  if (lowStockUnit(v) === "PIECE") return dec(pieces);
+  return dec(pieces).times(dec(v.sqftPerBox)).div(dec(v.unitsPerBox));
+}
+
+/** True when sellable pieces are at or below the variant's low-stock level, in its own unit. */
+export function isVariantLow(pieces: DecimalLike, v: LowStockConfig & { lowStockLevel: DecimalLike }): boolean {
+  return isLowStock(stockInAlertUnit(pieces, v), v.lowStockLevel);
+}
+
+/** "48 sq ft (19 pcs)" for sq-ft-alert variants, else "19 pcs". */
+export function formatStockForAlert(pieces: DecimalLike, v: LowStockConfig): string {
+  if (lowStockUnit(v) === "PIECE") return formatPieces(pieces);
+  const sqft = stockInAlertUnit(pieces, v).toNumber().toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return `${sqft} sq ft (${formatPieces(pieces)})`;
+}
+
+/** "120 sq ft" or "50 pcs": a low-stock level in its own unit. */
+export function formatLowStockLevel(v: LowStockConfig & { lowStockLevel: DecimalLike }): string {
+  const n = dec(v.lowStockLevel).toNumber().toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return lowStockUnit(v) === "SQFT" ? `${n} sq ft` : `${n} pcs`;
 }
 
 /** Sellable and damaged balances, strictly the sum of approved ledger movements. */

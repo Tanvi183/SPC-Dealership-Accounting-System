@@ -1,3 +1,4 @@
+import { formatLowStockLevel } from "@/lib/ledger";
 import { buyerLabel } from "@/lib/walk-in";
 import { RETAIL_SALES } from "@/lib/features";
 import type { Role } from "@prisma/client";
@@ -178,7 +179,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
         prisma.variant.findMany({
           where: { deletedAt: null },
           orderBy: { sku: "asc" },
-          select: { id: true, sku: true, unitsPerBox: true, lowStockLevel: true, product: { select: { name: true, category: { select: { name: true } } } } },
+          select: { id: true, sku: true, unitsPerBox: true, sqftPerBox: true, lowStockLevel: true, product: { select: { name: true, category: { select: { name: true } } } } },
         }),
         stockValues(),
       ]);
@@ -194,14 +195,14 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           x.unitsPerBox.toNumber(),
           pcs.toNumber(),
           (d?.quantity ?? ZERO).toNumber(),
-          x.lowStockLevel.toNumber(),
+          formatLowStockLevel(x),
           ...(full ? [n(s?.value), n(d?.value)] : []),
         ] as ReportCell[];
       });
       return {
         key,
         title,
-        columns: [text("SKU"), text("Product"), text("Category"), num("Pcs / box"), num("Sellable pcs"), num("Damaged pcs"), num("Low level (pcs)"), ...(full ? [money("Sellable value"), money("Damaged value")] : [])],
+        columns: [text("SKU"), text("Product"), text("Category"), num("Pcs / box"), num("Sellable pcs"), num("Damaged pcs"), text("Low level"), ...(full ? [money("Sellable value"), money("Damaged value")] : [])],
         rows,
         totals: full
           ? ["Total", null, null, null, null, null, null, n(sum(values.filter((r) => r.bucket === "SELLABLE").map((r) => r.value))), n(sum(values.filter((r) => r.bucket === "DAMAGED").map((r) => r.value)))]

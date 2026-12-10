@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ZERO, dec, sum } from "@/lib/money";
-import { formatPieces, isLowStock } from "@/lib/ledger";
+import { formatStockForAlert, isVariantLow } from "@/lib/ledger";
 import { cashBalances, customerBalances, stockValues, supplierBalances } from "@/lib/finance";
 import { readReportRange } from "@/lib/report-range";
 import { companySummary, getCompany } from "@/lib/company";
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
     stockValues(),
     prisma.variant.findMany({
       where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
-      select: { id: true, sku: true, lowStockLevel: true, product: { select: { name: true } } },
+      select: { id: true, sku: true, unitsPerBox: true, sqftPerBox: true, lowStockLevel: true, product: { select: { name: true } } },
     }),
     canCost ? investmentTotals().then((t) => t.net) : Promise.resolve(null),
   ]);
@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
   const damagedValue = n(sum(values.filter((v) => v.bucket === "DAMAGED").map((v) => v.value)));
   const low = variants
     .map((v) => ({ ...v, qty: sellable.get(v.id)?.quantity ?? ZERO }))
-    .filter((v) => isLowStock(v.qty, v.lowStockLevel))
+    .filter((v) => isVariantLow(v.qty, v))
     .sort((a, b) => a.qty.cmp(b.qty));
   const share = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}% of the total` : "");
   const purchasesTotal = bySupplier.reduce((a, s) => a + s.value, 0);
@@ -142,7 +142,7 @@ export async function GET(req: NextRequest) {
       ],
       empty: "No returns in this period.",
     },
-    { section: "Low stock", lines: low.map((v) => ({ item: `${v.sku} - ${v.product.name}`, detail: `${formatPieces(v.qty)} left`, amount: null })), empty: "Nothing is low on stock." },
+    { section: "Low stock", lines: low.map((v) => ({ item: `${v.sku} - ${v.product.name}`, detail: `${formatStockForAlert(v.qty, v)} left`, amount: null })), empty: "Nothing is low on stock." },
     {
       section: "Damaged stock",
       lines: damaged.map((d) => ({ item: `${d.sku} - ${d.name}`, detail: `${d.pieces.toLocaleString("en-US")} pcs`, amount: canCost ? d.value : null })),

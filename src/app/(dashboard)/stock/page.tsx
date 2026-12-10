@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency } from "@/lib/format";
 import { ZERO, sum } from "@/lib/money";
-import { hasValidUnitsPerBox, formatPieces, isLowStock } from "@/lib/ledger";
+import { hasValidUnitsPerBox, formatLowStockLevel, formatPieces, isVariantLow } from "@/lib/ledger";
 import { describeAttributes } from "@/lib/stock-lookup";
 import { stockValues } from "@/lib/finance";
 import { PageHeader } from "@/components/page-header";
@@ -75,7 +75,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         sellValue: sell?.value ?? ZERO,
         dmgQty: dmg?.quantity ?? ZERO,
         dmgValue: dmg?.value ?? ZERO,
-        low: isLowStock(sellQty, v.lowStockLevel),
+        low: isVariantLow(sellQty, v),
         badUnits: !hasValidUnitsPerBox(v),
         // Sq ft only for items that have it set (sq ft per box left blank is stored as 1).
         sqftSize: usesSqft({ sqftPerBox: Number(v.sqftPerBox), unitsPerBox: Number(v.unitsPerBox) })
@@ -195,7 +195,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
               {r.dmgQty.isZero() ? "—" : formatPieces(r.dmgQty)}
               {r.sqftSize && !r.dmgQty.isZero() && <SqftBadge sqft={piecesToSqft(r.dmgQty.toNumber(), r.sqftSize)} />}
             </td>
-            <td className={tdNum}>{formatPieces(r.lowStockLevel)}</td>
+            <td className={tdNum}>{formatLowStockLevel(r)}</td>
             <td className={td}>
               {r.badUnits ? (
                 <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Fix pcs/box</span>

@@ -8,6 +8,11 @@ export function piecesToSqft(pieces: number, v: { sqftPerBox: number; unitsPerBo
   return (pieces * v.sqftPerBox) / v.unitsPerBox;
 }
 
+/** At or below the low-stock alert, which is in sq ft for sq-ft items, else in pieces (as lib/ledger lowStockUnit). */
+export function atLowStock(v: { stock: number; lowStockLevel: number; sqftPerBox: number; unitsPerBox: number }) {
+  return Number((usesSqft(v) ? piecesToSqft(v.stock, v) : v.stock).toFixed(4)) <= v.lowStockLevel;
+}
+
 /** Stock in square feet, highlighted next to (inline) or under a piece count. */
 export function SqftBadge({ sqft, inline }: { sqft: number; inline?: boolean }) {
   return (

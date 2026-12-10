@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ZERO, dec, sum } from "@/lib/money";
-import { formatPieces, isLowStock } from "@/lib/ledger";
+import { formatStockForAlert, isVariantLow } from "@/lib/ledger";
 import { cashBalances, customerBalances, partnerStatements, stockValues, supplierBalances } from "@/lib/finance";
 import { readReportRange } from "@/lib/report-range";
 import { companySummary, getCompany } from "@/lib/company";
@@ -77,7 +77,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const damagedValue = sum(values.filter((v) => v.bucket === "DAMAGED").map((v) => v.value));
   const low = variants
     .map((v) => ({ ...v, qty: sellable.get(v.id)?.quantity ?? ZERO }))
-    .filter((v) => isLowStock(v.qty, v.lowStockLevel))
+    .filter((v) => isVariantLow(v.qty, v))
     .sort((a, b) => a.qty.cmp(b.qty));
   const salesTotal = dec(salesAgg._sum.total ?? 0);
   const expensesTotal = dec(expenseAgg._sum.amount ?? 0);
@@ -247,7 +247,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </Link>
                 </td>
                 <td className={td}>{v.product.name}</td>
-                <td className={`${tdNum} ${v.qty.lte(0) ? "text-red-700" : "text-amber-700"}`}>{formatPieces(v.qty)}</td>
+                <td className={`${tdNum} ${v.qty.lte(0) ? "text-red-700" : "text-amber-700"}`}>{formatStockForAlert(v.qty, v)}</td>
               </tr>
             ))}
           </Table>
