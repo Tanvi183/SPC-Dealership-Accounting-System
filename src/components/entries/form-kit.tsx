@@ -215,7 +215,7 @@ export function VariantPicker({
                   )}
                 </span>
                 <span className="shrink-0 text-xs text-slate-500">
-                  {formatPiecesLabel(r.available)}
+                  {stockLabel(r, r.available)}
                 </span>
               </button>
             </li>
@@ -350,6 +350,11 @@ export function piecesWithSqft(v: { unitsPerBox: number; sqftPerBox: number }, p
   const keep = (s: string) => s.replace(/ /g, "\u00a0");
   const pcs = keep(formatPiecesLabel(pieces));
   return v.sqftPerBox !== 1 && v.unitsPerBox > 0 ? `${pcs} · ${keep(sqftLabel(sqftFor(v, pieces)))}` : pcs;
+}
+
+/** Stock for products measured in sq ft: "2,000 sq ft (800 pcs)"; others: "800 pcs". */
+export function stockLabel(v: { unitsPerBox: number; sqftPerBox: number }, pieces: number): string {
+  return v.sqftPerBox !== 1 && v.unitsPerBox > 0 ? `${sqftLabel(sqftFor(v, pieces))} (${formatPiecesLabel(pieces)})` : formatPiecesLabel(pieces);
 }
 
 /** Value preview of a line: price x (pieces or sq ft) - discount. */
@@ -512,7 +517,8 @@ export function LineEditor({
                     <span className="text-slate-500"> · {v.attributes}</span>
                   )}
                   <span className="block text-xs text-slate-500">
-                    In stock {formatPiecesLabel(v.available)}
+                    In stock{" "}
+                    <span className={mode === "sale" ? "font-semibold text-slate-700" : undefined}>{stockLabel(v, v.available)}</span>
                     {mode === "adjustment" && (
                       <span className={v.damaged ? "font-medium text-red-700" : "text-slate-400"}>
                         {" "}
@@ -803,7 +809,7 @@ export function LineEditor({
 
             {overStock && (
               <p className="mt-2 text-xs font-medium text-red-700">
-                More than the stock available in this batch.
+                More than the stock available in this batch{batchInfo ? `: only ${stockLabel(v, batchInfo.quantity)} left` : ""}.
               </p>
             )}
             {dupOf && (

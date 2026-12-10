@@ -49,8 +49,8 @@ export function LoginForm({
         return;
       }
 
-      // "/" sends each role to its own home page (Admin: dashboard, others: Stock Lookup).
-      router.push("/");
+      // Every role starts on the dashboard ("/" is now the public Stock Lookup).
+      router.push("/dashboard");
       router.refresh();
     } catch {
       setError("Unable to sign in right now. Please check your connection and try again.");

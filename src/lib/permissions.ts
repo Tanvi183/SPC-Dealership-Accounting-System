@@ -106,7 +106,6 @@ export interface NavItemConfig {
  * Navigation visibility directly mirrors Section 7 of the System Design.
  */
 export const DASHBOARD_NAV_ITEMS: NavItemConfig[] = [
-  { href: "/stock-lookup", label: "Stock Lookup", icon: "PackageSearch", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/products", label: "Products", icon: "Package", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
   { href: "/stock-in", label: "Stock In", icon: "ArrowDownToLine", roles: ["ADMIN", "MANAGER", "SHAREHOLDER"] },
@@ -136,11 +135,11 @@ export const DASHBOARD_NAV_ITEMS: NavItemConfig[] = [
 ];
 
 /**
- * Where a user lands after signing in. Admins start on the dashboard; managers and partners
- * (mostly the sales team) start on Stock Lookup so "do we have it?" is one search away.
+ * Where a user lands after signing in: the dashboard, for every role. Stock Lookup is the public
+ * home page ("/"), outside the sign-in. Kept as a function so the landing page can differ by role.
  */
-export function homePathFor(role: Role | undefined | null): string {
-  return role === "ADMIN" ? "/dashboard" : "/stock-lookup";
+export function homePathFor(_role?: Role | null): string {
+  return "/dashboard";
 }
 
 export function getNavItemsForRole(role: Role): Array<{ href: string; label: string; icon: string }> {

@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, Clock, Loader2, PackageSearch, Search, X } from "lucide-react";
+import { AlertTriangle, Clock, Loader2, PackageSearch, Search, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { piecesToSqft, usesSqft } from "@/components/sqft-badge";
-import type { StockLookupResponse, StockLookupResult, StockStatus } from "@/lib/stock-lookup";
+import type { StockStatus } from "@/lib/stock-lookup";
+import type { PublicStockResponse, PublicStockResult } from "@/app/api/public/stock-lookup/route";
 
 const RECENT_KEY = "spc.stockLookup.recent";
 const MAX_RECENT = 6;
@@ -27,18 +27,9 @@ function readRecent(): string[] {
   }
 }
 
-function ResultCard({
-  item,
-  currency,
-  expanded,
-}: {
-  item: StockLookupResult;
-  currency: "BDT" | "USD";
-  expanded: boolean;
-}) {
+function ResultCard({ item }: { item: PublicStockResult }) {
   const status = STATUS_STYLE[item.status];
   const piecesPerBox = Number(item.unitsPerBox);
-  const namedBatches = item.batches.filter((b) => b.batch !== "");
   const size = { unitsPerBox: piecesPerBox, sqftPerBox: Number(item.sqftPerBox) };
   const sqft = usesSqft(size) ? piecesToSqft(Number(item.available), size) : null;
 
@@ -67,7 +58,7 @@ function ResultCard({
         </span>
       </div>
 
-      <dl className={cn("mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4", sqft !== null && "sm:grid-cols-3")}>
+      <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
         <div>
           <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Available</dt>
           <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">
@@ -84,13 +75,6 @@ function ResultCard({
             )}
           </dd>
         </div>
-        <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Selling price</dt>
-          <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">
-            {formatCurrency(item.sellingPrice, currency)}
-          </dd>
-          <dd className="text-xs text-slate-500">{item.priceBasis === "SQFT" ? "per sq ft" : "per piece"}</dd>
-        </div>
         {sqft !== null && (
           <div className="col-span-2 rounded-lg bg-indigo-50 px-3 py-2 ring-1 ring-inset ring-indigo-200 sm:col-span-1">
             <dt className="text-xs font-medium uppercase tracking-wide text-indigo-500">Available sq ft</dt>
@@ -103,41 +87,15 @@ function ResultCard({
           </div>
         )}
       </dl>
-
-      {namedBatches.length > 0 && (
-        <details className="group mt-4 border-t border-slate-100 pt-3" open={expanded}>
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
-            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-            Batches ({item.batches.length})
-          </summary>
-          <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
-            {item.batches.map((b) => (
-              <li
-                key={b.batch || "none"}
-                className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-1.5 text-sm"
-              >
-                <span className="font-mono text-slate-600">{b.batch || "No batch"}</span>
-                <span className="text-right">
-                  <span className="font-semibold tabular-nums text-slate-900">{b.label}</span>
-                  {sqft !== null && (
-                    <span className="ml-2 whitespace-nowrap rounded-md bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-indigo-700 ring-1 ring-indigo-200">
-                      {piecesToSqft(Number(b.quantity), size).toLocaleString("en-US", { maximumFractionDigits: 2 })} sq ft
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </li>
   );
 }
 
-export function StockLookupClient({ currency }: { currency: "BDT" | "USD" }) {
+/** The public home page search: anyone can check how much is in stock. Shows no prices. */
+export function PublicStockLookup() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [data, setData] = useState<StockLookupResponse | null>(null);
+  const [data, setData] = useState<PublicStockResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
@@ -173,13 +131,9 @@ export function StockLookupClient({ currency }: { currency: "BDT" | "USD" }) {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/stock-lookup?q=${encodeURIComponent(q)}`, { signal: controller.signal });
-        if (res.status === 401) {
-          window.location.href = "/login";
-          return;
-        }
+        const res = await fetch(`/api/public/stock-lookup?q=${encodeURIComponent(q)}`, { signal: controller.signal });
         if (!res.ok) throw new Error("search failed");
-        setData((await res.json()) as StockLookupResponse);
+        setData((await res.json()) as PublicStockResponse);
         setError(null);
         setLoading(false);
       } catch (err) {
@@ -217,7 +171,6 @@ export function StockLookupClient({ currency }: { currency: "BDT" | "USD" }) {
 
   const results = data?.results ?? [];
   const hasQuery = query.trim() !== "";
-  const exactSingle = results.length === 1;
 
   return (
     <div>
@@ -313,7 +266,7 @@ export function StockLookupClient({ currency }: { currency: "BDT" | "USD" }) {
               <EmptyState
                 icon={<PackageSearch className="h-6 w-6" />}
                 title="Search to check stock"
-                description="Start typing a product code, SKU or name. Results show up as you type, with the stock level and price."
+                description="Start typing a product code, SKU or name. Results show up as you type, with how much is in stock."
               />
             )}
           </div>
@@ -336,7 +289,7 @@ export function StockLookupClient({ currency }: { currency: "BDT" | "USD" }) {
                 </p>
                 <ul className={cn("space-y-3 transition-opacity", loading && "opacity-60")}>
                   {results.map((item) => (
-                    <ResultCard key={item.variantId} item={item} currency={currency} expanded={exactSingle} />
+                    <ResultCard key={item.variantId} item={item} />
                   ))}
                 </ul>
                 <p className="mt-4 text-center text-xs text-slate-400">

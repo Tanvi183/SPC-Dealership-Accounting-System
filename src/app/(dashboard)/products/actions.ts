@@ -314,7 +314,7 @@ function describeChangedKeys(keys: string[]): string {
 
 function revalidateCatalog(...extra: string[]) {
   revalidatePath("/products");
-  revalidatePath("/stock-lookup");
+  revalidatePath("/");
   revalidatePath("/audit-log");
   for (const p of extra) revalidatePath(p);
 }
@@ -2303,7 +2303,7 @@ export async function decideCatalogChangeRequestAction(
 
     revalidatePath("/approvals");
     revalidatePath("/products");
-    revalidatePath("/stock-lookup");
+    revalidatePath("/");
     revalidatePath("/dashboard");
     revalidatePath("/audit-log");
     return { ok: true };

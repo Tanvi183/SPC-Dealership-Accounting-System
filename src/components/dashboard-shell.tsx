@@ -46,7 +46,7 @@ const ROLE_BADGE_STYLES: Record<Role, string> = {
 
 /** Sidebar sections, in display order. Items not listed here fall into "More". */
 const NAV_GROUPS: Array<{ label: string | null; hrefs: string[] }> = [
-  { label: null, hrefs: ["/stock-lookup", "/dashboard"] },
+  { label: null, hrefs: ["/dashboard"] },
   { label: "Catalog & stock", hrefs: ["/products", "/stock-in", "/stock", "/stock-adjustments", "/returns"] },
   { label: "Sales & money", hrefs: ["/sales", "/discounts", "/money", "/customers", "/payments", "/company", "/suppliers", "/expenses", "/partners"] },
   { label: "Control", hrefs: ["/approvals", "/reports", "/month-closing", "/audit-log", "/sync", "/users"] },

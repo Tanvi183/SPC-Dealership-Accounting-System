@@ -49,13 +49,11 @@ describe("RBAC permissions matrix (Section 2 & 7)", () => {
     expect(() => assertPermission("SHAREHOLDER", "entries:create")).toThrow(AuthorizationError);
   });
 
-  it("lands admins on the dashboard and everyone else on Stock Lookup", () => {
-    expect(homePathFor("ADMIN")).toBe("/dashboard");
-    expect(homePathFor("MANAGER")).toBe("/stock-lookup");
-    expect(homePathFor("SHAREHOLDER")).toBe("/stock-lookup");
+  it("lands every role on the dashboard; Stock Lookup is the public home page, not a menu item", () => {
     for (const role of ["ADMIN", "MANAGER", "SHAREHOLDER"] as const) {
-      expect(getNavItemsForRole(role).map((i) => i.href)).toContain("/stock-lookup");
-      expect(canAccessRoute(role, "/stock-lookup")).toBe(true);
+      expect(homePathFor(role)).toBe("/dashboard");
+      expect(canAccessRoute(role, "/dashboard")).toBe(true);
+      expect(getNavItemsForRole(role).map((i) => i.href)).not.toContain("/stock-lookup");
     }
   });
 
