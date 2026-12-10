@@ -15,6 +15,8 @@ export interface BrandedSheet {
   columns: Array<{ label: string; width: number; kind?: "text" | "muted" | "bold" | "money" }>;
   rows: Array<{ cells: Array<string | number | null>; tag?: { col: number; tone: Tone }; amountTone?: Tone }>;
   empty: string;
+  /** More tables after the first one, with the same columns (e.g. the dashboard summary). */
+  more?: Array<{ section: string; rows: BrandedSheet["rows"]; empty: string }>;
   totals: Array<{ label: string; value: number; strong?: boolean }>;
 }
 
@@ -74,7 +76,7 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
   };
 
   // Letterhead: business + report title, then filters on the left and the date on the right.
-  const split = Math.max(1, n - 2);
+  const split = Math.max(1, n <= 3 ? n - 1 : n - 2);
   let r = push(
     Array.from({ length: n }, (_, i) => c(i === 0 ? `${d.business}  ·  ${d.title}` : null, XS.band)),
     34
@@ -88,10 +90,12 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
   merge(split, n - 1, r);
   push([], 12);
 
-  // Summary cards: each spans a run of columns, label on top and a big value under it.
-  if (d.cards.length) {
-    const runs = d.cards.length <= n ? spans(d.columns.map((col) => col.width), d.cards.length) : d.columns.map((_, i) => [i, i] as [number, number]);
-    const cards = d.cards.slice(0, runs.length);
+  // Summary cards, four to a row: each spans a run of columns, label on top and a big value under it.
+  // Four cards side by side need four columns; narrower sheets show them two to a row.
+  const per = Math.min(d.cards.length, n >= 4 ? 4 : Math.min(2, n));
+  const runs = per ? spans(d.columns.map((col) => col.width), per) : [];
+  for (let start = 0; start < d.cards.length; start += per) {
+    const cards = d.cards.slice(start, start + per);
     const labels: Cell[] = Array.from({ length: n }, () => null);
     const values: Cell[] = Array.from({ length: n }, () => null);
     cards.forEach((k, i) => {
@@ -109,37 +113,45 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
       merge(from, to, lr);
       merge(from, to, vr);
     });
-    push([], 14);
+    push([], 8);
   }
+  if (d.cards.length) push([], 8);
 
-  // Section heading with the entry count.
-  const count = `${d.rows.length} ${d.rows.length === 1 ? "entry" : "entries"}`;
-  r = push(
-    Array.from({ length: n }, (_, i) => (i === 0 ? c(d.section ?? d.title, XS.sectionTitle) : i === n - 1 ? c(count, XS.sectionMeta) : null)),
-    24
-  );
-  merge(0, Math.max(0, n - 2), r);
-
-  push(d.columns.map((col) => c(col.label, col.kind === "money" ? XS.brandHeadRight : XS.brandHead)), 24);
-  const headerRow = rows.length;
-
-  d.rows.forEach((row, idx) => {
-    const zebra = idx % 2;
-    // Wrapped text: grow the row to fit the longest cell for its column width.
-    let lines = 1;
-    const cells = d.columns.map((col, i) => {
-      const v = row.cells[i] ?? null;
-      if (row.tag?.col === i) return c(v ?? "", TAG[row.tag.tone]);
-      if (col.kind === "money") return c(v, MONEY[row.amountTone ?? "ink"] + zebra);
-      // Muted text is a smaller font, so more of it fits on a line.
-      if (typeof v === "string") lines = Math.max(lines, Math.ceil((v.length * (col.kind === "muted" ? 0.85 : 1)) / Math.max(4, col.width - 1)));
-      return c(v ?? "", TEXT[col.kind ?? "text"] + zebra);
-    });
-    push(cells, Math.max(22, Math.min(lines, 6) * 15 + 6));
+  let headerRow = 0;
+  const sections = [{ section: d.section ?? d.title, rows: d.rows, empty: d.empty }, ...(d.more ?? [])];
+  sections.forEach((s, si) => {
+    if (si > 0) push([], 16);
+    // Section heading, with the entry count on single-table reports.
+    const count = d.more ? null : `${s.rows.length} ${s.rows.length === 1 ? "entry" : "entries"}`;
+    r = push(
+      Array.from({ length: n }, (_, i) => (i === 0 ? c(s.section, XS.sectionTitle) : i === n - 1 && count ? c(count, XS.sectionMeta) : null)),
+      24
+    );
+    merge(0, Math.max(0, n - 2), r);
+    push(d.columns.map((col) => c(col.label, col.kind === "money" ? XS.brandHeadRight : XS.brandHead)), 24);
+    if (si === 0) headerRow = rows.length;
+    addRows(s.rows, s.empty);
   });
-  if (d.rows.length === 0) {
-    r = push(Array.from({ length: n }, (_, i) => c(i === 0 ? d.empty : null, XS.rowMuted)), 28);
-    merge(0, n - 1, r);
+
+  function addRows(list: BrandedSheet["rows"], empty: string) {
+    list.forEach((row, idx) => {
+      const zebra = idx % 2;
+      // Wrapped text: grow the row to fit the longest cell for its column width.
+      let lines = 1;
+      const cells = d.columns.map((col, i) => {
+        const v = row.cells[i] ?? null;
+        if (row.tag?.col === i) return c(v ?? "", TAG[row.tag.tone]);
+        if (col.kind === "money") return c(v, MONEY[row.amountTone ?? "ink"] + zebra);
+        // Muted text is a smaller font, so more of it fits on a line.
+        if (typeof v === "string") lines = Math.max(lines, Math.ceil((v.length * (col.kind === "muted" ? 0.85 : 1)) / Math.max(4, col.width - 1)));
+        return c(v ?? "", TEXT[col.kind ?? "text"] + zebra);
+      });
+      push(cells, Math.max(22, Math.min(lines, 6) * 15 + 6));
+    });
+    if (list.length === 0) {
+      const er = push(Array.from({ length: n }, (_, i) => c(i === 0 ? empty : null, XS.rowMuted)), 26);
+      merge(0, n - 1, er);
+    }
   }
 
   // Totals box under the last columns.
@@ -157,6 +169,6 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
   }
 
   return buildXlsx([
-    { name: d.sheetName.slice(0, 31), styled: true, rows, merges, heights, landscape: true, cols: d.columns.map((col) => col.width), freezeAt: headerRow + 1 },
+    { name: d.sheetName.slice(0, 31), styled: true, rows, merges, heights, landscape: true, cols: d.columns.map((col) => col.width), freezeAt: d.more ? 0 : headerRow + 1 },
   ]);
 }

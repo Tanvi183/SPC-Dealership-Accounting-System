@@ -2,7 +2,7 @@ import { buyerLabel } from "@/lib/walk-in";
 import { investmentTotals } from "@/lib/money-book";
 import { PARTNERS_PAGE } from "@/lib/features";
 import Link from "next/link";
-import { AlertTriangle, ArrowRightLeft, Banknote, Package, PiggyBank, Plus, ReceiptText, Truck, Users, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Banknote, FileDown, FileSpreadsheet, Package, PiggyBank, Plus, ReceiptText, Truck, Users, Wallet } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -81,10 +81,26 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     .sort((a, b) => a.qty.cmp(b.qty));
   const salesTotal = dec(salesAgg._sum.total ?? 0);
   const expensesTotal = dec(expenseAgg._sum.amount ?? 0);
+  // PDF / Excel of the dashboard for the period picked below.
+  const exportQs = new URLSearchParams(range.preset === "custom" ? { period: "custom", from: range.from, to: range.to } : { period: range.preset }).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Dashboard" description={`Welcome back, ${session.user.name}. Figures count approved entries only.`} />
+      <PageHeader
+        title="Dashboard"
+        description={`Welcome back, ${session.user.name}. Figures count approved entries only.`}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <a href={`/api/dashboard/export?${exportQs}&format=pdf`} className={exportBtn}>
+              <FileDown className="h-4 w-4" /> PDF
+            </a>
+            <a href={`/api/dashboard/export?${exportQs}`} className={exportBtn}>
+              <FileSpreadsheet className="h-4 w-4" /> Excel
+            </a>
+          </div>
+        }
+      />
       <RangePicker action="/dashboard" value={range} />
 
       {company && companyInfo && ((companyPct !== null && companyPct >= 80) || companyInfo.due?.overdue) && (
