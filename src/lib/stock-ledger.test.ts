@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
-import { minBalanceFrom, postStockMovements, reverseStockMovementsForSource } from "./stock-ledger";
+import { minBalanceFrom, postStockMovements, replaceStockMovementsForSource, reverseStockMovementsForSource } from "./stock-ledger";
 import { nextDocumentNumber, formatDocumentNumber } from "./document-numbers";
 import { InsufficientStockError, UserFacingError } from "./errors";
 
@@ -187,6 +187,52 @@ describe("Stock ledger service (System Design 5.1)", () => {
     await expect(reverseStockMovementsForSource(tx, stockIn, "adm-1", date)).rejects.toThrow(
       /2 available, 10 needed/
     );
+  });
+});
+
+describe("replaceStockMovementsForSource (Admin edits an approved stock-in)", () => {
+  const later = new Date("2026-03-09T06:00:00Z");
+  const inLine = (quantity: number, unitCost = "100") =>
+    [{ variantId: "v1", batch: "B1", type: "STOCK_IN" as const, bucket: "SELLABLE" as const, quantity, movementDate: date, unitCost }];
+  const balance = () => rows.filter((r) => r.variantId === "v1").reduce((a, r) => a.plus(r.quantity), new Prisma.Decimal(0)).toString();
+
+  async function delivered10Sold8() {
+    await postStockMovements(tx, stockIn, inLine(10), "adm-1");
+    await postStockMovements(tx, sale, [{ variantId: "v1", batch: "B1", type: "SALE", bucket: "SELLABLE", quantity: -8, movementDate: later, unitCost: "100" }], "adm-1");
+  }
+
+  it("corrects a partly sold delivery: old rows reversed (kept), corrected rows posted", async () => {
+    await delivered10Sold8();
+    const res = await replaceStockMovementsForSource(tx, stockIn, inLine(12, "95"), "adm-1");
+    expect(res).toEqual({ reversed: 1, posted: 1 });
+    expect(balance()).toBe("4"); // 12 delivered - 8 sold
+    const [orig, , reversal, fixed] = rows;
+    expect(reversal).toMatchObject({ type: "REVERSAL", reversalOfId: orig!.id });
+    expect(fixed!.quantity.toString()).toBe("12");
+    // A second edit reverses only the corrected row, never the original again.
+    await replaceStockMovementsForSource(tx, stockIn, inLine(9), "adm-1");
+    expect(balance()).toBe("1");
+  });
+
+  it("allows lowering it down to exactly what was sold", async () => {
+    await delivered10Sold8();
+    await replaceStockMovementsForSource(tx, stockIn, inLine(8), "adm-1");
+    expect(balance()).toBe("0");
+  });
+
+  it("refuses to lower a delivery below what was already sold, changing nothing", async () => {
+    await delivered10Sold8();
+    const before = rows.length;
+    await expect(replaceStockMovementsForSource(tx, stockIn, inLine(7), "adm-1")).rejects.toThrow(InsufficientStockError);
+    expect(rows.length).toBe(before);
+  });
+
+  it("refuses moving the delivery after a sale that needed it", async () => {
+    await delivered10Sold8();
+    const afterSale = new Date("2026-03-12T06:00:00Z");
+    await expect(
+      replaceStockMovementsForSource(tx, stockIn, [{ ...inLine(10)[0]!, movementDate: afterSale }], "adm-1")
+    ).rejects.toThrow(InsufficientStockError);
   });
 });
 

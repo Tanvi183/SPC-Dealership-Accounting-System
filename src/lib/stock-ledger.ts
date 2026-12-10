@@ -303,6 +303,111 @@ export async function reverseStockMovementsForSource(
 }
 
 /**
+ * Replaces the stock effect of an approved entry that the Admin corrected (e.g. a stock-in with
+ * the wrong quantity): every movement of the source not reversed yet gets an opposite REVERSAL
+ * row (at its own date and cost), then the corrected movements are posted. History is kept: the
+ * old rows stay, cancelled out by their reversals.
+ *
+ * The check is on the combined change, so a delivery whose pieces were partly sold can still be
+ * corrected, as long as no bucket ends up below zero at any date (e.g. lowering it below what was
+ * already sold is refused). Returns how many rows were reversed and posted.
+ */
+export async function replaceStockMovementsForSource(
+  tx: LedgerTx,
+  source: MovementSource,
+  movements: NewStockMovement[],
+  actorId: string
+): Promise<{ reversed: number; posted: number }> {
+  if (movements.length === 0) {
+    throw new UserFacingError("Nothing to post: the entry has no stock lines.");
+  }
+  const originals = await tx.stockMovement.findMany({
+    where: {
+      sourceType: source.sourceType,
+      sourceId: source.sourceId,
+      type: { not: "REVERSAL" },
+      reversedBy: { is: null },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  const rows = movements.map((m) => ({
+    variantId: m.variantId,
+    batch: normalizeBatch(m.batch),
+    type: m.type,
+    bucket: m.bucket,
+    quantity: validateMovement(m),
+    unitCost: validateUnitCost(m.unitCost),
+    movementDate: m.movementDate,
+  }));
+
+  const skus = await lockVariants(tx, [...originals.map((o) => o.variantId), ...rows.map((r) => r.variantId)]);
+
+  // Every dated change per bucket: the reversals (minus) and the corrected rows (plus).
+  const changes = new Map<string, { variantId: string; batch: string; bucket: StockBucket; points: Array<{ date: Date; qty: Decimal }> }>();
+  const add = (variantId: string, batch: string, bucket: StockBucket, date: Date, qty: Decimal) => {
+    const k = keyOf(variantId, batch, bucket);
+    const cur = changes.get(k) ?? { variantId, batch, bucket, points: [] };
+    cur.points.push({ date, qty });
+    changes.set(k, cur);
+  };
+  for (const o of originals) add(o.variantId, o.batch, o.bucket, o.movementDate, dec(o.quantity).negated());
+  for (const r of rows) add(r.variantId, r.batch, r.bucket, r.movementDate, r.quantity);
+
+  const shortages: StockShortage[] = [];
+  for (const c of changes.values()) {
+    // Only a change that takes stock away (at some date) can push a balance below zero.
+    if (!c.points.some((p) => p.qty.isNegative())) continue;
+    const byDate = await tx.stockMovement.groupBy({
+      by: ["movementDate"],
+      where: { variantId: c.variantId, batch: c.batch, bucket: c.bucket },
+      _sum: { quantity: true },
+    });
+    const history = byDate.map((g) => ({ date: g.movementDate, qty: dec(g._sum.quantity ?? 0) }));
+    const from = new Date(Math.min(...c.points.map((p) => p.date.getTime())));
+    const lowest = minBalanceFrom([...history, ...c.points], from);
+    if (lowest.isNegative()) {
+      const net = c.points.reduce((a, p) => a.plus(p.qty), ZERO);
+      const available = minBalanceFrom(history, from);
+      shortages.push({
+        variantId: c.variantId,
+        label: skus.get(c.variantId),
+        batch: c.batch,
+        bucket: c.bucket,
+        available: available.toString(),
+        required: (net.isNegative() ? net.negated() : available.minus(lowest)).toString(),
+      });
+    }
+  }
+  if (shortages.length > 0) throw new InsufficientStockError(shortages);
+
+  const reversed = originals.length
+    ? (
+        await tx.stockMovement.createMany({
+          data: originals.map((o) => ({
+            variantId: o.variantId,
+            batch: o.batch,
+            type: "REVERSAL" as const,
+            bucket: o.bucket,
+            quantity: dec(o.quantity).negated(),
+            unitCost: o.unitCost,
+            sourceType: source.sourceType,
+            sourceId: source.sourceId,
+            reversalOfId: o.id,
+            movementDate: o.movementDate,
+            createdById: actorId,
+          })),
+        })
+      ).count
+    : 0;
+  const posted = (
+    await tx.stockMovement.createMany({
+      data: rows.map((r) => ({ ...r, sourceType: source.sourceType, sourceId: source.sourceId, createdById: actorId })),
+    })
+  ).count;
+  return { reversed, posted };
+}
+
+/**
  * Pieces per box is frozen once a variant has stock movements: the ledger holds pieces, so a new
  * box size would silently change how many boxes are on the shelf. Returns the reason, or null when
  * the change is allowed. Fixing a legacy invalid value (fractional or below 1) is always allowed.

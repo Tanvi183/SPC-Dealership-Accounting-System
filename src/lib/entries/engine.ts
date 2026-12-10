@@ -369,6 +369,47 @@ export async function cancelEntry(
 }
 
 /**
+ * Admin correction of an APPROVED entry in place (e.g. a stock-in typed with the wrong quantity or
+ * cost). It keeps its number and stays approved; the module's `apply` callback rewrites the
+ * entry and replaces its effects (stock movements are reversed and re-posted, so the stock
+ * history keeps both). A reason is mandatory, and the old and new values go to the audit log.
+ * The month of the old date and of the new date must both be open.
+ */
+export async function editApprovedEntry(
+  actor: EntryActor,
+  type: EntryType,
+  id: string,
+  reason: string,
+  apply: EditHook,
+  db: Runner = prisma
+): Promise<void> {
+  assertPermission(actor.role, "entries:edit_approved");
+  const handler = getEntryHandler(type);
+  const trimmed = requireReason(reason, "reason for the change");
+
+  await db.$transaction(async (tx) => {
+    const ctx = await makeContext(tx, actor);
+    const before = await loadOrThrow(handler, tx, id);
+    assertStatus(handler, before, "APPROVED");
+    await assertPeriodOpen(tx, before.entryDate, ctx.timeZone);
+
+    const changes = await apply(ctx, before);
+
+    const after = await loadOrThrow(handler, tx, id);
+    assertStatus(handler, after, "APPROVED");
+    await assertPeriodOpen(tx, after.entryDate, ctx.timeZone); // the date may have changed
+    assertNotFutureDated(ctx, after.entryDate);
+
+    await audit(ctx, handler, id, "ENTRY_EDITED_AFTER_APPROVAL", { status: "APPROVED", entryDate: before.entryDate.toISOString() }, {
+      type: handler.type,
+      status: "APPROVED",
+      reason: trimmed,
+      changes: changes ?? null,
+    });
+  }, TX_OPTIONS);
+}
+
+/**
  * Admin only: permanently delete a stock-in that is not APPROVED (pending, rejected or cancelled).
  * Approved entries must be cancelled first, so stock and the company balance are reversed. A
  * cancelled entry's stock movements stay (the delivery and its reversal net to zero; the stock

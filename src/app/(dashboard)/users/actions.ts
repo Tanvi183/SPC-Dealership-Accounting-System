@@ -13,6 +13,7 @@ import {
   updateUserSchema,
 } from "@/lib/validators";
 import { getRequestIp } from "@/lib/audit";
+import { keepsAdminSetPassword } from "@/lib/permissions";
 
 export interface ActionResponse {
   ok: boolean;
@@ -79,7 +80,7 @@ export async function createUserAction(formData: FormData): Promise<ActionRespon
           role,
           passwordHash,
           isActive: true,
-          mustChangePassword: true,
+          mustChangePassword: !keepsAdminSetPassword(role),
         },
       });
 
@@ -376,13 +377,14 @@ export async function resetUserPasswordAction(
 
     const passwordHash = await bcrypt.hash(parsedPassword.data, 12);
     const ip = await getRequestIp();
+    const mustChangePassword = !keepsAdminSetPassword(user.role);
 
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: userId },
         data: {
           passwordHash,
-          mustChangePassword: true,
+          mustChangePassword,
           failedLoginAttempts: 0,
           lockedUntil: null,
           // Signs out every session that used the old password.
@@ -402,7 +404,7 @@ export async function resetUserPasswordAction(
             lockedUntil: user.lockedUntil ? user.lockedUntil.toISOString() : null,
           },
           after: {
-            mustChangePassword: true,
+            mustChangePassword,
             failedLoginAttempts: 0,
             lockedUntil: null,
           },

@@ -14,6 +14,11 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
   const session = await requirePagePermission("entries:create");
   const { edit } = await searchParams;
   const canViewCost = hasPermission(session.user.role, "catalog:view_cost");
+  // The Admin may correct an approved delivery in place; anyone else only fixes their own rejected one.
+  const editDoc = edit
+    ? await prisma.stockIn.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } }, expenses: { orderBy: { createdAt: "asc" } } } })
+    : null;
+  const editApproved = Boolean(editDoc && editDoc.status === "APPROVED" && hasPermission(session.user.role, "entries:edit_approved"));
 
   const [suppliers, currency, categories] = await Promise.all([
     prisma.supplier.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, creditLimit: true, paymentTermsDays: true } }),
@@ -27,6 +32,10 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
     const balances = await supplierBalances(suppliers.map((s) => s.id));
     accounts = {};
     for (const s of suppliers) accounts[s.id] = { owed: balances.get(s.id)?.payable.toNumber() ?? 0, creditLimit: s.creditLimit.toNumber(), termsDays: s.paymentTermsDays };
+    // Editing an approved delivery: the balance already counts it, so show it without this entry.
+    if (editApproved && editDoc && accounts[editDoc.supplierId]) {
+      accounts[editDoc.supplierId]!.owed -= editDoc.subtotal.minus(editDoc.paidAmount).toNumber();
+    }
   }
 
   let initial: StockInFormValues = {
@@ -42,8 +51,9 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
   };
 
   if (edit) {
-    const doc = await prisma.stockIn.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } }, expenses: { orderBy: { createdAt: "asc" } } } });
-    assertEditable(doc, session.user.id, `/stock-in/${edit}`);
+    const doc = editDoc;
+    if (!editApproved) assertEditable(doc, session.user.id, `/stock-in/${edit}`);
+    if (!doc) return null;
     initial = {
       date: await dateKeyOf(doc.entryDate),
       supplierId: doc.supplierId,
@@ -64,8 +74,12 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
   return (
     <div>
       <PageHeader back={{ href: "/stock-in", label: "Back to Stock In" }}
-        title={edit ? "Fix and resubmit stock in" : "New stock in"}
-        description="Record a delivery from the company. Type the sq ft (or pieces): the pieces are worked out for you. Stock goes up when it is approved."
+        title={editApproved ? `Edit stock in ${editDoc?.documentNo ?? ""}` : edit ? "Fix and resubmit stock in" : "New stock in"}
+        description={
+          editApproved
+            ? "Correct this approved delivery. It keeps its GRN number; stock, cost per piece and the company balance are recalculated when you save."
+            : "Record a delivery from the company. Type the sq ft (or pieces): the pieces are worked out for you. Stock goes up when it is approved."
+        }
       />
       {suppliers.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -89,6 +103,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
           categories={categories.map((c) => ({ value: c.id, label: c.name }))}
           currency={currency}
           editId={edit}
+          editApproved={editApproved}
           isAdmin={session.user.role === "ADMIN"}
           today={await todayKey()}
         />

@@ -142,6 +142,14 @@ export function homePathFor(_role?: Role | null): string {
   return "/dashboard";
 }
 
+/**
+ * Shareholders keep the password the Admin sets for them: no forced change at first sign-in or
+ * after a reset. To change it they ask the Admin. Managers and Admins still choose their own.
+ */
+export function keepsAdminSetPassword(role: Role): boolean {
+  return role === "SHAREHOLDER";
+}
+
 export function getNavItemsForRole(role: Role): Array<{ href: string; label: string; icon: string }> {
   return DASHBOARD_NAV_ITEMS.filter((item) => item.roles.includes(role) && (PARTNERS_PAGE || item.href !== "/partners")).map((item) => ({
     href: item.href,

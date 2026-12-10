@@ -51,6 +51,13 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
   const currency = await getCurrency();
   const showCost = canSeeCostOf(viewer, doc);
   const isAdmin = hasPermission(session.user.role, "entries:approve");
+  // The latest Admin correction of this approved delivery, if any.
+  const lastEdit = await prisma.auditLog.findFirst({
+    where: { entity: "StockIn", entityId: doc.id, action: "ENTRY_EDITED_AFTER_APPROVAL" },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true, after: true, user: { select: { name: true } } },
+  });
+  const editReason = (lastEdit?.after as { reason?: string } | null)?.reason;
 
   // Batches are optional: show the column only when a line has one.
   const hasBatch = doc.items.some((x) => Boolean(x.batch));
@@ -62,6 +69,13 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
         actions={<StatusBadge status={doc.status} />}
       />
 
+      {lastEdit && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
+          <strong>Edited after approval</strong> by {lastEdit.user?.name ?? "the Admin"} on {formatDateTime(lastEdit.createdAt)}
+          {editReason ? <>: “{editReason}”</> : null}. The old values are kept in the Audit Log.
+        </div>
+      )}
+
       <EntryChangeBox type="STOCK_IN" id={doc.id} status={doc.status} createdById={doc.createdById} />
 
       <WorkflowPanel
@@ -71,6 +85,7 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
         canApprove={isAdmin}
         canCancel={hasPermission(session.user.role, "entries:edit_approved")}
         editHref={doc.createdById === session.user.id ? `/stock-in/new?edit=${doc.id}` : undefined}
+        approvedEditHref={hasPermission(session.user.role, "entries:edit_approved") ? `/stock-in/new?edit=${doc.id}` : undefined}
         rejectReason={doc.rejectReason}
         cancelReason={doc.cancelReason}
       />

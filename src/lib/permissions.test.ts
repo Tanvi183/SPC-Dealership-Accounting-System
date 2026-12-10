@@ -7,7 +7,16 @@ import {
   getInitialEntryStatus,
   getNavItemsForRole,
   hasPermission,
+  keepsAdminSetPassword,
 } from "./permissions";
+
+describe("keepsAdminSetPassword", () => {
+  it("lets only shareholders sign in with the Admin-set password", () => {
+    expect(keepsAdminSetPassword("SHAREHOLDER")).toBe(true);
+    expect(keepsAdminSetPassword("MANAGER")).toBe(false);
+    expect(keepsAdminSetPassword("ADMIN")).toBe(false);
+  });
+});
 
 describe("RBAC permissions matrix (Section 2 & 7)", () => {
   it("grants Admin full control and auto-approval", () => {

@@ -21,6 +21,7 @@ export function WorkflowPanel({
   canApprove,
   canCancel,
   editHref,
+  approvedEditHref,
   rejectReason,
   cancelReason,
 }: {
@@ -31,6 +32,8 @@ export function WorkflowPanel({
   canCancel: boolean;
   /** Link to the form for fixing a rejected entry (only for its creator). */
   editHref?: string;
+  /** Link to the form for correcting an APPROVED entry in place (Admin only). */
+  approvedEditHref?: string;
   rejectReason?: string | null;
   cancelReason?: string | null;
 }) {
@@ -74,6 +77,7 @@ export function WorkflowPanel({
   const showApprove = canApprove && status === "PENDING";
   const showCancel = canCancel && status === "APPROVED";
   const showEdit = Boolean(editHref) && status === "REJECTED";
+  const showApprovedEdit = Boolean(approvedEditHref) && status === "APPROVED";
 
   return (
     <div className="space-y-3">
@@ -94,8 +98,16 @@ export function WorkflowPanel({
         </div>
       )}
 
-      {(showApprove || showCancel || showEdit) && (
+      {(showApprove || showCancel || showEdit || showApprovedEdit) && (
         <div className="flex flex-wrap gap-2">
+          {showApprovedEdit && (
+            <Link
+              href={approvedEditHref!}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              <Pencil className="h-4 w-4" /> Edit
+            </Link>
+          )}
           {showApprove && (
             <>
               <button

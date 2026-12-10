@@ -10,7 +10,7 @@ import "@/lib/entries/handlers";
 import { approveEntries, approveEntry, cancelEntry, deleteSale, deleteStockIn, rejectEntry } from "@/lib/entries/engine";
 import type { EntryActor, EntryType } from "@/lib/entries/types";
 import { decideEntryChange, requestEntryChange } from "@/lib/entries/change-requests";
-import { saveStockIn } from "@/lib/modules/stock-in";
+import { editApprovedStockIn, saveStockIn } from "@/lib/modules/stock-in";
 import { saveSale } from "@/lib/modules/sales";
 import { saveSaleReturn } from "@/lib/modules/returns";
 import { saveAdjustment } from "@/lib/modules/adjustments";
@@ -81,6 +81,18 @@ export async function saveEntryAction(type: string, input: unknown, existingId?:
     return { ok: true, id: res.id, status: res.status };
   } catch (error) {
     return handleActionError(error, "Could not save the entry.");
+  }
+}
+
+/** Admin corrects an APPROVED stock-in in place (same GRN, stock and balance recalculated). */
+export async function editApprovedStockInAction(id: string, input: unknown, reason: string): Promise<EntryActionResult> {
+  try {
+    const actor = await actorFor("entries:edit_approved");
+    const res = await editApprovedStockIn(actor, id, input, reason);
+    refresh();
+    return { ok: true, id: res.id, status: res.status };
+  } catch (error) {
+    return handleActionError(error, "Could not save the changes.");
   }
 }
 

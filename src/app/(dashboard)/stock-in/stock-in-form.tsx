@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Building2, Plus, Trash2 } from "lucide-react";
-import { saveEntryAction } from "@/app/(dashboard)/entries/actions";
+import { editApprovedStockInAction, saveEntryAction } from "@/app/(dashboard)/entries/actions";
 import { newCost, type CostRow } from "./cost-row";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
@@ -56,6 +56,7 @@ export function StockInForm({
   categories,
   currency,
   editId,
+  editApproved = false,
   isAdmin,
   today,
 }: {
@@ -66,6 +67,8 @@ export function StockInForm({
   categories: Option[];
   currency: string;
   editId?: string;
+  /** The Admin is correcting an APPROVED delivery in place (a reason is required). */
+  editApproved?: boolean;
   isAdmin: boolean;
   /** Today's business date (YYYY-MM-DD), for the Today / Yesterday buttons. */
   today: string;
@@ -76,6 +79,8 @@ export function StockInForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const reasonOk = !editApproved || reason.trim().length >= 3;
   const set = (patch: Partial<StockInFormValues>) =>
     setV((cur) => ({ ...cur, ...patch }));
 
@@ -158,27 +163,28 @@ export function StockInForm({
     linesReady &&
     dups.size === 0 &&
     costsReady &&
-    paid <= goods + 0.001;
+    paid <= goods + 0.001 &&
+    reasonOk;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const res = await saveEntryAction(
-        "STOCK_IN",
-        {
-          date: v.date,
-          supplierId: v.supplierId,
-          supplierRef: v.supplierRef,
-          costs: usedCosts.map((c) => ({ categoryId: c.categoryId, amount: c.amount, method: c.method, payee: c.payee })),
-          paidAmount: v.paidAmount,
-          paymentMethod: v.paymentMethod,
-          note: v.note,
-          lines: serializeLines("stock-in", v.lines),
-        },
-        editId,
-      );
+      const input = {
+        date: v.date,
+        supplierId: v.supplierId,
+        supplierRef: v.supplierRef,
+        costs: usedCosts.map((c) => ({ categoryId: c.categoryId, amount: c.amount, method: c.method, payee: c.payee })),
+        paidAmount: v.paidAmount,
+        paymentMethod: v.paymentMethod,
+        note: v.note,
+        lines: serializeLines("stock-in", v.lines),
+      };
+      const res =
+        editApproved && editId
+          ? await editApprovedStockInAction(editId, input, reason)
+          : await saveEntryAction("STOCK_IN", input, editId);
       if (!res.ok || !res.id) {
         setError(res.error ?? "Could not save.");
         return;
@@ -493,6 +499,20 @@ export function StockInForm({
               more than the goods value.
             </p>
           )}
+          {editApproved && (
+            <label className="mx-5 mb-3 block">
+              <span className="mb-1 block text-xs font-semibold text-slate-700">Reason for the change *</span>
+              <textarea
+                rows={2}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={500}
+                placeholder="e.g. Wrong quantity typed for DJ-6605-9"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+              />
+              <span className="mt-1 block text-[11px] text-slate-500">Saved in the Audit Log with the old and new values.</span>
+            </label>
+          )}
           {error && (
             <p className="mx-5 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
               {error}
@@ -503,7 +523,9 @@ export function StockInForm({
             busy={busy}
             ready={ready}
             label={
-              editId
+              editApproved
+                ? "Save changes"
+                : editId
                 ? "Resubmit for approval"
                 : isAdmin
                   ? "Save and approve"
@@ -519,8 +541,12 @@ export function StockInForm({
                       ? "Combine the lines that repeat the same product."
                       : !costsReady
                         ? "Finish or remove the delivery costs."
-                        : "Paid can't be more than the goods value."
-                : isAdmin
+                        : !reasonOk
+                          ? "Write the reason for the change."
+                          : "Paid can't be more than the goods value."
+                : editApproved
+                  ? "Stays approved: stock, cost per piece and the company balance update now."
+                  : isAdmin
                   ? "Approved immediately: stock increases now."
                   : "Stock changes only after the Admin approves."
             }

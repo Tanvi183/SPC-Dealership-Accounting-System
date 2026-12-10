@@ -31,6 +31,7 @@ import {
   type ActionResponse,
 } from "./actions";
 import { formatDateTime } from "@/lib/format";
+import { keepsAdminSetPassword } from "@/lib/permissions";
 
 export interface UserRow {
   id: string;
@@ -95,6 +96,8 @@ export function UserManagementClient({
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "DISABLED" | "DELETED">("ALL");
 
   const [createTempPass, setCreateTempPass] = useState("");
+  const [createRole, setCreateRole] = useState<Role>("MANAGER");
+  const createKeeps = keepsAdminSetPassword(createRole);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Modals
@@ -155,12 +158,18 @@ export function UserManagementClient({
     event.preventDefault();
     const form = event.currentTarget;
     const fd = new FormData(form);
+    const keeps = createKeeps;
     await runAction(
       () => createUserAction(fd),
       () => {
         form.reset();
         setCreateTempPass("");
-        setNotice("User created and logged in AuditLog. They must change their temporary password on first login.");
+        setCreateRole("MANAGER");
+        setNotice(
+          keeps
+            ? "Shareholder created and logged in AuditLog. Give them this password: they sign in with it directly, no change needed."
+            : "User created and logged in AuditLog. They must change their temporary password on first login."
+        );
       },
       "Failed to create user."
     );
@@ -236,6 +245,7 @@ export function UserManagementClient({
     }
 
     const name = resetTarget.name;
+    const keeps = keepsAdminSetPassword(resetTarget.role);
     await runAction(
       () => resetUserPasswordAction(resetTarget.id, resetPassword),
       () => {
@@ -243,7 +253,9 @@ export function UserManagementClient({
         setResetPassword("");
         setResetConfirm("");
         setNotice(
-          `Password reset for ${name}. Account unlocked, forced password change enabled, and logged in AuditLog.`
+          keeps
+            ? `Password reset for ${name}. Account unlocked and logged in AuditLog. They sign in with the new password directly.`
+            : `Password reset for ${name}. Account unlocked, forced password change enabled, and logged in AuditLog.`
         );
       },
       "Password reset failed."
@@ -299,14 +311,14 @@ export function UserManagementClient({
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">Role *</label>
-            <select name="role" defaultValue="MANAGER" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <select name="role" value={createRole} onChange={(e) => setCreateRole(e.target.value as Role)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
               <option value="MANAGER">Manager (Daily entry, needs approval)</option>
               <option value="SHAREHOLDER">Shareholder (Read-only partner)</option>
               <option value="ADMIN">Admin (Full control)</option>
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Temporary Password *</label>
+            <label className="mb-1 block text-xs font-medium text-slate-700">{createKeeps ? "Password *" : "Temporary Password *"}</label>
             <div className="flex gap-1.5">
               <input
                 name="temporaryPassword"
@@ -335,7 +347,11 @@ export function UserManagementClient({
                 {copiedField === "create" ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
               </button>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">User will be forced to change this on first login.</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {createKeeps
+                ? "The shareholder signs in with this password directly. To change it later, they ask the Admin (Reset Password)."
+                : "User will be forced to change this on first login."}
+            </p>
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
             <button type="submit" disabled={busy} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
@@ -474,7 +490,7 @@ export function UserManagementClient({
                               Reset Password
                             </button>
 
-                            {!u.mustChangePassword && u.isActive && u.id !== currentUserId && (
+                            {!u.mustChangePassword && u.isActive && u.id !== currentUserId && !keepsAdminSetPassword(u.role) && (
                               <button
                                 type="button"
                                 disabled={busy}
@@ -725,7 +741,7 @@ export function UserManagementClient({
 
             <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">New Temporary Password *</label>
+                <label className="mb-1 block text-xs font-medium text-slate-700">{keepsAdminSetPassword(resetTarget.role) ? "New Password *" : "New Temporary Password *"}</label>
                 <div className="flex gap-1.5">
                   <input
                     type="text"
@@ -760,7 +776,7 @@ export function UserManagementClient({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Confirm Temporary Password *</label>
+                <label className="mb-1 block text-xs font-medium text-slate-700">{keepsAdminSetPassword(resetTarget.role) ? "Confirm New Password *" : "Confirm Temporary Password *"}</label>
                 <input
                   type="text"
                   required
@@ -771,7 +787,9 @@ export function UserManagementClient({
               </div>
 
               <p className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">
-                This will unlock any login lockout, force the user to choose a new password at next login, and log the reset in the Audit Log.
+                {keepsAdminSetPassword(resetTarget.role)
+                  ? "This will unlock any login lockout, sign the shareholder out everywhere, and log the reset in the Audit Log. They sign in with this new password directly: no change needed."
+                  : "This will unlock any login lockout, force the user to choose a new password at next login, and log the reset in the Audit Log."}
               </p>
 
               <div className="flex justify-end gap-2 pt-2">
