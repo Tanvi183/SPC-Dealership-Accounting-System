@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Archive, Eye, FileDown, FileSpreadsheet, Plus, Printer, ReceiptText, ShoppingBag, Store } from "lucide-react";
+import { Archive, Eye, FileDown, FileSpreadsheet, Pencil, Plus, Printer, ReceiptText, ShoppingBag, Store } from "lucide-react";
 import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -15,7 +15,6 @@ import { buyerLabel } from "@/lib/walk-in";
 import { PageHeader } from "@/components/page-header";
 import { FilterBar, LinkButton, Pager, StatusBadge, Table, td, tdNum, th } from "@/components/entries/ui";
 import { StatTile, StatusTabs } from "@/components/entries/list-kit";
-import { DeleteSaleButton } from "./delete-sale-button";
 import { RETAIL_SALES } from "@/lib/features";
 
 const btn = "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700";
@@ -25,7 +24,8 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
   const viewer = { id: session.user.id, role: session.user.role };
   const canCreate = hasPermission(session.user.role, "entries:create");
   const canArchive = hasPermission(session.user.role, "history:view_all");
-  const canDelete = session.user.role === "ADMIN";
+  // Invoices are never deleted: the Admin corrects an approved one in place (or cancels it).
+  const canEditApproved = hasPermission(session.user.role, "entries:edit_approved");
   const p = readListParams(await searchParams);
   const customerId = p.raw.customerId;
   const type = p.raw.type === "retail" || p.raw.type === "shop" ? p.raw.type : undefined;
@@ -291,7 +291,11 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                           </a>
                         </>
                       )}
-                      {canDelete && <DeleteSaleButton id={r.id} label={r.invoiceNo ?? "this sale"} status={r.status} total={money(r.total)} />}
+                      {canEditApproved && r.status === "APPROVED" && (
+                        <Link href={`/sales/new?edit=${r.id}`} className={btn} title="Edit invoice" aria-label={`Edit invoice ${r.invoiceNo ?? ""}`}>
+                          <Pencil className="h-4 w-4" />
+                        </Link>
+                      )}
                     </div>
                   </td>
                 </tr>

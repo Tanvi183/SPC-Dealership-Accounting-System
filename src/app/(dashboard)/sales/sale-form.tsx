@@ -23,6 +23,7 @@ import {
 } from "@/components/entries/form-steps";
 import {
   createPartyAction,
+  editApprovedSaleAction,
   saveEntryAction,
 } from "@/app/(dashboard)/entries/actions";
 import {
@@ -62,6 +63,7 @@ export function SaleForm({
   customerDues = {},
   currency,
   editId,
+  editApproved = false,
   isAdmin,
 }: {
   initial: SaleFormValues;
@@ -70,6 +72,8 @@ export function SaleForm({
   customerDues?: Record<string, number>;
   currency: string;
   editId?: string;
+  /** The Admin is correcting an APPROVED invoice in place (a reason is required). */
+  editApproved?: boolean;
   isAdmin: boolean;
 }) {
   const router = useRouter();
@@ -79,6 +83,8 @@ export function SaleForm({
   const [customers, setCustomers] = useState(initialCustomers);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const reasonOk = !editApproved || reason.trim().length >= 3;
   const [adding, setAdding] = useState(false);
   const [addingBusy, setAddingBusy] = useState(false);
   const [newCustomer, setNewCustomer] = useState({
@@ -138,7 +144,7 @@ export function SaleForm({
       (l) => previewPieces(l.quantity).pieces && Number(l.unitPrice) > 0,
     );
   const dups = useMemo(() => duplicateLineKeys(v.lines, "sale"), [v.lines]);
-  const ready = hasBuyer && linesReady && dups.size === 0 && paid <= total + 0.001;
+  const ready = hasBuyer && linesReady && dups.size === 0 && paid <= total + 0.001 && reasonOk;
 
   async function addCustomer() {
     if (newCustomer.name.trim().length < 2) {
@@ -174,9 +180,7 @@ export function SaleForm({
     setBusy(true);
     setError(null);
     try {
-      const res = await saveEntryAction(
-        "SALE",
-        {
+      const input = {
           date: v.date,
           walkIn: v.walkIn,
           ...(v.walkIn
@@ -190,9 +194,11 @@ export function SaleForm({
           paymentMethod: v.paymentMethod,
           note: v.note,
           lines: serializeLines("sale", v.lines),
-        },
-        editId,
-      );
+        };
+      const res =
+        editApproved && editId
+          ? await editApprovedSaleAction(editId, input, reason)
+          : await saveEntryAction("SALE", input, editId);
       if (!res.ok || !res.id) {
         setError(res.error ?? "Could not save.");
         return;
@@ -556,6 +562,20 @@ export function SaleForm({
               is more than the invoice total.
             </p>
           )}
+          {editApproved && (
+            <label className="mx-5 mb-3 block">
+              <span className="mb-1 block text-xs font-semibold text-slate-700">Reason for the change *</span>
+              <textarea
+                rows={2}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={500}
+                placeholder="e.g. Customer took 10 pieces more"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+              />
+              <span className="mt-1 block text-[11px] text-slate-500">Saved in the Audit Log with the old and new values.</span>
+            </label>
+          )}
           {error && (
             <p className="mx-5 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
               {error}
@@ -566,7 +586,9 @@ export function SaleForm({
             busy={busy}
             ready={ready}
             label={
-              editId
+              editApproved
+                ? "Save changes"
+                : editId
                 ? "Resubmit for approval"
                 : isAdmin
                   ? "Save and approve"
@@ -582,8 +604,12 @@ export function SaleForm({
                     ? "Add at least one product with pieces and a price."
                     : dups.size > 0
                       ? "Combine the lines that repeat the same product."
-                      : "Received can't be more than the total."
-                : isAdmin
+                      : !reasonOk
+                        ? "Write the reason for the change."
+                        : "Received can't be more than the total."
+                : editApproved
+                  ? "Keeps its invoice number: stock and the customer's due update now."
+                  : isAdmin
                   ? "Approved immediately: invoice number and stock now."
                   : "Stock and dues change only after the Admin approves."
             }

@@ -33,7 +33,7 @@ import { PageHeader } from "@/components/page-header";
 import { LinkButton, StatusBadge } from "@/components/entries/ui";
 import { WorkflowPanel } from "@/components/entries/workflow-panel";
 import { EntryChangeBox } from "@/components/entries/entry-change-box";
-import { DeleteSaleButton } from "../delete-sale-button";
+import { EditedNote } from "@/components/entries/edited-note";
 
 const card = "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs";
 const cardHead = "border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500";
@@ -165,9 +165,6 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                 <Banknote className="h-4 w-4" /> Receive payment
               </LinkButton>
             )}
-            {role === "ADMIN" && (
-              <DeleteSaleButton id={sale.id} label={sale.invoiceNo ?? "this sale"} status={sale.status} total={formatCurrency(sale.total, currency)} labelled />
-            )}
           </>
         }
       />
@@ -179,6 +176,8 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
         </p>
       )}
 
+      <EditedNote entity="Sale" id={sale.id} />
+
       <EntryChangeBox type="SALE" id={sale.id} status={sale.status} createdById={sale.createdById} />
 
       <WorkflowPanel
@@ -188,6 +187,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
         canApprove={hasPermission(role, "entries:approve")}
         canCancel={hasPermission(role, "entries:edit_approved")}
         editHref={sale.createdById === session.user.id ? `/sales/new?edit=${sale.id}` : undefined}
+        approvedEditHref={hasPermission(role, "entries:edit_approved") ? `/sales/new?edit=${sale.id}` : undefined}
         rejectReason={sale.rejectReason}
         cancelReason={sale.cancelReason}
       />

@@ -7,11 +7,11 @@ import { prisma } from "@/lib/prisma";
 import type { Permission } from "@/lib/permissions";
 import { UserFacingError } from "@/lib/errors";
 import "@/lib/entries/handlers";
-import { approveEntries, approveEntry, cancelEntry, deleteSale, deleteStockIn, rejectEntry } from "@/lib/entries/engine";
+import { approveEntries, approveEntry, cancelEntry, deleteStockIn, rejectEntry } from "@/lib/entries/engine";
 import type { EntryActor, EntryType } from "@/lib/entries/types";
 import { decideEntryChange, requestEntryChange } from "@/lib/entries/change-requests";
 import { editApprovedStockIn, saveStockIn } from "@/lib/modules/stock-in";
-import { saveSale } from "@/lib/modules/sales";
+import { editApprovedSale, saveSale } from "@/lib/modules/sales";
 import { saveSaleReturn } from "@/lib/modules/returns";
 import { saveAdjustment } from "@/lib/modules/adjustments";
 import {
@@ -170,15 +170,18 @@ export async function deleteStockInAction(id: string): Promise<EntryActionResult
   }
 }
 
-/** Admin only: permanently delete a sale invoice in any status (see deleteSale). */
-export async function deleteSaleAction(id: string): Promise<EntryActionResult> {
+/**
+ * Admin corrects an APPROVED sale invoice in place (same invoice number; stock and the customer
+ * due recalculated). Invoices are never deleted: a wrong one is edited, or cancelled.
+ */
+export async function editApprovedSaleAction(id: string, input: unknown, reason: string): Promise<EntryActionResult> {
   try {
     const actor = await actorFor("entries:edit_approved");
-    await deleteSale(actor, id);
+    const res = await editApprovedSale(actor, id, input, reason);
     refresh();
-    return { ok: true };
+    return { ok: true, id: res.id, status: res.status };
   } catch (error) {
-    return handleActionError(error, "Could not delete the invoice.");
+    return handleActionError(error, "Could not save the changes.");
   }
 }
 

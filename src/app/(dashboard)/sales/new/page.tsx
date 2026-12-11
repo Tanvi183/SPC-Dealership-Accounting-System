@@ -35,9 +35,22 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
     note: "",
     lines: [],
   };
+  // The Admin may correct an approved invoice in place; anyone else only fixes their own rejected sale.
+  const editSale = edit
+    ? await prisma.sale.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } }, customer: { select: { isWalkIn: true } } } })
+    : null;
+  const editApproved = Boolean(editSale && editSale.status === "APPROVED" && hasPermission(session.user.role, "entries:edit_approved"));
+  if (editApproved && editSale) {
+    // Its due is already counted: show the customer's due without this invoice.
+    const left = editSale.total.minus(editSale.paidAmount).toNumber();
+    const rest = (customerDues[editSale.customerId] ?? 0) - left;
+    if (rest > 0) customerDues[editSale.customerId] = rest;
+    else delete customerDues[editSale.customerId];
+  }
   if (edit) {
-    const sale = await prisma.sale.findUnique({ where: { id: edit }, include: { items: { orderBy: { id: "asc" } }, customer: { select: { isWalkIn: true } } } });
-    assertEditable(sale, session.user.id, `/sales/${edit}`);
+    const sale = editSale;
+    if (!editApproved) assertEditable(sale, session.user.id, `/sales/${edit}`);
+    if (!sale) return null;
     initial = {
       date: await dateKeyOf(sale.entryDate),
       walkIn: sale.customer.isWalkIn,
@@ -50,17 +63,38 @@ export default async function NewSalePage({ searchParams }: { searchParams: Prom
       note: sale.note ?? "",
       lines: await linesFromItems(sale.items, hasPermission(session.user.role, "catalog:view_cost")),
     };
+    if (editApproved) {
+      // Its pieces left stock when it was approved: count them back as available while editing.
+      for (const line of initial.lines) {
+        const sold = sale.items.find((i) => i.variantId === line.variant?.id && i.batch === line.batch);
+        if (!line.variant || !sold) continue;
+        const pcs = sold.quantity.toNumber();
+        const batches = line.variant.batches.some((b) => b.batch === sold.batch)
+          ? line.variant.batches.map((b) => (b.batch === sold.batch ? { ...b, quantity: b.quantity + pcs } : b))
+          : [...line.variant.batches, { batch: sold.batch, quantity: pcs }];
+        line.variant = { ...line.variant, available: line.variant.available + pcs, batches };
+      }
+    }
   }
 
   return (
     <div>
-      <PageHeader back={{ href: "/sales", label: "Back to Sales" }} title={edit ? "Fix and resubmit sale" : "New sale"} description={RETAIL_SALES ? "Sell to a shop customer account, or a retail walk-in buyer." : "Sell to a shop customer account."} />
+      <PageHeader
+        back={{ href: "/sales", label: "Back to Sales" }}
+        title={editApproved ? `Edit invoice ${editSale?.invoiceNo ?? ""}` : edit ? "Fix and resubmit sale" : "New sale"}
+        description={
+          editApproved
+            ? "Correct this approved invoice. It keeps its invoice number; stock and the customer's due are recalculated when you save."
+            : RETAIL_SALES ? "Sell to a shop customer account, or a retail walk-in buyer." : "Sell to a shop customer account."
+        }
+      />
       <SaleForm
         initial={initial}
         customers={customers.map((c) => ({ value: c.id, label: c.name, hint: c.phone ?? undefined }))}
         customerDues={customerDues}
         currency={currency}
         editId={edit}
+        editApproved={editApproved}
         isAdmin={session.user.role === "ADMIN"}
       />
     </div>
