@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAnyPermission } from "@/lib/auth-guards";
-import { AuthorizationError, hasPermission } from "@/lib/permissions";
+import { AuthorizationError } from "@/lib/permissions";
 import { getRequestIp } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
-import { getCurrency } from "@/lib/settings";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { formatLowStockLevel } from "@/lib/ledger";
 import { describeAttributes } from "@/lib/stock-lookup";
 import { todayKey } from "@/lib/entries/list-query";
@@ -27,8 +26,8 @@ const num = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 
 
 /**
  * GET /api/stock/export[?format=pdf] with the Current Stock page's filters (q, filter, categoryId)
- * → every matching product's stock, as .xlsx or .pdf. Stock values (cost) are only included for
- * roles with cost access, as on the page.
+ * → every matching product's stock, as .xlsx or .pdf. Quantities only: no stock values (cost) in
+ * either file.
  */
 export async function GET(req: NextRequest) {
   let session;
@@ -43,11 +42,9 @@ export async function GET(req: NextRequest) {
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries());
   const asPdf = sp.format === "pdf";
   const f = readStockFilters(sp);
-  const cost = hasPermission(session.user.role, "catalog:view_cost");
 
-  const [{ rows, totals }, currency, today, setting, category] = await Promise.all([
+  const [{ rows, totals }, today, setting, category] = await Promise.all([
     loadStockList(f),
-    getCurrency(),
     todayKey(),
     prisma.setting.findUnique({ where: { id: "default" }, select: { businessName: true } }),
     f.categoryId ? prisma.category.findUnique({ where: { id: f.categoryId }, select: { name: true } }) : null,
@@ -55,8 +52,6 @@ export async function GET(req: NextRequest) {
 
   const business = setting?.businessName ?? "STONEXT";
   const generated = formatDate(today);
-  const money = (v: number) => formatCurrency(v, currency);
-  const n2 = (v: { toNumber(): number }) => Number(v.toNumber().toFixed(2));
 
   const filters = [
     `Stock as of ${generated}`,
@@ -73,19 +68,8 @@ export async function GET(req: NextRequest) {
     { label: "Sellable pieces", value: `${num(totals.pieces.toNumber())} pcs` },
     ...(totals.hasSqft ? [{ label: "Sellable sq ft", value: `${num(totals.sqft)} sq ft` }] : []),
     { label: "Low stock", value: String(totals.lowCount) },
-    ...(cost
-      ? [
-          { label: "Sellable value", value: n2(totals.sellValue) },
-          { label: "Damaged value", value: n2(totals.dmgValue) },
-        ]
-      : []),
   ];
-  const totalsRows = cost
-    ? [
-        { label: "Sellable stock value", value: n2(totals.sellValue), strong: true },
-        ...(totals.dmgValue.gt(0) ? [{ label: "Damaged stock value", value: n2(totals.dmgValue) }] : []),
-      ]
-    : [];
+  // Quantities only, in both files: stock values stay on the page for roles that see costs.
 
   const data = rows.map((r) => {
     const sellPcs = r.sellQty.toNumber();
@@ -106,8 +90,6 @@ export async function GET(req: NextRequest) {
       damaged: dmgPcs ? `${num(dmgPcs)} pcs${dmgSqft !== null ? ` / ${num(dmgSqft)} sq ft` : ""}` : "-",
       low: formatLowStockLevel(r),
       status: statusOf(r.status),
-      value: n2(r.sellValue),
-      dmgValue: n2(r.dmgValue),
     };
   });
 
@@ -121,32 +103,22 @@ export async function GET(req: NextRequest) {
         generated,
         cards: [],
         section: "Products",
-        columns: cost
-          ? [
-              { label: "SKU", weight: 78, bold: true },
-              { label: "Product", weight: 128 },
-              { label: "Sellable", weight: 104, align: "right" },
-              { label: "Damaged", weight: 52, align: "right", muted: true },
-              { label: "Status", weight: 58 },
-              { label: "Value", weight: 84, align: "right" },
-            ]
-          : [
+        // Quantities only: stock values stay in the Excel file and on the page.
+        columns: [
               { label: "SKU", weight: 80, bold: true },
               { label: "Product", weight: 132 },
               { label: "Sellable", weight: 108, align: "right" },
               { label: "Damaged", weight: 56, align: "right", muted: true },
               { label: "Low level", weight: 64, align: "right", muted: true },
               { label: "Status", weight: 60 },
-            ],
+        ],
         rows: data.map((r) => ({
-          cells: cost
-            ? [r.sku, r.productLine, r.sellable, r.dmgPcs ? num(r.dmgPcs) : "-", r.status.label, money(r.value)]
-            : [r.sku, r.productLine, r.sellable, r.dmgPcs ? num(r.dmgPcs) : "-", r.low, r.status.label],
-          tag: { col: cost ? 4 : 5, tone: r.status.tone },
+          cells: [r.sku, r.productLine, r.sellable, r.dmgPcs ? num(r.dmgPcs) : "-", r.low, r.status.label],
+          tag: { col: 5, tone: r.status.tone },
           amountTone: "ink" as Tone,
         })),
         empty,
-        totals: totalsRows.map((t) => ({ ...t, value: money(t.value) })),
+        totals: [],
       })
     : buildBrandedXlsx({
         business,
@@ -166,20 +138,14 @@ export async function GET(req: NextRequest) {
           { label: "Damaged (pcs)", width: 14 },
           { label: "Low stock alert", width: 16, kind: "muted" },
           { label: "Status", width: 13 },
-          ...(cost
-            ? [
-                { label: `Value (${currency})`, width: 17, kind: "money" as const },
-                { label: `Damaged value (${currency})`, width: 23, kind: "money" as const },
-              ]
-            : []),
         ],
         rows: data.map((r) => ({
-          cells: [r.sku, r.product, r.category, r.details, r.sellPcs, r.sellSqft, r.dmgPcs || null, r.low, r.status.label, ...(cost ? [r.value, r.dmgValue || null] : [])],
+          cells: [r.sku, r.product, r.category, r.details, r.sellPcs, r.sellSqft, r.dmgPcs || null, r.low, r.status.label],
           tag: { col: 8, tone: r.status.tone },
           amountTone: "ink" as Tone,
         })),
         empty,
-        totals: totalsRows,
+        totals: [],
       });
 
   await prisma.auditLog.create({
