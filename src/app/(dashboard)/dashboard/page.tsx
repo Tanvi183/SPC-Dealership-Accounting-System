@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowRightLeft, Banknote, FileDown, FileSpreadsheet, Pac
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { saleDeductions, saleDeductionsById } from "@/lib/sale-returns";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ZERO, dec, sum } from "@/lib/money";
@@ -53,6 +54,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       canCost ? investmentTotals().then((t) => t.net) : Promise.resolve(null),
     ]);
 
+  // Sales after returns and payment discounts, like the Sales page and the P&L.
+  const [deducted, recentLess] = await Promise.all([
+    saleDeductions(prisma, { status: "APPROVED", ...inRange }),
+    saleDeductionsById(prisma, recent.filter((s) => s.status === "APPROVED").map((s) => s.id)),
+  ]);
   const company = canCost ? await getCompany() : null;
   const companyInfo = company ? await companySummary(company) : null;
   const companyPct = companyInfo?.creditUsedPct ?? null;
@@ -79,7 +85,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     .map((v) => ({ ...v, qty: sellable.get(v.id)?.quantity ?? ZERO }))
     .filter((v) => isVariantLow(v.qty, v))
     .sort((a, b) => a.qty.cmp(b.qty));
-  const salesTotal = dec(salesAgg._sum.total ?? 0);
+  const salesTotal = dec(salesAgg._sum.total ?? 0).minus(deducted.returned).minus(deducted.discount);
   const expensesTotal = dec(expenseAgg._sum.amount ?? 0);
   // PDF / Excel of the dashboard for the period picked below.
   const exportQs = new URLSearchParams(range.preset === "custom" ? { period: "custom", from: range.from, to: range.to } : { period: range.preset }).toString();
@@ -174,7 +180,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Sales" value={formatCurrency(salesTotal, currency)} hint={`${salesAgg._count} invoices`} icon={<ReceiptText className="h-5 w-5" />} tone="indigo" href="/sales?status=APPROVED" />
+        <StatCard label="Sales" value={formatCurrency(salesTotal, currency)} hint={`${salesAgg._count} invoices${deducted.returned.plus(deducted.discount).gt(0) ? " · after returns & discounts" : ""}`} icon={<ReceiptText className="h-5 w-5" />} tone="indigo" href="/sales?status=APPROVED" />
         <StatCard label="Expenses" value={formatCurrency(expensesTotal, currency)} hint="Approved in period" icon={<Wallet className="h-5 w-5" />} tone="amber" href="/expenses?status=APPROVED" />
         <StatCard label="Customer dues" value={formatCurrency(totalDue, currency)} hint={`${owingCustomers} customers owe`} icon={<Users className="h-5 w-5" />} tone="sky" href="/customers?show=owing" />
         {sBal && (
@@ -220,7 +226,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </Link>
                 </td>
                 <td className={td}>{buyerLabel(s)}</td>
-                <td className={tdNum}>{formatCurrency(s.total, currency)}</td>
+                <td className={tdNum}>{formatCurrency(s.total.minus(recentLess.get(s.id) ?? 0), currency)}</td>
                 <td className={td}>
                   <StatusBadge status={s.status} />
                 </td>

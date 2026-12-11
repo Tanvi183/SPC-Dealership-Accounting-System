@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
     file = buildStatementPdf({
       business: { name: setting?.businessName ?? "STONEXT", address: setting?.address, phone: setting?.phone },
       asOf: formatDate(new Date()),
-      period: `${formatDate(company.createdAt)} to ${formatDate(new Date())}`,
+      period: `${formatDate(summary.openingDate)} to ${formatDate(new Date())}`,
       generatedBy: session.user.name ?? "Admin",
       company: { name: company.name, dealerCode: company.dealerCode, contactPerson: company.contactPerson, phone: company.phone, email: company.email, address: company.address },
       summary: [
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
         { label: advance ? "Advance with company" : "Closing balance", value: money(summary.owed.abs()), strong: true },
       ],
       rows: [
-        { date: formatDate(company.createdAt), detail: "Opening balance", purchase: "", paid: "", balance: bal(company.openingBalance), opening: true },
+        { date: formatDate(summary.openingDate), detail: "Opening balance", purchase: "", paid: "", balance: bal(company.openingBalance), opening: true },
         ...summary.rows.map((r) => ({ date: formatDate(r.date), detail: r.label, purchase: r.debit.isZero() ? "" : money(r.debit), paid: r.credit.isZero() ? "" : money(r.credit), balance: bal(r.balance) })),
       ],
       totals: { purchase: money(purchases), paid: money(paid) },
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
       companyName: company.name,
       details: [company.dealerCode ? `Dealer code ${company.dealerCode}` : "", company.contactPerson ? `Contact ${company.contactPerson}` : "", company.phone ?? ""].filter(Boolean),
       asOf: formatDate(new Date()),
-      period: `${formatDate(company.createdAt)} to ${formatDate(new Date())}`,
+      period: `${formatDate(summary.openingDate)} to ${formatDate(new Date())}`,
       summary: [
         { label: company.openingBalance.lt(0) ? "Opening advance" : "Opening balance", value: company.openingBalance.abs().toNumber() },
         { label: "Total purchases", value: purchases.toNumber() },
@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
         { label: "Payment terms", value: company.paymentTermsDays > 0 ? `${company.paymentTermsDays} days` : "Not set" },
         { label: advance ? "Advance with company" : "Closing balance (you owe)", value: summary.owed.abs().toNumber() },
       ],
-      opening: { date: formatDate(company.createdAt), balance: company.openingBalance.toNumber() },
+      opening: { date: formatDate(summary.openingDate), balance: company.openingBalance.toNumber() },
       rows: summary.rows.map((r) => ({ date: formatDate(r.date), detail: r.label, purchase: r.debit.isZero() ? null : r.debit.toNumber(), paid: r.credit.isZero() ? null : r.credit.toNumber(), balance: r.balance.toNumber() })),
       totals: { purchase: purchases.toNumber(), paid: paid.toNumber() },
       closing: summary.owed.toNumber(),

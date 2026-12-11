@@ -169,7 +169,7 @@ export default async function CompanyPage() {
                 }
               >
                 <tr className="bg-slate-50">
-                  <td className={td}>{formatDate(company.createdAt)}</td>
+                  <td className={td}>{formatDate(summary.openingDate)}</td>
                   <td className={td}>Opening balance</td>
                   <td className={tdNum}></td>
                   <td className={tdNum}></td>

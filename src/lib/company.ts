@@ -76,6 +76,8 @@ export interface CompanySummary {
   creditUsedPct: number | null;
   lastPayment: { date: Date; amount: Decimal } | null;
   due: DueInfo | null;
+  /** Date shown on the opening-balance row: when the company was added, or the first entry if that is earlier. */
+  openingDate: Date;
 }
 
 export async function companySummary(company: { id: string; openingBalance: Decimal; creditLimit: Decimal; paymentTermsDays: number; createdAt: Date }): Promise<CompanySummary> {
@@ -91,5 +93,6 @@ export async function companySummary(company: { id: string; openingBalance: Deci
     creditUsedPct: limit.gt(0) ? Math.max(0, Math.round(owed.div(limit).times(100).toNumber())) : null,
     lastPayment: last ? { date: last.date, amount: last.credit } : null,
     due: nextDue(company.openingBalance, rows, company.paymentTermsDays, company.createdAt),
+    openingDate: rows.length && rows[0]!.date < company.createdAt ? rows[0]!.date : company.createdAt,
   };
 }

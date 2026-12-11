@@ -38,7 +38,26 @@ export async function topProductsAndCategories(r?: DateRange) {
     c.extra = (c.extra ?? 0) + num(i.quantity);
     categories.set(p.category.id, c);
   }
-  return { products: top(products), categories: top(categories) };
+  // Goods that came back come off what was sold (same invoices as above).
+  const returned = await prisma.saleReturnItem.findMany({
+    where: { saleReturn: { status: "APPROVED", sale: { status: "APPROVED", ...dateWhere(r) } } },
+    select: {
+      quantity: true,
+      lineTotal: true,
+      variant: { select: { product: { select: { id: true, category: { select: { id: true } } } } } },
+    },
+  });
+  for (const i of returned) {
+    const p = i.variant.product;
+    for (const [m, id] of [[products, p.id], [categories, p.category.id]] as const) {
+      const a = m.get(id);
+      if (!a) continue;
+      a.value -= num(i.lineTotal);
+      a.extra = (a.extra ?? 0) - num(i.quantity);
+    }
+  }
+  const sold = (m: Map<string, Ranked>) => new Map([...m].filter(([, a]) => a.value > 0.005));
+  return { products: top(sold(products)), categories: top(sold(categories)) };
 }
 
 export async function purchasesBySupplier(r?: DateRange): Promise<Ranked[]> {

@@ -4,6 +4,7 @@ import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { saleDeductions } from "@/lib/sale-returns";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { Decimal, ZERO, sum } from "@/lib/money";
@@ -107,7 +108,8 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
   const outstanding = sum([...dues.values()].filter((d) => d.gt(0)));
   const received = salesValue.minus(outstanding);
   const owingCount = [...dues.values()].filter((d) => d.gt(0)).length;
-  const todayValue = sum(todaySales.map((s) => s.total));
+  const todayLess = await saleDeductions(prisma, { ...visibleEntriesWhere(viewer), status: "APPROVED", ...(await entryDateWhere({ from: today, to: today })) });
+  const todayValue = sum(todaySales.map((s) => s.total)).minus(todayLess.returned).minus(todayLess.discount);
   const todayRetail = todaySales.filter((s) => s.customer.isWalkIn).length;
   const pending = counts.find((c) => c.status === ("PENDING" as EntryStatus))?._count ?? 0;
   const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);

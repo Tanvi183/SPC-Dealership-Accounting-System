@@ -55,3 +55,30 @@ export async function netOfApprovedReturns<S extends { id: string; items: NetLin
   const discount = Decimal.max(roundMoney(subtotal.minus(total)), ZERO);
   return { items, subtotal, discount, total, returnedValue, hasReturns: true, returnedQty };
 }
+
+type DeductDb = Pick<Prisma.TransactionClient, "saleReturn" | "payment">;
+
+/**
+ * What came off a set of invoices after they were made: approved returns and the discounts given
+ * when customers paid. Sales figures subtract both, so they show what the business really sold.
+ */
+export async function saleDeductions(db: DeductDb, saleWhere: Prisma.SaleWhereInput): Promise<{ returned: Decimal; discount: Decimal }> {
+  const [r, p] = await Promise.all([
+    db.saleReturn.aggregate({ where: { status: "APPROVED", sale: saleWhere }, _sum: { total: true } }),
+    db.payment.aggregate({ where: { status: "APPROVED", type: "CUSTOMER_IN", sale: saleWhere }, _sum: { discount: true } }),
+  ]);
+  return { returned: r._sum.total ?? ZERO, discount: p._sum.discount ?? ZERO };
+}
+
+/** The same, per invoice: returns plus payment discounts to take off each invoice's total. */
+export async function saleDeductionsById(db: DeductDb, saleIds: string[]): Promise<Map<string, Decimal>> {
+  const out = new Map<string, Decimal>();
+  if (!saleIds.length) return out;
+  const [r, p] = await Promise.all([
+    db.saleReturn.groupBy({ by: ["saleId"], where: { status: "APPROVED", saleId: { in: saleIds } }, _sum: { total: true } }),
+    db.payment.groupBy({ by: ["saleId"], where: { status: "APPROVED", type: "CUSTOMER_IN", saleId: { in: saleIds } }, _sum: { discount: true } }),
+  ]);
+  for (const g of r) out.set(g.saleId, (out.get(g.saleId) ?? ZERO).plus(g._sum.total ?? ZERO));
+  for (const g of p) if (g.saleId) out.set(g.saleId, (out.get(g.saleId) ?? ZERO).plus(g._sum.discount ?? ZERO));
+  return out;
+}

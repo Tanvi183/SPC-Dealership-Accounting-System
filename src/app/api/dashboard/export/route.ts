@@ -3,6 +3,7 @@ import { requireAnyPermission } from "@/lib/auth-guards";
 import { AuthorizationError, hasPermission } from "@/lib/permissions";
 import { getRequestIp } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
+import { saleDeductions } from "@/lib/sale-returns";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ZERO, dec, sum } from "@/lib/money";
@@ -76,7 +77,8 @@ export async function GET(req: NextRequest) {
 
   const n = (v: { toNumber(): number }) => Number(v.toNumber().toFixed(2));
   const money = (v: number) => formatCurrency(v, currency);
-  const salesTotal = n(dec(salesAgg._sum.total ?? 0));
+  const deducted = await saleDeductions(prisma, { status: "APPROVED", ...inRange });
+  const salesTotal = n(dec(salesAgg._sum.total ?? 0).minus(deducted.returned).minus(deducted.discount));
   const expensesTotal = n(dec(expenseAgg._sum.amount ?? 0));
   const owing = [...cBal.values()].filter((b) => b.due.gt(0));
   const totalDue = n(sum(owing.map((b) => b.due)));
@@ -109,7 +111,7 @@ export async function GET(req: NextRequest) {
       ];
 
   const summary: Line[] = [
-    { item: "Sales", detail: `${plural(salesAgg._count, "approved invoice", "approved invoices")} in the period`, amount: salesTotal },
+    { item: "Sales", detail: `${plural(salesAgg._count, "approved invoice", "approved invoices")} in the period, after returns and discounts`, amount: salesTotal },
     { item: "Expenses", detail: `${plural(expenseAgg._count, "approved expense", "approved expenses")} in the period`, amount: expensesTotal },
     { item: "Customer dues", detail: `${plural(owing.length, "customer owes", "customers owe")} (all time)`, amount: totalDue },
     ...(canCost
