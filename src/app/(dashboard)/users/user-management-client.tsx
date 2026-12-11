@@ -32,6 +32,7 @@ import {
 } from "./actions";
 import { formatDateTime } from "@/lib/format";
 import { keepsAdminSetPassword } from "@/lib/permissions";
+import { useConfirm } from "@/components/confirm-dialog";
 
 export interface UserRow {
   id: string;
@@ -96,13 +97,13 @@ export function UserManagementClient({
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "DISABLED" | "DELETED">("ALL");
 
   const [createTempPass, setCreateTempPass] = useState("");
+  const confirm = useConfirm();
   const [createRole, setCreateRole] = useState<Role>("MANAGER");
   const createKeeps = keepsAdminSetPassword(createRole);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Modals
   const [editTarget, setEditTarget] = useState<UserRow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
   const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
   const [resetPassword, setResetPassword] = useState("");
   const [resetConfirm, setResetConfirm] = useState("");
@@ -203,13 +204,24 @@ export function UserManagementClient({
     );
   }
 
-  async function handleConfirmSoftDelete() {
-    if (!deleteTarget) return;
-    const name = deleteTarget.name;
+  async function handleSoftDelete(user: UserRow) {
+    setError(null);
+    const ok = await confirm({
+      tone: "danger",
+      title: "Delete this user?",
+      text: (
+        <>
+          <strong>{user.name}</strong> ({user.email}) will not be able to sign in unless restored from the Deleted tab. All
+          history and ledger records stay intact.
+        </>
+      ),
+      confirmText: "Yes, delete",
+    });
+    if (!ok) return;
+    const name = user.name;
     await runAction(
-      () => softDeleteUserAction(deleteTarget.id),
+      () => softDeleteUserAction(user.id),
       () => {
-        setDeleteTarget(null);
         setNotice(`${name} soft-deleted and logged in AuditLog.`);
       },
       "Failed to soft-delete user."
@@ -524,10 +536,7 @@ export function UserManagementClient({
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  onClick={() => {
-                                    setError(null);
-                                    setDeleteTarget(u);
-                                  }}
+                                  onClick={() => handleSoftDelete(u)}
                                   title="Soft-delete user"
                                   className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
                                 >
@@ -692,33 +701,6 @@ export function UserManagementClient({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Confirm Soft-Delete User Modal (N13) */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Soft-Delete User</h3>
-              <button type="button" onClick={() => setDeleteTarget(null)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close modal">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <p className="text-sm text-slate-600">
-              Are you sure you want to soft-delete <strong>{deleteTarget.name}</strong> ({deleteTarget.email})?
-              They will not be able to sign in unless restored from the Deleted tab, while all historical audit
-              and ledger records remain intact.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setDeleteTarget(null)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">
-                Cancel
-              </button>
-              <button type="button" disabled={busy} onClick={handleConfirmSoftDelete} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
-                {busy ? "Deleting..." : "Confirm Soft-Delete"}
-              </button>
-            </div>
           </div>
         </div>
       )}

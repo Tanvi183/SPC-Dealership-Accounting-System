@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Clock, Loader2, PackageSearch, Search, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,15 @@ function readRecent(): string[] {
   }
 }
 
+/** Every search word must appear in the code, SKU, name, category or details (any case). */
+function filterLocal(items: PublicStockResult[], q: string): PublicStockResult[] {
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((item) => {
+    const hay = [item.productCode, item.sku, item.productName, item.categoryName, item.attributes ?? ""].join(" ").toLowerCase();
+    return terms.every((t) => hay.includes(t));
+  });
+}
+
 function ResultCard({ item }: { item: PublicStockResult }) {
   const status = STATUS_STYLE[item.status];
   const piecesPerBox = Number(item.unitsPerBox);
@@ -34,8 +43,8 @@ function ResultCard({ item }: { item: PublicStockResult }) {
   const sqft = usesSqft(size) ? piecesToSqft(Number(item.available), size) : null;
 
   return (
-    <li className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <li className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
+      <div className="flex flex-1 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-semibold text-white">
@@ -59,7 +68,7 @@ function ResultCard({ item }: { item: PublicStockResult }) {
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-        <div>
+        <div className={sqft !== null ? "col-span-2 sm:col-span-1" : undefined}>
           <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Available</dt>
           <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">
             {item.availableLabel}
@@ -91,8 +100,13 @@ function ResultCard({ item }: { item: PublicStockResult }) {
   );
 }
 
-/** The public home page search: anyone can check how much is in stock. Shows no prices. */
-export function PublicStockLookup() {
+/**
+ * The public home page: every product with how much is in stock, and a search box to narrow it.
+ * Shows no prices. When the whole catalog fits in `initial`, search filters it in the browser;
+ * otherwise each search asks the server.
+ */
+export function PublicStockLookup({ initial }: { initial: PublicStockResponse }) {
+  const searchLocally = !initial.truncated;
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [data, setData] = useState<PublicStockResponse | null>(null);
@@ -121,7 +135,7 @@ export function PublicStockLookup() {
   // Debounced search; a newer keystroke cancels the previous request so old answers never overwrite new ones.
   useEffect(() => {
     const q = query.trim();
-    if (q === "") {
+    if (q === "" || searchLocally) {
       setData(null);
       setError(null);
       setLoading(false);
@@ -146,7 +160,7 @@ export function PublicStockLookup() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, searchLocally]);
 
   const remember = useCallback((q: string) => {
     const value = q.trim();
@@ -169,8 +183,13 @@ export function PublicStockLookup() {
     setRecent([]);
   };
 
-  const results = data?.results ?? [];
   const hasQuery = query.trim() !== "";
+  const shown: PublicStockResponse | null = useMemo(() => {
+    if (!hasQuery) return initial;
+    if (searchLocally) return { ...initial, query: query.trim(), results: filterLocal(initial.results, query.trim()) };
+    return data;
+  }, [hasQuery, searchLocally, initial, query, data]);
+  const results = shown?.results ?? [];
 
   return (
     <div>
@@ -192,7 +211,6 @@ export function PublicStockLookup() {
             type="search"
             inputMode="search"
             enterKeyHint="search"
-            autoFocus
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -234,66 +252,73 @@ export function PublicStockLookup() {
           </div>
         )}
 
-        {!hasQuery && !error && (
-          <div>
-            {recent.length > 0 ? (
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Recent searches
-                  </p>
-                  <button type="button" onClick={clearRecent} className="text-xs font-medium text-slate-500 hover:text-slate-800">
-                    Clear
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {recent.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => {
-                        setQuery(r);
-                        inputRef.current?.focus();
-                      }}
-                      className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700"
-                    >
-                      {r}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <EmptyState
-                icon={<PackageSearch className="h-6 w-6" />}
-                title="Search to check stock"
-                description="Start typing a product code, SKU or name. Results show up as you type, with how much is in stock."
-              />
-            )}
+        {!hasQuery && !error && recent.length > 0 && (
+          <div className="mb-5">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Recent searches
+              </p>
+              <button type="button" onClick={clearRecent} className="text-xs font-medium text-slate-500 hover:text-slate-800">
+                Clear
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {recent.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => {
+                    setQuery(r);
+                    inputRef.current?.focus();
+                  }}
+                  className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700"
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
-        {hasQuery && data && !error && (
+        {shown && !error && (
           <>
             {results.length === 0 && !loading ? (
-              <EmptyState
-                icon={<PackageSearch className="h-6 w-6" />}
-                title={`No product matches “${data.query}”`}
-                description="Check the spelling or try a shorter part of the code. Archived products are not shown."
-              />
+              hasQuery ? (
+                <EmptyState
+                  icon={<PackageSearch className="h-6 w-6" />}
+                  title={`No product matches “${shown.query}”`}
+                  description="Check the spelling or try a shorter part of the code. Archived products are not shown."
+                />
+              ) : (
+                <EmptyState
+                  icon={<PackageSearch className="h-6 w-6" />}
+                  title="No products yet"
+                  description="Products will show up here once they are added to the catalog."
+                />
+              )
             ) : (
               <>
                 <p className="mb-3 text-sm text-slate-500">
-                  {results.length}
-                  {data.truncated ? "+" : ""} {results.length === 1 ? "result" : "results"}
-                  {data.truncated && " — showing the best matches. Type more of the code to narrow it down."}
+                  {hasQuery ? (
+                    <>
+                      {results.length}
+                      {shown.truncated ? "+" : ""} {results.length === 1 ? "match" : "matches"}
+                      {shown.truncated && " — showing the best matches. Type more of the code to narrow it down."}
+                    </>
+                  ) : (
+                    <>
+                      {shown.truncated ? `First ${results.length}` : results.length} {results.length === 1 ? "product" : "products"}
+                      {shown.truncated && " — search to find the rest."}
+                    </>
+                  )}
                 </p>
-                <ul className={cn("space-y-3 transition-opacity", loading && "opacity-60")}>
+                <ul className={cn("grid gap-3 md:grid-cols-2", loading && "opacity-60 transition-opacity")}>
                   {results.map((item) => (
                     <ResultCard key={item.variantId} item={item} />
                   ))}
                 </ul>
                 <p className="mt-4 text-center text-xs text-slate-400">
-                  Checked at {new Date(data.asOf).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.
+                  Checked at {new Date(shown.asOf).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" })}.
                   Counts include only approved stock.
                 </p>
               </>

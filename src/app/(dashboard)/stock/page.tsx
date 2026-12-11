@@ -1,16 +1,15 @@
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
+import { FileDown, FileSpreadsheet } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency } from "@/lib/format";
-import { ZERO, sum } from "@/lib/money";
-import { hasValidUnitsPerBox, formatLowStockLevel, formatPieces, isVariantLow } from "@/lib/ledger";
+import { formatLowStockLevel, formatPieces } from "@/lib/ledger";
 import { describeAttributes } from "@/lib/stock-lookup";
-import { stockValues } from "@/lib/finance";
+import { loadStockList, readStockFilters } from "@/lib/stock-list";
 import { PageHeader } from "@/components/page-header";
-import { SqftBadge, piecesToSqft, usesSqft } from "@/components/sqft-badge";
+import { SqftBadge, piecesToSqft } from "@/components/sqft-badge";
 import { LinkButton, Pager, Stat, Table, td, tdNum, th } from "@/components/entries/ui";
 
 const PAGE = 100;
@@ -22,87 +21,26 @@ const PAGE = 100;
 export default async function StockPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await requirePagePermission("catalog:view");
   const sp = await searchParams;
-  const q = sp.q?.trim() ?? "";
-  const filter = sp.filter ?? "";
-  const categoryId = sp.categoryId ?? "";
+  const f = readStockFilters(sp);
+  const { q, filter, categoryId } = f;
   const page = Math.max(1, Number(sp.page) || 1);
   const canCost = hasPermission(session.user.role, "catalog:view_cost");
 
-  const where: Prisma.VariantWhereInput = {
-    deletedAt: null,
-    product: { deletedAt: null, ...(categoryId ? { categoryId } : {}) },
-    ...(q
-      ? {
-          OR: [
-            { sku: { contains: q, mode: "insensitive" } },
-            { product: { name: { contains: q, mode: "insensitive" } } },
-            { product: { code: { contains: q, mode: "insensitive" } } },
-          ],
-        }
-      : {}),
-  };
-
-  const [variants, values, categories, currency] = await Promise.all([
-    prisma.variant.findMany({
-      where,
-      orderBy: [{ product: { name: "asc" } }, { sku: "asc" }],
-      select: {
-        id: true,
-        sku: true,
-        attributes: true,
-        unitsPerBox: true,
-        sqftPerBox: true,
-        lowStockLevel: true,
-        isActive: true,
-        product: { select: { name: true, code: true, category: { select: { name: true } } } },
-      },
-    }),
-    stockValues(),
+  const [{ rows, totals }, categories, currency] = await Promise.all([
+    loadStockList(f),
     prisma.category.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     getCurrency(),
   ]);
-
-  const key = (id: string, b: string) => `${id}|${b}`;
-  const byKey = new Map(values.map((v) => [key(v.variantId, v.bucket), v]));
-  const rows = variants
-    .map((v) => {
-      const sell = byKey.get(key(v.id, "SELLABLE"));
-      const dmg = byKey.get(key(v.id, "DAMAGED"));
-      const sellQty = sell?.quantity ?? ZERO;
-      return {
-        ...v,
-        sellQty,
-        sellValue: sell?.value ?? ZERO,
-        dmgQty: dmg?.quantity ?? ZERO,
-        dmgValue: dmg?.value ?? ZERO,
-        low: isVariantLow(sellQty, v),
-        badUnits: !hasValidUnitsPerBox(v),
-        // Sq ft only for items that have it set (sq ft per box left blank is stored as 1).
-        sqftSize: usesSqft({ sqftPerBox: Number(v.sqftPerBox), unitsPerBox: Number(v.unitsPerBox) })
-          ? { sqftPerBox: Number(v.sqftPerBox), unitsPerBox: Number(v.unitsPerBox) }
-          : null,
-      };
-    })
-    .filter((r) => {
-      if (filter === "low") return r.low && r.isActive;
-      if (filter === "out") return r.sellQty.lte(0);
-      if (filter === "damaged") return r.dmgQty.gt(0);
-      if (filter === "instock") return r.sellQty.gt(0);
-      return true;
-    });
-
-  const totalSellValue = sum(rows.map((r) => r.sellValue));
-  const totalDmgValue = sum(rows.map((r) => r.dmgValue));
-  const lowCount = rows.filter((r) => r.low && r.isActive).length;
-  const totalPcs = sum(rows.map((r) => r.sellQty));
-  const sqftRows = rows.filter((r) => r.sqftSize);
-  const totalSqft = sqftRows.reduce((a, r) => a + piecesToSqft(r.sellQty.toNumber(), r.sqftSize!), 0);
+  const { sellValue: totalSellValue, dmgValue: totalDmgValue, lowCount, pieces: totalPcs, sqft: totalSqft } = totals;
   const shown = rows.slice((page - 1) * PAGE, page * PAGE);
   const raw = { q, filter, categoryId };
   const href = (n: number) => {
     const u = new URLSearchParams(Object.entries({ ...raw, page: String(n) }).filter(([, v]) => v) as [string, string][]);
     return `/stock?${u.toString()}`;
   };
+  // The PDF / Excel export takes the same filters as the list.
+  const exportQs = new URLSearchParams(Object.entries(raw).filter(([, v]) => v) as [string, string][]).toString();
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
   const input = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm";
 
   return (
@@ -111,16 +49,28 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         title="Current Stock"
         description="Balances are the sum of approved stock movements. Change stock with Stock In, Sales, Returns or Adjustments."
         actions={
-          hasPermission(session.user.role, "entries:create") ? (
-            <LinkButton href="/stock-adjustments/new" variant="secondary">
-              New adjustment
-            </LinkButton>
-          ) : undefined
+          <>
+            {rows.length > 0 && (
+              <>
+                <a href={`/api/stock/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+                  <FileDown className="h-4 w-4" /> PDF
+                </a>
+                <a href={`/api/stock/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+                  <FileSpreadsheet className="h-4 w-4" /> Excel
+                </a>
+              </>
+            )}
+            {hasPermission(session.user.role, "entries:create") && (
+              <LinkButton href="/stock-adjustments/new" variant="secondary">
+                New adjustment
+              </LinkButton>
+            )}
+          </>
         }
       />
       <div className={`mb-4 grid gap-3 sm:grid-cols-3 ${canCost ? "lg:grid-cols-5" : ""}`}>
         <Stat label="Products listed" value={String(rows.length)} />
-        <Stat label="Sellable stock" value={formatPieces(totalPcs)} extra={sqftRows.length ? <SqftBadge sqft={totalSqft} inline /> : undefined} />
+        <Stat label="Sellable stock" value={formatPieces(totalPcs)} extra={totals.hasSqft ? <SqftBadge sqft={totalSqft} inline /> : undefined} />
         <Stat label="Low stock" value={String(lowCount)} tone={lowCount ? "amber" : undefined} />
         {canCost && <Stat label="Sellable stock value" value={formatCurrency(totalSellValue, currency)} />}
         {canCost && <Stat label="Damaged stock value" value={formatCurrency(totalDmgValue, currency)} tone={totalDmgValue.gt(0) ? "red" : undefined} />}
@@ -197,13 +147,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             </td>
             <td className={tdNum}>{formatLowStockLevel(r)}</td>
             <td className={td}>
-              {r.badUnits ? (
+              {r.status === "FIX_UNITS" ? (
                 <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Fix pcs/box</span>
-              ) : !r.isActive ? (
+              ) : r.status === "INACTIVE" ? (
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">Inactive</span>
-              ) : r.sellQty.lte(0) ? (
+              ) : r.status === "OUT" ? (
                 <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Out</span>
-              ) : r.low ? (
+              ) : r.status === "LOW" ? (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Low</span>
               ) : (
                 <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">In stock</span>

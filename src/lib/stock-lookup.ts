@@ -131,17 +131,7 @@ export async function searchStock(rawQuery: string): Promise<StockLookupResponse
     where,
     take: 100,
     orderBy: [{ product: { code: "asc" } }, { sku: "asc" }],
-    select: {
-      id: true,
-      sku: true,
-      attributes: true,
-      unitsPerBox: true,
-      sqftPerBox: true,
-      sellingPrice: true,
-      priceBasis: true,
-      lowStockLevel: true,
-      product: { select: { code: true, name: true, category: { select: { name: true } } } },
-    },
+    select: VARIANT_SELECT,
   });
 
   const ranked = variants
@@ -158,7 +148,42 @@ export async function searchStock(rawQuery: string): Promise<StockLookupResponse
   const truncated = ranked.length > MAX_RESULTS;
   const top = ranked.slice(0, MAX_RESULTS).map((r) => r.v);
   if (top.length === 0) return { query, results: [], truncated: false, asOf };
+  return { query, results: await withStock(top), truncated, asOf };
+}
 
+/**
+ * Every active product with its stock, ordered by product code: the public home page lists them
+ * all before anyone searches. Capped at `limit`; `truncated` says there are more.
+ */
+export async function listStock(limit = 500): Promise<StockLookupResponse> {
+  const asOf = new Date().toISOString();
+  const variants = await prisma.variant.findMany({
+    where: { isActive: true, deletedAt: null, product: { isActive: true, deletedAt: null } },
+    take: limit + 1,
+    orderBy: [{ product: { code: "asc" } }, { sku: "asc" }],
+    select: VARIANT_SELECT,
+  });
+  const truncated = variants.length > limit;
+  const top = variants.slice(0, limit);
+  return { query: "", results: top.length ? await withStock(top) : [], truncated, asOf };
+}
+
+const VARIANT_SELECT = {
+  id: true,
+  sku: true,
+  attributes: true,
+  unitsPerBox: true,
+  sqftPerBox: true,
+  sellingPrice: true,
+  priceBasis: true,
+  lowStockLevel: true,
+  product: { select: { code: true, name: true, category: { select: { name: true } } } },
+} satisfies Prisma.VariantSelect;
+
+type LookupVariant = Prisma.VariantGetPayload<{ select: typeof VARIANT_SELECT }>;
+
+/** Current stock (sum of approved movements, by batch) for the given variants, in their order. */
+async function withStock(top: LookupVariant[]): Promise<StockLookupResult[]> {
   // One grouped query gives every shown variant's stock by batch (current stock = sum of movements).
   const grouped = await prisma.stockMovement.groupBy({
     by: ["variantId", "batch"],
@@ -198,6 +223,5 @@ export async function searchStock(rawQuery: string): Promise<StockLookupResponse
         .map((r) => ({ batch: r.batch, quantity: trimQty(r.quantity), label: formatPieces(r.quantity) })),
     };
   });
-
-  return { query, results, truncated, asOf };
+  return results;
 }

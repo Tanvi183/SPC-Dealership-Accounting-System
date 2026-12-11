@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ConfirmDialog, useConfirm } from "@/components/confirm-dialog";
+import { useEffect, useMemo, useState } from "react";
+import { askConfirm, useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import {
   Archive,
@@ -563,35 +563,31 @@ export function CatalogClient({
 // Pieces
 // ---------------------------------------------------------------------------------------------
 
-/** "Are you sure?" card for archiving; shows the server's error in the card if it is refused. */
+/** "Are you sure?" for archiving (SweetAlert); shows the server's error in the dialog if it is refused. */
 function ArchiveConfirm({ entity, label, onConfirm, onClose }: { entity: CatalogEntity; label: string; onConfirm: () => Promise<string | null>; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const extra = entity === "Category" ? " Its products are archived too." : "";
-  return (
-    <ConfirmDialog
-      tone="danger"
-      title={`Archive this ${entity.toLowerCase()}?`}
-      text={
+  useEffect(() => {
+    let live = true;
+    const extra = entity === "Category" ? " Its products are archived too." : "";
+    void askConfirm({
+      tone: "danger",
+      title: `Archive this ${entity.toLowerCase()}?`,
+      text: (
         <>
           <strong>{label}</strong> will be archived.{extra} History stays, and you can restore it from <strong>Archived</strong>.
-          {error && <span className="mt-3 block rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-left text-red-800">{error}</span>}
         </>
-      }
-      confirmText="Yes, archive it"
-      busy={busy}
-      onCancel={onClose}
-      onConfirm={async () => {
-        setBusy(true);
-        setError(null);
-        try {
-          setError(await onConfirm());
-        } finally {
-          setBusy(false);
-        }
-      }}
-    />
-  );
+      ),
+      confirmText: "Yes, archive it",
+      onConfirm,
+    }).then(() => {
+      if (live) onClose();
+    });
+    return () => {
+      live = false;
+    };
+    // Opens once per archive request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
 }
 
 function SummaryStrip({ categories }: { categories: CatalogCategoryNode[] }) {

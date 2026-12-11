@@ -4,6 +4,8 @@ import { LayoutDashboard, LogIn } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getBusinessName } from "@/lib/settings";
 import { PublicStockLookup } from "@/components/stock-lookup/public-lookup-client";
+import { listStock } from "@/lib/stock-lookup";
+import { toPublicStock } from "@/lib/public-stock";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * It shows quantities only (no prices); staff sign in from here to reach the dashboard.
  */
 export default async function HomePage() {
-  const [session, business] = await Promise.all([auth(), getBusinessName()]);
+  // Every product is listed before anyone searches (quantities only: see toPublicStock).
+  const [session, business, all] = await Promise.all([auth(), getBusinessName(), listStock()]);
   const signedIn = Boolean(session?.user?.id);
 
   return (
@@ -43,8 +46,8 @@ export default async function HomePage() {
 
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Check stock</h1>
-        <p className="mb-6 mt-1 text-sm text-slate-500">Type a product code or name to see how much is available right now.</p>
-        <PublicStockLookup />
+        <p className="mb-6 mt-1 text-sm text-slate-500">Every product and how much is available right now. Search by code or name to find one quickly.</p>
+        <PublicStockLookup initial={toPublicStock(all)} />
       </main>
     </div>
   );

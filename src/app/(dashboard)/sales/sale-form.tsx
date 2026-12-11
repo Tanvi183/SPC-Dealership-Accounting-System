@@ -5,6 +5,8 @@ import { RETAIL_SALES } from "@/lib/features";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DatePicker } from "@/components/ui/date-picker";
+import { useToast } from "@/components/toast";
+import { useConfirm } from "@/components/confirm-dialog";
 import {
   AlertTriangle,
   Loader2,
@@ -77,6 +79,8 @@ export function SaleForm({
   isAdmin: boolean;
 }) {
   const router = useRouter();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [v, setV] = useState<SaleFormValues>(
     initial.lines.length ? initial : { ...initial, lines: [newLine()] },
   );
@@ -177,6 +181,45 @@ export function SaleForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    // Ask first: an approved invoice gets its number and takes the stock at once.
+    const kind = editApproved ? "edit" : editId ? "resubmit" : "create";
+    const buyer = v.walkIn ? v.buyerName.trim() || "Walk-in customer" : (customer?.label ?? "");
+    const rows: Array<[string, string]> = [
+        ["Customer", buyer],
+        ["Products", String(filled.length)],
+        ["Quantity", sqft > 0 ? `${sqftLabel(sqft)} (${pieces.toLocaleString("en-US")} pcs)` : `${pieces.toLocaleString("en-US")} pcs`],
+        ["Total", `${currency} ${money(total)}`],
+        ["Received now", `${currency} ${money(paid)}`],
+        ...(due > 0 ? ([["Due", `${currency} ${money(due)}`]] as Array<[string, string]>) : []),
+      ];
+    const note =
+        kind === "edit"
+          ? "It keeps its invoice number; stock and the customer's due are updated now."
+          : isAdmin && kind === "create"
+            ? "It is approved at once: the invoice gets its number and the stock goes down."
+            : "It goes to the Admin for approval.";
+    const ok = await confirm({
+      tone: "info",
+      title: kind === "edit" ? "Save changes to this invoice?" : kind === "resubmit" ? "Resubmit this sale?" : "Create this invoice?",
+      text: (
+        <div>
+          <table className="w-full text-sm">
+            <tbody>
+              {rows.map(([k, val]) => (
+                <tr key={k}>
+                  <td className="py-1 text-left text-slate-500">{k}</td>
+                  <td className="py-1 text-right font-semibold">{val}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-3 text-[13px] text-slate-500">{note}</p>
+        </div>
+      ),
+      confirmText: kind === "edit" ? "Yes, save changes" : kind === "resubmit" ? "Yes, resubmit" : "Yes, create invoice",
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {
@@ -201,8 +244,18 @@ export function SaleForm({
           : await saveEntryAction("SALE", input, editId);
       if (!res.ok || !res.id) {
         setError(res.error ?? "Could not save.");
+        toast(res.error ?? "Could not save the invoice.", "error");
         return;
       }
+      toast(
+        kind === "edit"
+          ? "Invoice updated successfully."
+          : res.status === "APPROVED"
+            ? "Invoice created successfully."
+            : kind === "resubmit"
+              ? "Sale resubmitted for approval."
+              : "Sale saved and sent for approval."
+      );
       router.push(`/sales/${res.id}`);
       router.refresh();
     } catch {

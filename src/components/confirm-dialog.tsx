@@ -1,108 +1,95 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AlertTriangle, HelpCircle, Trash2 } from "lucide-react";
+import type { Root } from "react-dom/client";
 
 export type ConfirmTone = "danger" | "warning" | "info";
 export interface ConfirmOptions {
   title: string;
+  /** Body text; may be JSX (it is rendered with React, so user-typed names are escaped). */
   text?: React.ReactNode;
   confirmText?: string;
   cancelText?: string;
   tone?: ConfirmTone;
+  /**
+   * Work to run while the dialog stays open (the confirm button shows a spinner). Return an error
+   * message to keep the dialog open and show it; return nothing (or null) when done.
+   */
+  onConfirm?: () => Promise<string | null | void>;
 }
 
-const TONES: Record<ConfirmTone, { ring: string; icon: React.ReactNode; button: string }> = {
-  danger: { ring: "bg-red-100 text-red-600", icon: <Trash2 className="h-8 w-8" />, button: "bg-red-600 hover:bg-red-700 focus-visible:ring-red-300" },
-  warning: { ring: "bg-amber-100 text-amber-600", icon: <AlertTriangle className="h-8 w-8" />, button: "bg-amber-600 hover:bg-amber-700 focus-visible:ring-amber-300" },
-  info: { ring: "bg-indigo-100 text-indigo-600", icon: <HelpCircle className="h-8 w-8" />, button: "bg-indigo-600 hover:bg-indigo-700 focus-visible:ring-indigo-300" },
+const TONES: Record<ConfirmTone, { icon: "warning" | "question"; color: string }> = {
+  danger: { icon: "warning", color: "#dc2626" },
+  warning: { icon: "warning", color: "#d97706" },
+  info: { icon: "question", color: "#4f46e5" },
 };
 
-/** A centred "Are you sure?" card (SweetAlert style). Use `useConfirm()` for the promise version. */
-export function ConfirmDialog({
-  title,
-  text,
-  confirmText = "Yes, continue",
-  cancelText = "Cancel",
-  tone = "warning",
-  busy,
-  onConfirm,
-  onCancel,
-}: ConfirmOptions & { busy?: boolean; onConfirm: () => void; onCancel: () => void }) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const t = TONES[tone];
+/**
+ * Every "Are you sure?" in the app (SweetAlert2). Resolves true only when the user confirms (and,
+ * with `onConfirm`, once that work succeeded). The library loads on first use.
+ */
+export async function askConfirm(o: ConfirmOptions): Promise<boolean> {
+  const [{ default: Swal }, { createRoot }] = await Promise.all([import("sweetalert2"), import("react-dom/client")]);
+  const dark = document.documentElement.classList.contains("dark");
+  const tone = TONES[o.tone ?? "warning"];
+  let root: Root | null = null;
 
-  useEffect(() => {
-    cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
-
-  return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4"
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="confirm-title"
-      onMouseDown={(e) => e.target === e.currentTarget && onCancel()}
-    >
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl">
-        <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${t.ring}`}>{t.icon}</div>
-        <h3 id="confirm-title" className="mt-4 text-xl font-bold text-slate-900">
-          {title}
-        </h3>
-        {text && <div className="mt-2 text-sm text-slate-600">{text}</div>}
-        <div className="mt-6 flex justify-center gap-3">
-          <button
-            ref={cancelRef}
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-          >
-            {cancelText}
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy}
-            className={`rounded-lg px-5 py-2.5 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-60 ${t.button}`}
-          >
-            {busy ? "Please wait…" : confirmText}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  const res = await Swal.fire({
+    title: o.title,
+    html: o.text ? '<div data-confirm-body style="font-size:15px;line-height:1.5"></div>' : undefined,
+    icon: tone.icon,
+    showCancelButton: true,
+    confirmButtonText: o.confirmText ?? "Yes, continue",
+    cancelButtonText: o.cancelText ?? "Cancel",
+    reverseButtons: true,
+    // A risky action starts on Cancel, so Enter never confirms it by accident.
+    focusCancel: (o.tone ?? "warning") !== "info",
+    confirmButtonColor: tone.color,
+    cancelButtonColor: dark ? "#334155" : "#64748b",
+    background: dark ? "#0f172a" : "#ffffff",
+    color: dark ? "#e2e8f0" : "#0f172a",
+    showLoaderOnConfirm: Boolean(o.onConfirm),
+    allowOutsideClick: () => !Swal.isLoading(),
+    allowEscapeKey: () => !Swal.isLoading(),
+    didOpen: (popup) => {
+      const el = popup.querySelector("[data-confirm-body]");
+      if (el && o.text) {
+        root = createRoot(el);
+        root.render(<>{o.text}</>);
+      }
+    },
+    didDestroy: () => {
+      const r = root;
+      root = null;
+      // Unmount after SweetAlert has finished with the node.
+      if (r) setTimeout(() => r.unmount(), 0);
+    },
+    preConfirm: o.onConfirm
+      ? async () => {
+          try {
+            const error = await o.onConfirm!();
+            if (error) {
+              Swal.showValidationMessage(error);
+              return false;
+            }
+            return true;
+          } catch {
+            Swal.showValidationMessage("Something went wrong. Please try again.");
+            return false;
+          }
+        }
+      : undefined,
+  });
+  return res.isConfirmed;
 }
 
 type Ask = (options: ConfirmOptions) => Promise<boolean>;
-const ConfirmContext = createContext<Ask | null>(null);
 
-/** Wrap the app once; then `const confirm = useConfirm(); if (!(await confirm({...}))) return;`. */
+/** Kept so existing layouts keep working; SweetAlert needs no provider. */
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<{ options: ConfirmOptions; resolve: (ok: boolean) => void } | null>(null);
-
-  const ask = useCallback<Ask>((options) => new Promise<boolean>((resolve) => setState({ options, resolve })), []);
-  const finish = useCallback(
-    (ok: boolean) => {
-      state?.resolve(ok);
-      setState(null);
-    },
-    [state]
-  );
-
-  return (
-    <ConfirmContext.Provider value={ask}>
-      {children}
-      {state && <ConfirmDialog {...state.options} onConfirm={() => finish(true)} onCancel={() => finish(false)} />}
-    </ConfirmContext.Provider>
-  );
+  return <>{children}</>;
 }
 
+/** `const confirm = useConfirm(); if (!(await confirm({...}))) return;` */
 export function useConfirm(): Ask {
-  const ctx = useContext(ConfirmContext);
-  if (!ctx) throw new Error("useConfirm must be used inside <ConfirmProvider>");
-  return ctx;
+  return askConfirm;
 }
