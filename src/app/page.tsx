@@ -25,7 +25,7 @@ export default async function HomePage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.jpg" alt="" className="h-10 w-10 rounded-full ring-2 ring-[#b08d3c]/70" />
@@ -44,7 +44,7 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Check stock</h1>
         <p className="mb-6 mt-1 text-sm text-slate-500">Every product and how much is available right now. Search by code or name to find one quickly.</p>
         <PublicStockLookup initial={toPublicStock(all)} />

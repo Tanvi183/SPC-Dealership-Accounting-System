@@ -36,29 +36,41 @@ function filterLocal(items: PublicStockResult[], q: string): PublicStockResult[]
   });
 }
 
+const ACCENT: Record<StockStatus, string> = {
+  IN_STOCK: "before:bg-emerald-500",
+  LOW: "before:bg-amber-500",
+  OUT: "before:bg-red-400",
+};
+
 function ResultCard({ item }: { item: PublicStockResult }) {
   const status = STATUS_STYLE[item.status];
   const piecesPerBox = Number(item.unitsPerBox);
   const size = { unitsPerBox: piecesPerBox, sqftPerBox: Number(item.sqftPerBox) };
   const sqft = usesSqft(size) ? piecesToSqft(Number(item.available), size) : null;
+  const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  // "SPC Lock Flooring 5mm" + "5mm" would say the same thing twice.
+  const detail = item.attributes && !item.productName.toLowerCase().includes(item.attributes.toLowerCase()) ? item.attributes : null;
+  const out = item.status === "OUT";
 
   return (
-    <li className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
-      <div className="flex flex-1 flex-wrap items-start justify-between gap-3">
+    <li
+      className={cn(
+        "relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-4 pl-5 shadow-2xs transition hover:border-slate-300 hover:shadow-sm",
+        "before:absolute before:inset-y-0 before:left-0 before:w-1",
+        ACCENT[item.status]
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-semibold text-white">
-              {item.productCode}
-            </span>
-            {item.sku !== item.productCode && <span className="font-mono text-xs text-slate-500">{item.sku}</span>}
-            <span className="text-xs text-slate-400">{item.categoryName}</span>
-          </div>
-          <h3 className="mt-1.5 text-base font-semibold text-slate-900">{item.productName}</h3>
-          {item.attributes && <p className="text-sm text-slate-500">{item.attributes}</p>}
+          <h3 className="truncate font-mono text-base font-bold tracking-tight text-slate-900">{item.productCode}</h3>
+          <p className="truncate text-sm text-slate-600">
+            {item.productName}
+            {detail && <span className="text-slate-400"> · {detail}</span>}
+          </p>
         </div>
         <span
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset",
+            "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset",
             status.badge
           )}
         >
@@ -67,35 +79,30 @@ function ResultCard({ item }: { item: PublicStockResult }) {
         </span>
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-        <div className={sqft !== null ? "col-span-2 sm:col-span-1" : undefined}>
-          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Available</dt>
-          <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">
-            {item.availableLabel}
-          </dd>
-          <dd className="text-xs text-slate-500">
-            {piecesPerBox > 1 ? (
-              <>
-                1 box = {item.unitsPerBox} pcs
-                {item.boxNote && <> · {item.boxNote}</>}
-              </>
-            ) : (
-              <>Counted in pieces</>
-            )}
-          </dd>
+      <div className="mt-4 flex items-end justify-between gap-3">
+        <div className={cn(out && "text-slate-400")}>
+          <p className="text-3xl font-semibold leading-none tabular-nums text-slate-900">
+            {sqft !== null ? fmt(sqft) : item.availableLabel}
+            {sqft !== null && <span className="ml-1 text-sm font-medium text-slate-500">sq ft</span>}
+          </p>
+          {sqft !== null && <p className="mt-1.5 text-sm tabular-nums text-slate-500">{item.availableLabel}</p>}
         </div>
-        {sqft !== null && (
-          <div className="col-span-2 rounded-lg bg-indigo-50 px-3 py-2 ring-1 ring-inset ring-indigo-200 sm:col-span-1">
-            <dt className="text-xs font-medium uppercase tracking-wide text-indigo-500">Available sq ft</dt>
-            <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-indigo-700">
-              {sqft.toLocaleString("en-US", { maximumFractionDigits: 2 })} <span className="text-base">sq ft</span>
-            </dd>
-            <dd className="text-xs text-indigo-500">
-              1 box = {Number(item.sqftPerBox).toLocaleString("en-US", { maximumFractionDigits: 4 })} sq ft
-            </dd>
-          </div>
+        {item.categoryName && !item.productName.toLowerCase().includes(item.categoryName.toLowerCase()) && (
+          <span className="mb-0.5 truncate rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{item.categoryName}</span>
         )}
-      </dl>
+      </div>
+
+      <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+        {piecesPerBox > 1 ? (
+          <>
+            1 box = {item.unitsPerBox} pcs
+            {sqft !== null && <> = {Number(item.sqftPerBox).toLocaleString("en-US", { maximumFractionDigits: 4 })} sq ft</>}
+            {item.boxNote && <> · {item.boxNote}</>}
+          </>
+        ) : (
+          <>Counted in pieces</>
+        )}
+      </p>
     </li>
   );
 }
@@ -113,6 +120,7 @@ export function PublicStockLookup({ initial }: { initial: PublicStockResponse })
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StockStatus | "ALL">("ALL");
 
   useEffect(() => {
     setRecent(readRecent());
@@ -189,7 +197,13 @@ export function PublicStockLookup({ initial }: { initial: PublicStockResponse })
     if (searchLocally) return { ...initial, query: query.trim(), results: filterLocal(initial.results, query.trim()) };
     return data;
   }, [hasQuery, searchLocally, initial, query, data]);
-  const results = shown?.results ?? [];
+  const matched = useMemo(() => shown?.results ?? [], [shown]);
+  const counts = useMemo(() => {
+    const c: Record<StockStatus | "ALL", number> = { ALL: matched.length, IN_STOCK: 0, LOW: 0, OUT: 0 };
+    for (const r of matched) c[r.status] += 1;
+    return c;
+  }, [matched]);
+  const results = statusFilter === "ALL" ? matched : matched.filter((r) => r.status === statusFilter);
 
   return (
     <div>
@@ -283,7 +297,13 @@ export function PublicStockLookup({ initial }: { initial: PublicStockResponse })
         {shown && !error && (
           <>
             {results.length === 0 && !loading ? (
-              hasQuery ? (
+              matched.length > 0 ? (
+                <EmptyState
+                  icon={<PackageSearch className="h-6 w-6" />}
+                  title="Nothing in this stock level"
+                  description="Choose another filter above to see the rest."
+                />
+              ) : hasQuery ? (
                 <EmptyState
                   icon={<PackageSearch className="h-6 w-6" />}
                   title={`No product matches “${shown.query}”`}
@@ -298,6 +318,37 @@ export function PublicStockLookup({ initial }: { initial: PublicStockResponse })
               )
             ) : (
               <>
+                {counts.ALL > 0 && (
+                  <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by stock level">
+                    {(
+                      [
+                        ["ALL", "All", ""],
+                        ["IN_STOCK", "In stock", STATUS_STYLE.IN_STOCK.dot],
+                        ["LOW", "Low stock", STATUS_STYLE.LOW.dot],
+                        ["OUT", "Out of stock", STATUS_STYLE.OUT.dot],
+                      ] as const
+                    )
+                      .filter(([key]) => key === "ALL" || counts[key] > 0)
+                      .map(([key, label, dot]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-pressed={statusFilter === key}
+                          onClick={() => setStatusFilter(key)}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
+                            statusFilter === key
+                              ? "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                          )}
+                        >
+                          {dot && <span className={cn("h-2 w-2 rounded-full", dot)} aria-hidden="true" />}
+                          {label}
+                          <span className={cn("tabular-nums", statusFilter === key ? "text-white/70" : "text-slate-400")}>{counts[key]}</span>
+                        </button>
+                      ))}
+                  </div>
+                )}
                 <p className="mb-3 text-sm text-slate-500">
                   {hasQuery ? (
                     <>
@@ -312,7 +363,7 @@ export function PublicStockLookup({ initial }: { initial: PublicStockResponse })
                     </>
                   )}
                 </p>
-                <ul className={cn("grid gap-3 md:grid-cols-2", loading && "opacity-60 transition-opacity")}>
+                <ul className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", loading && "opacity-60 transition-opacity")}>
                   {results.map((item) => (
                     <ResultCard key={item.variantId} item={item} />
                   ))}
