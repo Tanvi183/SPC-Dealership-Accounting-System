@@ -49,7 +49,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
       customer: true,
       items: { orderBy: { id: "asc" }, include: { variant: { select: { sku: true, product: { select: { name: true } } } } } },
       returns: { orderBy: { entryDate: "asc" }, select: { id: true, documentNo: true, status: true, total: true, entryDate: true, refundType: true } },
-      payments: { orderBy: { entryDate: "asc" }, select: { id: true, status: true, amount: true, entryDate: true, method: true } },
+      payments: { orderBy: { entryDate: "asc" }, select: { id: true, status: true, amount: true, discount: true, discountReason: true, entryDate: true, method: true } },
       createdBy: { select: { name: true } },
       approvedBy: { select: { name: true } },
       cancelledBy: { select: { name: true } },
@@ -91,16 +91,31 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
     ...(!sale.paidAmount.isZero()
       ? [{ key: "at-sale", date: sale.entryDate, label: "Paid at sale", sub: PAYMENT_METHOD_LABEL[sale.paymentMethod], amount: sale.paidAmount, sign: "+", done: true, href: undefined as string | undefined }]
       : []),
-    ...sale.payments.map((p) => ({
-      key: p.id,
-      date: p.entryDate,
-      label: "Payment",
-      sub: `${PAYMENT_METHOD_LABEL[p.method]}${p.status !== "APPROVED" ? ` · ${p.status.toLowerCase()}` : ""}`,
-      amount: p.amount,
-      sign: "+",
-      done: p.status === "APPROVED",
-      href: `/payments/${p.id}`,
-    })),
+    ...sale.payments
+      .filter((p) => p.amount.gt(0))
+      .map((p) => ({
+        key: p.id,
+        date: p.entryDate,
+        label: "Payment",
+        sub: `${PAYMENT_METHOD_LABEL[p.method]}${p.status !== "APPROVED" ? ` · ${p.status.toLowerCase()}` : ""}`,
+        amount: p.amount,
+        sign: "+",
+        done: p.status === "APPROVED",
+        href: `/payments/${p.id}`,
+      })),
+    // Discounts forgiven when the customer paid: they clear the due but are not money received.
+    ...sale.payments
+      .filter((p) => p.discount.gt(0))
+      .map((p) => ({
+        key: `${p.id}-discount`,
+        date: p.entryDate,
+        label: "Discount given",
+        sub: `${p.discountReason ?? "On payment"}${p.status !== "APPROVED" ? ` · ${p.status.toLowerCase()}` : ""}`,
+        amount: p.discount,
+        sign: "−",
+        done: p.status === "APPROVED",
+        href: `/payments/${p.id}`,
+      })),
     ...sale.returns.map((r) => ({
       key: r.id,
       date: r.entryDate,
@@ -157,7 +172,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
             )}
             {sale.status === "APPROVED" && canEnter && (
               <LinkButton href={`/returns/new?saleId=${sale.id}`} variant="secondary">
-                <RotateCcw className="h-4 w-4" /> Return
+                <RotateCcw className="h-4 w-4" /> Return goods
               </LinkButton>
             )}
             {sale.status === "APPROVED" && canEnter && due.gt(0) && !retail && (

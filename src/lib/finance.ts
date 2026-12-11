@@ -51,10 +51,12 @@ export interface ProfitAndLoss {
   /** Value of approved stock adjustments: negative = loss (breakage, shortage), positive = gain. Opening stock is not counted. */
   adjustments: Decimal;
   expenses: Decimal;
+  /** Discounts forgiven when customers paid their dues (Admin). Reduces profit like an expense. */
+  settlementDiscounts: Decimal;
   netProfit: Decimal;
 }
 
-/** Net profit = (sales - returns) - (COGS - returned cost) + adjustments - expenses. */
+/** Net profit = (sales - returns) - (COGS - returned cost) + adjustments - expenses - settlement discounts. */
 export function computeProfit(parts: {
   sales: DecimalLike;
   costOfGoodsSold: DecimalLike;
@@ -62,19 +64,21 @@ export function computeProfit(parts: {
   returnedCost: DecimalLike;
   adjustments: DecimalLike;
   expenses: DecimalLike;
+  settlementDiscounts?: DecimalLike;
 }): Pick<ProfitAndLoss, "netSales" | "netCost" | "grossProfit" | "netProfit"> {
   const netSales = roundMoney(dec(parts.sales).minus(dec(parts.returnsValue)));
   const netCost = roundMoney(dec(parts.costOfGoodsSold).minus(dec(parts.returnedCost)));
   const grossProfit = netSales.minus(netCost);
-  const netProfit = roundMoney(grossProfit.plus(dec(parts.adjustments)).minus(dec(parts.expenses)));
+  const netProfit = roundMoney(grossProfit.plus(dec(parts.adjustments)).minus(dec(parts.expenses)).minus(dec(parts.settlementDiscounts ?? 0)));
   return { netSales, netCost, grossProfit, netProfit };
 }
 
 export async function profitAndLoss(range?: DateRange, db: Db = prisma): Promise<ProfitAndLoss> {
-  const [salesAgg, returnsAgg, expensesAgg, cogsRows, returnedCostRows, adjustmentRows] = await Promise.all([
+  const [salesAgg, returnsAgg, expensesAgg, discountAgg, cogsRows, returnedCostRows, adjustmentRows] = await Promise.all([
     db.sale.aggregate({ where: { status: APPROVED, ...rangeWhere(range) }, _sum: { total: true }, _count: true }),
     db.saleReturn.aggregate({ where: { status: APPROVED, ...rangeWhere(range) }, _sum: { total: true } }),
     db.expense.aggregate({ where: { status: APPROVED, ...rangeWhere(range) }, _sum: { amount: true } }),
+    db.payment.aggregate({ where: { status: APPROVED, type: "CUSTOMER_IN", ...rangeWhere(range) }, _sum: { discount: true } }),
     db.$queryRaw<Array<{ v: Prisma.Decimal | null }>>`
       SELECT SUM(i."quantity" * COALESCE(i."cost_at_sale", 0)) AS v
       FROM "sale_items" i JOIN "sales" s ON s."id" = i."sale_id"
@@ -96,6 +100,7 @@ export async function profitAndLoss(range?: DateRange, db: Db = prisma): Promise
     returnedCost: roundMoney(d(returnedCostRows[0]?.v)),
     adjustments: roundMoney(d(adjustmentRows[0]?.v)),
     expenses: d(expensesAgg._sum.amount),
+    settlementDiscounts: d(discountAgg._sum.discount),
   };
   return { ...parts, invoiceCount: salesAgg._count, ...computeProfit(parts) };
 }
@@ -109,12 +114,14 @@ export interface CustomerBalance {
   invoiced: Decimal;
   paid: Decimal;
   credits: Decimal;
+  /** Discounts forgiven on payments (clear the due, but are not money received). */
+  discounts: Decimal;
   due: Decimal;
 }
 
-/** Customer due = opening + approved invoices - paid at sale - payments - return credits. */
-export function computeCustomerDue(p: { opening: DecimalLike; invoiced: DecimalLike; paid: DecimalLike; credits: DecimalLike }): Decimal {
-  return roundMoney(dec(p.opening).plus(dec(p.invoiced)).minus(dec(p.paid)).minus(dec(p.credits)));
+/** Customer due = opening + approved invoices - paid at sale - payments - return credits - settlement discounts. */
+export function computeCustomerDue(p: { opening: DecimalLike; invoiced: DecimalLike; paid: DecimalLike; credits: DecimalLike; discounts?: DecimalLike }): Decimal {
+  return roundMoney(dec(p.opening).plus(dec(p.invoiced)).minus(dec(p.paid)).minus(dec(p.credits)).minus(dec(p.discounts ?? 0)));
 }
 
 export async function customerBalances(customerIds?: string[], db: Db = prisma): Promise<Map<string, CustomerBalance>> {
@@ -128,7 +135,7 @@ export async function customerBalances(customerIds?: string[], db: Db = prisma):
     db.payment.groupBy({
       by: ["customerId"],
       where: { status: APPROVED, type: "CUSTOMER_IN", ...(customerIds ? { customerId: { in: customerIds } } : {}) },
-      _sum: { amount: true },
+      _sum: { amount: true, discount: true },
     }),
     db.saleReturn.groupBy({
       by: ["customerId"],
@@ -138,6 +145,7 @@ export async function customerBalances(customerIds?: string[], db: Db = prisma):
   ]);
   const saleBy = new Map(sales.map((s) => [s.customerId, s._sum]));
   const payBy = new Map(payments.map((p) => [p.customerId ?? "", d(p._sum.amount)]));
+  const discountBy = new Map(payments.map((p) => [p.customerId ?? "", d(p._sum.discount)]));
   const creditBy = new Map(credits.map((c) => [c.customerId, d(c._sum.total)]));
 
   const out = new Map<string, CustomerBalance>();
@@ -146,12 +154,14 @@ export async function customerBalances(customerIds?: string[], db: Db = prisma):
     const invoiced = d(s?.total);
     const paid = d(s?.paidAmount).plus(payBy.get(c.id) ?? ZERO);
     const creditsTotal = creditBy.get(c.id) ?? ZERO;
+    const discounts = discountBy.get(c.id) ?? ZERO;
     out.set(c.id, {
       opening: c.openingBalance,
       invoiced,
       paid,
       credits: creditsTotal,
-      due: computeCustomerDue({ opening: c.openingBalance, invoiced, paid, credits: creditsTotal }),
+      discounts,
+      due: computeCustomerDue({ opening: c.openingBalance, invoiced, paid, credits: creditsTotal, discounts }),
     });
   }
   return out;

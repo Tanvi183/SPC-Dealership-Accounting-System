@@ -14,6 +14,9 @@ export interface PaymentFormValues {
   partyId: string;
   saleId: string;
   amount: string;
+  /** Settlement discount (Admin only). */
+  discount: string;
+  discountReason: string;
   method: "CASH" | "BANK" | "MOBILE";
   reference: string;
   note: string;
@@ -28,6 +31,7 @@ export function PaymentForm({
   currency,
   editId,
   isAdmin,
+  canDiscount,
 }: {
   initial: PaymentFormValues;
   /** hint carries the current due where the viewer may see it. */
@@ -40,6 +44,8 @@ export function PaymentForm({
   currency: string;
   editId?: string;
   isAdmin: boolean;
+  /** Only the Admin may forgive part of a due. */
+  canDiscount: boolean;
 }) {
   const router = useRouter();
   const [v, setV] = useState(initial);
@@ -56,15 +62,20 @@ export function PaymentForm({
   const known = v.partyId in balances;
   const before = balances[v.partyId] ?? 0;
   const amount = Number(v.amount) || 0;
-  const after = Math.round((before - amount) * 100) / 100;
+  const discount = isCustomer && canDiscount ? Number(v.discount) || 0 : 0;
+  const settled = amount + discount;
+  const after = Math.round((before - settled) * 100) / 100;
 
-  // Customers cannot pay more than they owe (or than the invoice's due); the company can get an advance.
+  // Customers cannot settle more than they owe (or than the invoice's due); the company can get an advance.
   const limit = isCustomer && known ? (invoice ? invoice.due : Math.max(before, 0)) : null;
-  const tooMuch = limit !== null && amount > limit + 0.001;
-  const ready = Boolean(v.partyId) && amount > 0 && !tooMuch;
+  const tooMuch = limit !== null && settled > limit + 0.001;
+  const needsReason = discount > 0 && v.discountReason.trim().length < 3;
+  const ready = Boolean(v.partyId) && (amount > 0 || discount > 0) && !tooMuch && !needsReason;
+  // What is still owed after the cash part, i.e. the most that can be forgiven.
+  const remaining = limit !== null ? Math.max(Math.round((limit - amount) * 100) / 100, 0) : 0;
 
   function chooseType(type: PaymentFormValues["type"]) {
-    set({ type, partyId: type === "SUPPLIER_OUT" && single ? suppliers[0]!.value : "", saleId: "", amount: "" });
+    set({ type, partyId: type === "SUPPLIER_OUT" && single ? suppliers[0]!.value : "", saleId: "", amount: "", discount: "", discountReason: "" });
   }
 
   async function submit(e: React.FormEvent) {
@@ -72,7 +83,7 @@ export function PaymentForm({
     setBusy(true);
     setError(null);
     try {
-      const res = await saveEntryAction("PAYMENT", { ...v, saleId: isCustomer ? v.saleId : "" }, editId);
+      const res = await saveEntryAction("PAYMENT", { ...v, saleId: isCustomer ? v.saleId : "", discount: discount > 0 ? v.discount : "", discountReason: discount > 0 ? v.discountReason : "" }, editId);
       if (!res.ok || !res.id) {
         setError(res.error ?? "Could not save.");
         return;
@@ -146,7 +157,7 @@ export function PaymentForm({
           )}
         </Step>
 
-        <Step n={2} title="Amount & method" done={amount > 0 && !tooMuch}>
+        <Step n={2} title="Amount & method" done={(amount > 0 || discount > 0) && !tooMuch}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={`Amount (${currency}) *`}>
               <input required inputMode="decimal" value={v.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="0.00" className={`${inputCls} text-lg font-semibold`} />
@@ -160,6 +171,28 @@ export function PaymentForm({
               {invoice && invoice.due > 0 && <QuickButton onClick={() => set({ amount: invoice.due.toFixed(2) })}>Invoice due {money(invoice.due)}</QuickButton>}
               {before > 0 && <QuickButton onClick={() => set({ amount: before.toFixed(2) })}>{isCustomer ? "Full due" : "Pay all owed"} {money(before)}</QuickButton>}
               {before > 0 && <QuickButton onClick={() => set({ amount: (before / 2).toFixed(2) })}>Half</QuickButton>}
+            </div>
+          )}
+          {isCustomer && canDiscount && v.partyId && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+              <p className="text-sm font-semibold text-amber-900">Discount (optional)</p>
+              <p className="mt-0.5 text-xs text-amber-800/80">
+                Forgive part of the due when the customer pays. It clears the due but is not cash received, and it lowers profit.
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Field label={`Discount (${currency})`}>
+                  <input inputMode="decimal" value={v.discount} onChange={(e) => set({ discount: e.target.value })} placeholder="0.00" className={inputCls} />
+                </Field>
+                <Field label={discount > 0 ? "Reason *" : "Reason"}>
+                  <input value={v.discountReason} onChange={(e) => set({ discountReason: e.target.value })} maxLength={200} placeholder="e.g. Settled early, rounding" className={inputCls} />
+                </Field>
+              </div>
+              {remaining > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <QuickButton onClick={() => set({ discount: remaining.toFixed(2) })}>Discount the rest {money(remaining)}</QuickButton>
+                  {discount > 0 && <QuickButton onClick={() => set({ discount: "", discountReason: "" })}>No discount</QuickButton>}
+                </div>
+              )}
             </div>
           )}
           <Field label="Reference" hint={v.method === "CASH" ? "Receipt no., if any" : v.method === "BANK" ? "Cheque or bank transaction no." : "bKash / Nagad transaction ID"} className="mt-4">
@@ -194,6 +227,12 @@ export function PaymentForm({
                 {money(amount)}
               </dd>
             </div>
+            {discount > 0 && (
+              <Row label="Discount given">
+                <span className="text-amber-700">− {money(discount)}</span>
+              </Row>
+            )}
+            {discount > 0 && <Row label="Cleared from due">{money(settled)}</Row>}
             <Row label="Method">{PAY_METHODS.find((m) => m.value === v.method)?.label}</Row>
             {known && v.partyId && (
               <div className={`flex items-baseline justify-between rounded-lg px-3 py-2 ${after > 0 ? "bg-amber-50" : "bg-emerald-50"}`}>
@@ -206,7 +245,7 @@ export function PaymentForm({
           {tooMuch && (
             <p className="mx-5 mb-3 flex items-start gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              {invoice ? `Only ${money(invoice.due)} is due on this invoice.` : `This customer owes only ${money(Math.max(before, 0))}.`}
+              {invoice ? `Only ${money(invoice.due)} is due on this invoice (payment plus discount).` : `This customer owes only ${money(Math.max(before, 0))}.`}
             </p>
           )}
           {!isCustomer && known && after < 0 && amount > 0 && (
@@ -224,9 +263,11 @@ export function PaymentForm({
               !ready
                 ? !v.partyId
                   ? `Choose the ${who} to continue.`
-                  : amount <= 0
+                  : amount <= 0 && discount <= 0
                     ? "Enter the amount."
-                    : "The amount is more than is due."
+                    : needsReason
+                      ? "Give a reason for the discount."
+                      : "The amount plus discount is more than is due."
                 : isAdmin
                   ? "Approved immediately: balances update now."
                   : "Balances change only after the Admin approves."

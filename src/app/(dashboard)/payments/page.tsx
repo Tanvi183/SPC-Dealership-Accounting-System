@@ -218,6 +218,7 @@ export default async function PaymentsListPage({ searchParams }: { searchParams:
                   </td>
                   <td className={`${tdNum} font-semibold ${live ? (isIn ? "text-emerald-700" : "text-slate-900") : ""}`}>
                     {isIn ? "+" : "−"} {money(r.amount)}
+                    {r.discount.gt(0) && <span className="block text-xs font-medium text-amber-700">+ {money(r.discount)} discount</span>}
                   </td>
                   <td className={td}>
                     <StatusBadge status={r.status} />

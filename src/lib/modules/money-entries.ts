@@ -4,7 +4,8 @@ import { UserFacingError } from "@/lib/errors";
 import { ZERO, dec, sum } from "@/lib/money";
 import { parseInput } from "@/lib/entries/access";
 import type { EntryActor } from "@/lib/entries/types";
-import { entryDateSchema, moneyAmountSchema, optionalText, paymentMethodSchema } from "@/lib/entries/lines";
+import { entryDateSchema, moneyAmountSchema, optionalMoneySchema, optionalText, paymentMethodSchema } from "@/lib/entries/lines";
+import { hasPermission } from "@/lib/permissions";
 import { entryDateFromKey, saveEntry } from "./common";
 import { assertPaymentFits } from "@/lib/balances";
 import { RECEIPT_PATH } from "@/lib/receipts";
@@ -117,14 +118,29 @@ export const paymentSchema = z.object({
     .trim()
     .optional()
     .transform((v) => v || undefined),
-  amount: positiveAmount,
+  // Cash actually received or paid. May be 0 when the whole entry is a discount.
+  amount: moneyAmountSchema,
+  // Settlement discount forgiven on a customer payment (Admin only; checked in savePayment).
+  discount: optionalMoneySchema,
+  discountReason: optionalText(200),
   method: paymentMethodSchema.default("CASH"),
   reference: optionalText(80),
   note: optionalText(500),
+}).superRefine((v, ctx) => {
+  if (v.discount.gt(0)) {
+    if (v.type !== "CUSTOMER_IN") ctx.addIssue({ code: "custom", path: ["discount"], message: "A discount can only be given to a customer." });
+    if (!v.discountReason || v.discountReason.length < 3) {
+      ctx.addIssue({ code: "custom", path: ["discountReason"], message: "Give a reason for the discount (at least 3 characters)." });
+    }
+  }
+  if (v.amount.lte(0) && v.discount.lte(0)) ctx.addIssue({ code: "custom", path: ["amount"], message: "Amount must be greater than zero" });
 });
 
 export async function savePayment(actor: EntryActor, input: unknown, existingId?: string) {
   const data = parseInput(paymentSchema, input);
+  if (data.discount.gt(0) && !hasPermission(actor.role, "payments:give_discount")) {
+    throw new UserFacingError("Only the Admin can give a discount on a payment.");
+  }
   const entryDate = await entryDateFromKey(data.date);
   return saveEntry(actor, "PAYMENT", entryDate, existingId, async (ctx, id) => {
     let customerId: string | null = null;
@@ -147,7 +163,7 @@ export async function savePayment(actor: EntryActor, input: unknown, existingId?
       if (!s) throw new UserFacingError("The selected supplier is archived or does not exist.");
       supplierId = s.id;
     }
-    const problem = await assertPaymentFits(ctx.tx, { id, type: data.type, customerId, supplierId, saleId, amount: data.amount });
+    const problem = await assertPaymentFits(ctx.tx, { id, type: data.type, customerId, supplierId, saleId, amount: data.amount, discount: data.discount });
     if (problem) throw new UserFacingError(problem);
     const fields = {
       type: data.type,
@@ -155,6 +171,8 @@ export async function savePayment(actor: EntryActor, input: unknown, existingId?
       supplierId,
       saleId,
       amount: data.amount,
+      discount: data.discount,
+      discountReason: data.discount.gt(0) ? (data.discountReason ?? null) : null,
       method: data.method,
       reference: data.reference ?? null,
       note: data.note ?? null,
@@ -162,7 +180,7 @@ export async function savePayment(actor: EntryActor, input: unknown, existingId?
     };
     if (id) {
       await ctx.tx.payment.update({ where: { id }, data: fields });
-      return { id, summary: { amount: data.amount.toString() } };
+      return { id, summary: { amount: data.amount.toString(), discount: data.discount.toString() } };
     }
     const row = await ctx.tx.payment.create({
       data: { ...fields, status: "PENDING", createdById: actor.id },

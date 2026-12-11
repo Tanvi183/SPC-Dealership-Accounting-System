@@ -136,7 +136,8 @@ export async function GET(req: NextRequest) {
     const isIn = r.type === "CUSTOMER_IN";
     const live = r.status === "APPROVED" || r.status === "PENDING";
     const party = r.customer?.name ?? r.supplier?.name ?? "-";
-    const forWhat = r.sale ? (r.sale.invoiceNo ?? "Invoice") : isIn ? "General" : "Account";
+    const base = r.sale ? (r.sale.invoiceNo ?? "Invoice") : isIn ? "General" : "Account";
+    const forWhat = r.discount.gt(0) ? `${base} + ${money(n(r.discount))} discount` : base;
     const amount = n(r.amount);
     return {
       date: formatDate(r.entryDate),
@@ -144,7 +145,7 @@ export async function GET(req: NextRequest) {
       dir: isIn ? "In" : "Out",
       dirLong: isIn ? "Received from customer" : one ? "Paid to company" : "Paid to supplier",
       forWhat,
-      note: r.note ?? "",
+      note: [r.note, r.discount.gt(0) ? `Discount ${money(n(r.discount))}: ${r.discountReason ?? ""}` : ""].filter(Boolean).join(" | "),
       method: PAYMENT_METHOD_LABEL[r.method],
       reference: r.reference ?? "",
       by: r.createdBy.name,

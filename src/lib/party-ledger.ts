@@ -33,7 +33,7 @@ export async function customerLedger(customerId: string, opening: Decimal): Prom
     }),
     prisma.payment.findMany({
       where: { customerId, status: "APPROVED", type: "CUSTOMER_IN" },
-      select: { id: true, entryDate: true, amount: true, method: true, reference: true },
+      select: { id: true, entryDate: true, amount: true, discount: true, discountReason: true, method: true, reference: true },
     }),
     prisma.saleReturn.findMany({
       where: { customerId, status: "APPROVED" },
@@ -54,13 +54,24 @@ export async function customerLedger(customerId: string, opening: Decimal): Prom
     }
   }
   for (const p of payments) {
-    rows.push({
-      date: p.entryDate,
-      label: `Payment (${PAYMENT_METHOD_LABEL[p.method]})${p.reference ? ` ${p.reference}` : ""}`,
-      href: `/payments/${p.id}`,
-      debit: ZERO,
-      credit: p.amount,
-    });
+    if (p.amount.gt(0)) {
+      rows.push({
+        date: p.entryDate,
+        label: `Payment (${PAYMENT_METHOD_LABEL[p.method]})${p.reference ? ` ${p.reference}` : ""}`,
+        href: `/payments/${p.id}`,
+        debit: ZERO,
+        credit: p.amount,
+      });
+    }
+    if (p.discount.gt(0)) {
+      rows.push({
+        date: p.entryDate,
+        label: `Discount given${p.discountReason ? ` (${p.discountReason})` : ""}`,
+        href: `/payments/${p.id}`,
+        debit: ZERO,
+        credit: p.discount,
+      });
+    }
   }
   for (const r of returns) {
     // A cash refund hands money back for goods returned: no effect on the due.

@@ -79,12 +79,12 @@ async function invoiceAllocations(
     db.payment.groupBy({
       by: ["saleId"],
       where: { ...inCustomers, ...notPayment, status: "APPROVED", type: "CUSTOMER_IN", saleId: { not: null } },
-      _sum: { amount: true },
+      _sum: { amount: true, discount: true },
     }),
     db.payment.groupBy({
       by: ["customerId"],
       where: { ...inCustomers, ...notPayment, status: "APPROVED", type: "CUSTOMER_IN", saleId: null },
-      _sum: { amount: true },
+      _sum: { amount: true, discount: true },
     }),
     db.saleReturn.groupBy({ by: ["saleId"], where: { ...inCustomers, ...notReturn, status: "APPROVED" }, _sum: { total: true } }),
     db.saleReturn.groupBy({
@@ -93,8 +93,9 @@ async function invoiceAllocations(
       _sum: { refundAmount: true },
     }),
   ]);
-  const paidLinked = new Map(linked.map((p) => [p.saleId, sumOf(p._sum.amount)]));
-  const paidAccount = new Map(unlinked.map((p) => [p.customerId, sumOf(p._sum.amount)]));
+  // A settlement discount clears the due exactly like cash does (it just is not money in).
+  const paidLinked = new Map(linked.map((p) => [p.saleId, sumOf(p._sum.amount).plus(sumOf(p._sum.discount))]));
+  const paidAccount = new Map(unlinked.map((p) => [p.customerId, sumOf(p._sum.amount).plus(sumOf(p._sum.discount))]));
   const ret = new Map(returns.map((r) => [r.saleId, sumOf(r._sum.total)]));
   const ref = new Map(refunds.map((r) => [r.saleId, sumOf(r._sum.refundAmount)]));
   for (const c of customers) {
@@ -124,7 +125,7 @@ export async function invoiceBalance(
   const [payments, returns, refunds] = await Promise.all([
     db.payment.aggregate({
       where: { saleId, status: "APPROVED", ...(exclude.paymentId ? { id: { not: exclude.paymentId } } : {}) },
-      _sum: { amount: true },
+      _sum: { amount: true, discount: true },
     }),
     db.saleReturn.aggregate({
       where: { saleId, status: "APPROVED", ...(exclude.returnId ? { id: { not: exclude.returnId } } : {}) },
@@ -136,7 +137,7 @@ export async function invoiceBalance(
     }),
   ]);
   const returned = sumOf(returns._sum.total);
-  const paid = sale.paidAmount.plus(sumOf(payments._sum.amount));
+  const paid = sale.paidAmount.plus(sumOf(payments._sum.amount)).plus(sumOf(payments._sum.discount));
   const cashRefunded = sumOf(refunds._sum.refundAmount);
   const own = roundMoney(sale.total.minus(returned).minus(paid.minus(cashRefunded)));
   // Only an approved invoice takes a share of the customer's account payments.
@@ -154,7 +155,7 @@ export async function customerDue(db: Db, customerId: string, excludePaymentId?:
     db.sale.aggregate({ where: { customerId, status: "APPROVED" }, _sum: { total: true, paidAmount: true } }),
     db.payment.aggregate({
       where: { customerId, status: "APPROVED", type: "CUSTOMER_IN", ...(excludePaymentId ? { id: { not: excludePaymentId } } : {}) },
-      _sum: { amount: true },
+      _sum: { amount: true, discount: true },
     }),
     db.saleReturn.aggregate({
       where: { customerId, status: "APPROVED", refundType: { in: ["REDUCE_DUE", "CREDIT_NOTE"] } },
@@ -166,6 +167,7 @@ export async function customerDue(db: Db, customerId: string, excludePaymentId?:
       .plus(sumOf(sales._sum.total))
       .minus(sumOf(sales._sum.paidAmount))
       .minus(sumOf(payments._sum.amount))
+      .minus(sumOf(payments._sum.discount))
       .minus(sumOf(credits._sum.total))
   );
 }
@@ -194,19 +196,21 @@ export async function supplierPayable(db: Db, supplierId: string, excludePayment
  */
 export async function assertPaymentFits(
   db: Db,
-  p: { id?: string; type: "CUSTOMER_IN" | "SUPPLIER_OUT"; customerId: string | null; supplierId: string | null; saleId: string | null; amount: Decimal },
+  p: { id?: string; type: "CUSTOMER_IN" | "SUPPLIER_OUT"; customerId: string | null; supplierId: string | null; saleId: string | null; amount: Decimal; discount?: Decimal },
   fmt: (d: Decimal) => string = (d) => d.toFixed(2)
 ): Promise<string | null> {
   if (p.type === "CUSTOMER_IN" && p.customerId) {
+    // Cash received plus any discount forgiven: together they must not exceed what is owed.
+    const settled = p.amount.plus(p.discount ?? ZERO);
     const due = await customerDue(db, p.customerId, p.id);
-    if (p.amount.gt(due)) {
+    if (settled.gt(due)) {
       return due.gt(0)
-        ? `This customer owes ${fmt(due)} in total; the payment of ${fmt(p.amount)} is more than that.`
+        ? `This customer owes ${fmt(due)} in total; ${fmt(settled)} (payment plus discount) is more than that.`
         : `This customer owes nothing right now (balance ${fmt(due)}).`;
     }
     if (p.saleId) {
       const inv = await invoiceBalance(db, p.saleId, { paymentId: p.id });
-      if (inv && p.amount.gt(inv.due)) {
+      if (inv && settled.gt(inv.due)) {
         return `Only ${fmt(inv.due.gt(0) ? inv.due : ZERO)} is still due on this invoice. Record the rest as a general payment.`;
       }
     }

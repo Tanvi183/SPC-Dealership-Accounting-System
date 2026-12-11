@@ -824,15 +824,19 @@ model Expense {
 
 // Money received from customers (due collection) or paid to suppliers.
 model Payment {
-  id         String        @id @default(cuid())
-  type       PaymentType
-  customerId String?       @map("customer_id")
-  supplierId String?       @map("supplier_id")
+  id             String        @id @default(cuid())
+  type           PaymentType
+  customerId     String?       @map("customer_id")
+  supplierId     String?       @map("supplier_id")
   // Optional invoice the collection is for.
-  saleId     String?       @map("sale_id")
-  amount     Decimal       @db.Decimal(14, 2)
-  method     PaymentMethod @default(CASH)
-  reference  String?
+  saleId         String?       @map("sale_id")
+  amount         Decimal       @db.Decimal(14, 2)
+  // Settlement discount (customer payments only, Admin): forgiven on top of the cash received, so
+  // it clears the customer's due but never counts as money in.
+  discount       Decimal       @default(0) @db.Decimal(14, 2)
+  discountReason String?       @map("discount_reason")
+  method         PaymentMethod @default(CASH)
+  reference      String?
 
   status        EntryStatus @default(PENDING)
   // Business date (Asia/Dhaka); decides the accounting month.

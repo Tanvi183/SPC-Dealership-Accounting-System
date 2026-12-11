@@ -93,6 +93,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           ["Gross profit", n(pl.grossProfit)],
           ["Stock adjustments (gain / loss)", n(pl.adjustments)],
           ["Expenses", -n(pl.expenses)],
+          ["Discounts given on payments", -n(pl.settlementDiscounts)],
           ["Net profit", n(pl.netProfit)],
         ],
       };
@@ -262,7 +263,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
       return {
         key,
         title,
-        columns: [text("Date"), text("Type"), text("Party"), text("Invoice"), text("Method"), text("Reference"), money("Amount")],
+        columns: [text("Date"), text("Type"), text("Party"), text("Invoice"), text("Method"), text("Reference"), money("Amount"), money("Discount given")],
         rows: visible.map((p) => [
           day(p.entryDate),
           p.type === "CUSTOMER_IN" ? "From customer" : "To supplier",
@@ -271,6 +272,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           PAYMENT_METHOD_LABEL[p.method],
           p.reference ?? "",
           n(p.amount),
+          n(p.discount),
         ]),
       };
     }

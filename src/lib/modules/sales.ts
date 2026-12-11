@@ -239,12 +239,12 @@ export async function editApprovedSale(actor: EntryActor, id: string, input: unk
     if (c.approvalStatus !== "APPROVED") throw new UserFacingError(`Customer "${c.name}" is not approved yet. Approve the customer first.`);
 
     // Payments recorded against this invoice still count towards it.
-    const payments = await ctx.tx.payment.findMany({ where: { saleId: id, status: { in: ["PENDING", "APPROVED"] } }, select: { amount: true } });
+    const payments = await ctx.tx.payment.findMany({ where: { saleId: id, status: { in: ["PENDING", "APPROVED"] } }, select: { amount: true, discount: true } });
     if (payments.length > 0) {
       if (customer.id !== before.customerId) {
         throw new UserFacingError(`Payments are recorded against ${label}, so its customer cannot change. Cancel those payments first.`);
       }
-      const received = roundMoney(sum(payments.map((p) => p.amount)).plus(data.paidAmount));
+      const received = roundMoney(sum(payments.map((p) => p.amount.plus(p.discount))).plus(data.paidAmount));
       if (total.lt(received)) {
         throw new UserFacingError(`The new total (${total.toFixed(2)}) is less than what was already paid on ${label} (${received.toFixed(2)}). Lower the paid amount or cancel a payment first.`);
       }

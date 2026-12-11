@@ -60,6 +60,8 @@ export default async function NewPaymentPage({
     partyId: sp.partyId ?? (sp.type === "SUPPLIER_OUT" && suppliers.length === 1 ? suppliers[0]!.id : ""),
     saleId: sp.saleId ?? "",
     amount: "",
+    discount: "",
+    discountReason: "",
     method: "CASH",
     reference: "",
     note: "",
@@ -73,6 +75,8 @@ export default async function NewPaymentPage({
       partyId: doc.customerId ?? doc.supplierId ?? "",
       saleId: doc.saleId ?? "",
       amount: doc.amount.toFixed(2),
+      discount: doc.discount.gt(0) ? doc.discount.toFixed(2) : "",
+      discountReason: doc.discountReason ?? "",
       method: doc.method,
       reference: doc.reference ?? "",
       note: doc.note ?? "",
@@ -97,6 +101,7 @@ export default async function NewPaymentPage({
         currency={currency}
         editId={sp.edit}
         isAdmin={session.user.role === "ADMIN"}
+        canDiscount={hasPermission(session.user.role, "payments:give_discount")}
       />
     </div>
   );

@@ -9,9 +9,21 @@ describe("computeProfit", () => {
     expect(r.grossProfit.toString()).toBe("3600");
     expect(r.netProfit.toString()).toBe("1900");
   });
+
+  it("takes settlement discounts off the profit, not off sales", () => {
+    const r = computeProfit({ sales: "10000", returnsValue: "0", costOfGoodsSold: "6000", returnedCost: "0", adjustments: "0", expenses: "1000", settlementDiscounts: "250" });
+    expect(r.netSales.toString()).toBe("10000");
+    expect(r.grossProfit.toString()).toBe("4000");
+    expect(r.netProfit.toString()).toBe("2750");
+  });
 });
 
 describe("computeCustomerDue", () => {
+  it("clears the due with a settlement discount as well as cash", () => {
+    // Owes 50,000; pays 48,000 and is forgiven 2,000: nothing left.
+    expect(computeCustomerDue({ opening: "0", invoiced: "50000", paid: "48000", credits: "0", discounts: "2000" }).toString()).toBe("0");
+  });
+
   it("is opening + invoiced - paid - credits", () => {
     expect(computeCustomerDue({ opening: "500", invoiced: "2000", paid: "1200", credits: "300" }).toString()).toBe("1000");
   });

@@ -10,6 +10,14 @@ import {
   keepsAdminSetPassword,
 } from "./permissions";
 
+describe("payments:give_discount", () => {
+  it("is Admin only", () => {
+    expect(hasPermission("ADMIN", "payments:give_discount")).toBe(true);
+    expect(hasPermission("MANAGER", "payments:give_discount")).toBe(false);
+    expect(hasPermission("SHAREHOLDER", "payments:give_discount")).toBe(false);
+  });
+});
+
 describe("keepsAdminSetPassword", () => {
   it("lets only shareholders sign in with the Admin-set password", () => {
     expect(keepsAdminSetPassword("SHAREHOLDER")).toBe(true);

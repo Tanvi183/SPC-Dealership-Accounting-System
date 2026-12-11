@@ -33,7 +33,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
     <div className="max-w-3xl space-y-5">
       <PageHeader back={{ href: "/payments", label: "Back to Payments" }}
         title={doc.type === "CUSTOMER_IN" ? "Payment received" : "Payment to supplier"}
-        description={`${party?.name ?? ""} · ${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}`}
+        description={`${party?.name ?? ""} · ${formatDate(doc.entryDate)} · ${formatCurrency(doc.amount, currency)}${doc.discount.gt(0) ? ` + ${formatCurrency(doc.discount, currency)} discount` : ""}`}
         actions={<StatusBadge status={doc.status} />}
       />
       <EntryChangeBox type="PAYMENT" id={doc.id} status={doc.status} createdById={doc.createdById} />
@@ -63,7 +63,14 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
               </Link>
             </DetailRow>
           )}
-          <DetailRow label="Amount">{formatCurrency(doc.amount, currency)}</DetailRow>
+          <DetailRow label="Amount received">{formatCurrency(doc.amount, currency)}</DetailRow>
+          {doc.discount.gt(0) && (
+            <>
+              <DetailRow label="Discount given">{formatCurrency(doc.discount, currency)}</DetailRow>
+              <DetailRow label="Discount reason">{doc.discountReason ?? "-"}</DetailRow>
+              <DetailRow label="Cleared from due">{formatCurrency(doc.amount.plus(doc.discount), currency)}</DetailRow>
+            </>
+          )}
           <DetailRow label="Method">{PAYMENT_METHOD_LABEL[doc.method]}</DetailRow>
           {doc.reference && <DetailRow label="Reference">{doc.reference}</DetailRow>}
           {doc.note && <DetailRow label="Note">{doc.note}</DetailRow>}

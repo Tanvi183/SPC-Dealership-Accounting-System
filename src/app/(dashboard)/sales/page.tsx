@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Archive, Eye, FileDown, FileSpreadsheet, Pencil, Plus, Printer, ReceiptText, ShoppingBag, Store } from "lucide-react";
+import { Archive, Eye, FileDown, FileSpreadsheet, Pencil, Plus, Printer, ReceiptText, RotateCcw, ShoppingBag, Store } from "lucide-react";
 import type { EntryStatus, Prisma } from "@prisma/client";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
@@ -290,6 +290,11 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                             <FileDown className="h-4 w-4" />
                           </a>
                         </>
+                      )}
+                      {canCreate && r.status === "APPROVED" && (
+                        <Link href={`/returns/new?saleId=${r.id}`} className={btn} title="Return goods" aria-label={`Return goods from ${r.invoiceNo ?? "invoice"}`}>
+                          <RotateCcw className="h-4 w-4" />
+                        </Link>
                       )}
                       {canEditApproved && r.status === "APPROVED" && (
                         <Link href={`/sales/new?edit=${r.id}`} className={btn} title="Edit invoice" aria-label={`Edit invoice ${r.invoiceNo ?? ""}`}>

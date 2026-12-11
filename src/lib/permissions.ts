@@ -15,6 +15,8 @@ export type Permission =
   | "entries:auto_approve"
   | "entries:approve"
   | "entries:edit_approved"
+  // Forgive part of a customer's due when they pay (Admin only).
+  | "payments:give_discount"
   | "entries:request_change"
   | "dashboard:view"
   | "history:view_all"
@@ -40,6 +42,7 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "entries:auto_approve",
     "entries:approve",
     "entries:edit_approved",
+    "payments:give_discount",
     "entries:request_change",
     "dashboard:view",
     "history:view_all",

@@ -34,7 +34,24 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
       : {}),
   };
 
-  const [rows, count, totals, currency] = await Promise.all([
+  // Discounts the Admin gave when a customer paid (not tied to an invoice total).
+  const payWhere: Prisma.PaymentWhereInput = {
+    status: "APPROVED",
+    type: "CUSTOMER_IN",
+    discount: { gt: 0 },
+    ...(await entryDateWhere(p)),
+    ...(p.q
+      ? {
+          OR: [
+            { customer: { name: { contains: p.q, mode: "insensitive" } } },
+            { sale: { invoiceNo: { contains: p.q, mode: "insensitive" } } },
+            { discountReason: { contains: p.q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
+  const [rows, count, totals, currency, payRows, payTotals] = await Promise.all([
     prisma.sale.findMany({
       where,
       orderBy: [{ entryDate: "desc" }, { invoiceNo: "desc" }],
@@ -54,12 +71,27 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
     prisma.sale.count({ where }),
     prisma.sale.aggregate({ where, _sum: { discount: true } }),
     getCurrency(),
+    prisma.payment.findMany({
+      where: payWhere,
+      orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }],
+      take: 200,
+      select: {
+        id: true,
+        entryDate: true,
+        amount: true,
+        discount: true,
+        discountReason: true,
+        customer: { select: { name: true } },
+        sale: { select: { invoiceNo: true } },
+      },
+    }),
+    prisma.payment.aggregate({ where: payWhere, _sum: { discount: true }, _count: true }),
   ]);
   const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Discounts" description="Every discount given on an approved sale, with its invoice." />
+      <PageHeader title="Discounts" description="Discounts given on invoices, and discounts the Admin gave when customers paid their dues." />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
@@ -67,6 +99,12 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
           value={money(totals._sum.discount ?? ZERO)}
           hint={`${count} invoice${count === 1 ? "" : "s"}`}
           tone={count ? "amber" : undefined}
+        />
+        <StatTile
+          label="Given on payments"
+          value={money(payTotals._sum.discount ?? ZERO)}
+          hint={`${payTotals._count} payment${payTotals._count === 1 ? "" : "s"}`}
+          tone={payTotals._count ? "amber" : undefined}
         />
       </div>
 
@@ -101,6 +139,40 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
         ))}
       </Table>
       <Pager page={p.page} pageSize={PAGE_SIZE} total={count} hrefFor={(n) => pageHref("/discounts", p.raw, n)} />
+
+      {payRows.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-2 text-sm font-semibold text-slate-900">Discounts given when customers paid</h2>
+          <Table
+            head={
+              <tr>
+                <th className={th}>Date</th>
+                <th className={th}>Customer</th>
+                <th className={th}>Invoice</th>
+                <th className={th}>Reason</th>
+                <th className={`${th} text-right`}>Cash received</th>
+                <th className={`${th} text-right`}>Discount</th>
+              </tr>
+            }
+            empty="None."
+          >
+            {payRows.map((r) => (
+              <tr key={r.id}>
+                <td className={`${td} whitespace-nowrap`}>{formatDate(r.entryDate)}</td>
+                <td className={td}>{r.customer?.name ?? "-"}</td>
+                <td className={td}>{r.sale?.invoiceNo ?? "General"}</td>
+                <td className={`${td} text-slate-600`}>{r.discountReason ?? "-"}</td>
+                <td className={tdNum}>
+                  <Link href={`/payments/${r.id}`} className="hover:underline">
+                    {money(r.amount)}
+                  </Link>
+                </td>
+                <td className={`${tdNum} font-semibold text-amber-700`}>− {money(r.discount)}</td>
+              </tr>
+            ))}
+          </Table>
+        </section>
+      )}
     </div>
   );
 }
