@@ -73,6 +73,23 @@ export function PaymentForm({
   const ready = Boolean(v.partyId) && (amount > 0 || discount > 0) && !tooMuch && !needsReason;
   // What is still owed after the cash part, i.e. the most that can be forgiven.
   const remaining = limit !== null ? Math.max(Math.round((limit - amount) * 100) / 100, 0) : 0;
+  // Offer to forgive what is left, unless the discount already is exactly that.
+  const showRest = remaining > 0 && Math.abs(remaining - discount) > 0.001;
+
+  /**
+   * A discount is part of settling the due: when amount + discount would be more than is owed, the
+   * cash to collect comes down by the discount (due 136,500, discount 500: collect 136,000).
+   */
+  function changeDiscount(text: string) {
+    const d = Number(text) || 0;
+    if (limit !== null && d > 0 && amount + d > limit + 0.001) {
+      set({ discount: text, amount: Math.max(Math.round((limit - d) * 100) / 100, 0).toFixed(2) });
+    } else {
+      set({ discount: text });
+    }
+  }
+  // Quick "pay the due" buttons leave room for a discount already typed.
+  const lessDiscount = (n: number) => Math.max(Math.round((n - discount) * 100) / 100, 0).toFixed(2);
 
   function chooseType(type: PaymentFormValues["type"]) {
     set({ type, partyId: type === "SUPPLIER_OUT" && single ? suppliers[0]!.value : "", saleId: "", amount: "", discount: "", discountReason: "" });
@@ -168,8 +185,8 @@ export function PaymentForm({
           </div>
           {known && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {invoice && invoice.due > 0 && <QuickButton onClick={() => set({ amount: invoice.due.toFixed(2) })}>Invoice due {money(invoice.due)}</QuickButton>}
-              {before > 0 && <QuickButton onClick={() => set({ amount: before.toFixed(2) })}>{isCustomer ? "Full due" : "Pay all owed"} {money(before)}</QuickButton>}
+              {invoice && invoice.due > 0 && <QuickButton onClick={() => set({ amount: lessDiscount(invoice.due) })}>Invoice due {money(invoice.due)}</QuickButton>}
+              {before > 0 && <QuickButton onClick={() => set({ amount: isCustomer ? lessDiscount(before) : before.toFixed(2) })}>{isCustomer ? "Full due" : "Pay all owed"} {money(before)}</QuickButton>}
               {before > 0 && <QuickButton onClick={() => set({ amount: (before / 2).toFixed(2) })}>Half</QuickButton>}
             </div>
           )}
@@ -181,17 +198,22 @@ export function PaymentForm({
               </p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Field label={`Discount (${currency})`}>
-                  <input inputMode="decimal" value={v.discount} onChange={(e) => set({ discount: e.target.value })} placeholder="0.00" className={inputCls} />
+                  <input inputMode="decimal" value={v.discount} onChange={(e) => changeDiscount(e.target.value)} placeholder="0.00" className={inputCls} />
                 </Field>
                 <Field label={discount > 0 ? "Reason *" : "Reason"}>
                   <input value={v.discountReason} onChange={(e) => set({ discountReason: e.target.value })} maxLength={200} placeholder="e.g. Settled early, rounding" className={inputCls} />
                 </Field>
               </div>
-              {remaining > 0 && (
+              {(showRest || discount > 0) && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <QuickButton onClick={() => set({ discount: remaining.toFixed(2) })}>Discount the rest {money(remaining)}</QuickButton>
+                  {showRest && <QuickButton onClick={() => set({ discount: remaining.toFixed(2) })}>Discount the rest {money(remaining)}</QuickButton>}
                   {discount > 0 && <QuickButton onClick={() => set({ discount: "", discountReason: "" })}>No discount</QuickButton>}
                 </div>
+              )}
+              {discount > 0 && (
+                <p className="mt-3 rounded-lg bg-white px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">
+                  Collect <strong>{money(amount)}</strong> + discount <strong>{money(discount)}</strong> = <strong>{money(settled)}</strong> cleared from the due.
+                </p>
               )}
             </div>
           )}
