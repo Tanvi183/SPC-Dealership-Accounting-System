@@ -83,10 +83,13 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const totalSqft = sum(kept.items.filter((i) => hasSqftSize(i.unitsPerBox, i.sqftPerBox)).map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)));
   const due = balance ? balance.due : sale.total.minus(sale.paidAmount);
   // Includes account payments applied here (oldest invoice first).
-  const received = balance ? balance.paid.minus(balance.cashRefunded).plus(balance.allocated) : sale.paidAmount;
+  // Discounts forgiven when the customer paid clear the due but are not money in hand.
+  const discountGiven = sum(sale.payments.filter((p) => p.status === "APPROVED").map((p) => p.discount));
+  const settled = balance ? balance.paid.minus(balance.cashRefunded).plus(balance.allocated) : sale.paidAmount;
+  const received = settled.minus(discountGiven);
   const returned = balance?.returned ?? ZERO;
   const net = sale.total.minus(returned);
-  const pct = net.gt(0) ? Math.min(100, Math.max(0, received.div(net).times(100).toNumber())) : 100;
+  const pct = net.gt(0) ? Math.min(100, Math.max(0, settled.div(net).times(100).toNumber())) : 100;
   const live = sale.status === "APPROVED" || sale.status === "PENDING";
   const name = buyerLabel(sale);
   const phone = retail ? sale.buyerPhone : sale.customer.phone;
@@ -171,7 +174,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
 
   // Profit on what the customer kept (returned goods went back into stock at their cost).
   const keptCogs = sum(kept.items.map((i) => i.quantity.times(i.costAtSale ?? 0)));
-  const keptProfit = kept.total.minus(keptCogs);
+  const keptProfit = kept.total.minus(keptCogs).minus(discountGiven);
   const approvedReturns = sale.returns.filter((r) => r.status === "APPROVED").length;
   const canReceive = sale.status === "APPROVED" && canEnter && due.gt(0) && !retail;
   const btn2 = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50";
@@ -247,14 +250,20 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
           <Kpi
             label="Received"
             value={money(received)}
-            hint={received.gt(0) ? `${Math.round(pct)}% of ${money(net)}` : "Nothing received yet"}
+            hint={
+              discountGiven.gt(0)
+                ? `+ ${money(discountGiven)} discount given`
+                : received.gt(0)
+                  ? `${Math.round(pct)}% of ${money(net)}`
+                  : "Nothing received yet"
+            }
             tone={received.gt(0) ? "green" : undefined}
             icon={<Banknote className="h-4 w-4" />}
           />
           <div className={`rounded-xl border p-3.5 shadow-2xs sm:p-4 ${kept.hasReturns ? "" : "col-span-2 xl:col-span-1"} ${due.gt(0) ? "border-amber-200 bg-amber-50/60" : "border-emerald-200 bg-emerald-50/60"}`}>
             <p className={`text-xs font-semibold uppercase tracking-wide ${due.gt(0) ? "text-amber-700" : "text-emerald-700"}`}>{due.gt(0) ? "Balance due" : "Fully paid"}</p>
             <p className={`mt-1 text-lg font-bold tabular-nums sm:text-2xl ${due.gt(0) ? "text-amber-800" : "text-emerald-800"}`}>{money(due.gt(0) ? due : ZERO)}</p>
-            {received.gt(0) ? (
+            {settled.gt(0) ? (
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/80">
                 <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
               </div>
@@ -443,6 +452,11 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                     <span className={received.gt(0) ? "text-emerald-700" : ""}>{money(received)}</span>
                   </Line>
                 )}
+                {live && discountGiven.gt(0) && (
+                  <Line label="Discount given">
+                    <span className="text-amber-700">− {money(discountGiven)}</span>
+                  </Line>
+                )}
                 {live && (
                   <div className={`flex items-baseline justify-between rounded-lg px-3 py-2 ${due.gt(0) ? "bg-amber-100/70" : "bg-emerald-100/70"}`}>
                     <dt className={`font-semibold ${due.gt(0) ? "text-amber-900" : "text-emerald-900"}`}>{due.gt(0) ? "Balance due" : "Fully paid"}</dt>
@@ -509,6 +523,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
               <dl className="space-y-1.5 px-5 py-4 text-sm">
                 <Line label={kept.hasReturns ? "Sales after returns" : "Sales"}>{money(kept.total)}</Line>
                 <Line label="Cost of goods">− {money(keptCogs)}</Line>
+                {discountGiven.gt(0) && <Line label="Discount given">− {money(discountGiven)}</Line>}
                 <div className="flex items-baseline justify-between border-t border-slate-100 pt-2">
                   <dt className="font-semibold text-slate-900">Gross profit</dt>
                   <dd className={`text-lg font-bold tabular-nums ${keptProfit.isNegative() ? "text-red-700" : "text-emerald-700"}`}>{money(keptProfit)}</dd>

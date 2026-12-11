@@ -154,9 +154,14 @@ export default async function StockInDetailPage({ params }: { params: Promise<{ 
                 <DetailRow label="Goods total">{formatCurrency(doc.subtotal, currency)}</DetailRow>
                 {doc.transportCost.gt(0) && <DetailRow label="Transport / unloading (in cost)">{formatCurrency(doc.transportCost, currency)}</DetailRow>}
                 <DetailRow label={`Paid now (${PAYMENT_METHOD_LABEL[doc.paymentMethod]})`}>{formatCurrency(doc.paidAmount, currency)}</DetailRow>
-                {doc.subtotal.gt(doc.paidAmount) && (
+                {doc.discount.gt(0) && (
+                  <DetailRow label="Discount from company">
+                    <span className="font-semibold text-emerald-700">− {formatCurrency(doc.discount, currency)}</span>
+                  </DetailRow>
+                )}
+                {doc.subtotal.gt(doc.paidAmount.plus(doc.discount)) && (
                   <>
-                    <DetailRow label="Not paid now">{formatCurrency(doc.subtotal.minus(doc.paidAmount), currency)}</DetailRow>
+                    <DetailRow label="Not paid now">{formatCurrency(doc.subtotal.minus(doc.paidAmount).minus(doc.discount), currency)}</DetailRow>
                     {/* Not always a new debt: an advance with the company is used up first. */}
                     <p className="pb-1 text-right text-xs text-slate-500">
                       Taken from the advance first, if there is one; the rest is owed to the company.{" "}

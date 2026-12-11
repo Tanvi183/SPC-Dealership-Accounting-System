@@ -90,9 +90,20 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
       : Promise.resolve([]),
   ]);
   const returnedValue = new Map(returnTotals.map((t) => [t.saleId, { total: t._sum.total ?? ZERO, count: t._count }]));
+  // Discounts the Admin gave when the customer paid: the invoice is settled for that much less.
+  const paidDiscount = { status: "APPROVED", type: "CUSTOMER_IN", discount: { gt: 0 } } as const;
+  const [pageDiscounts, discountsAll] = await Promise.all([
+    approvedIds.length
+      ? prisma.payment.groupBy({ by: ["saleId"], where: { ...paidDiscount, saleId: { in: approvedIds } }, _sum: { discount: true } })
+      : Promise.resolve([]),
+    prisma.payment.aggregate({ where: { ...paidDiscount, sale: { ...base, status: "APPROVED" } }, _sum: { discount: true } }),
+  ]);
+  const discountBySale = new Map(pageDiscounts.map((d) => [d.saleId, d._sum.discount ?? ZERO]));
   // Sales value is net of returns, so goods that came back are not counted as money received.
   const returnsAll = await prisma.saleReturn.aggregate({ where: { status: "APPROVED", sale: { ...base, status: "APPROVED" } }, _sum: { total: true } });
-  const salesValue = sum(approvedRows.map((r) => r.total)).minus(returnsAll._sum.total ?? ZERO);
+  const salesValue = sum(approvedRows.map((r) => r.total))
+    .minus(returnsAll._sum.total ?? ZERO)
+    .minus(discountsAll._sum.discount ?? ZERO);
   const outstanding = sum([...dues.values()].filter((d) => d.gt(0)));
   const received = salesValue.minus(outstanding);
   const owingCount = [...dues.values()].filter((d) => d.gt(0)).length;
@@ -226,12 +237,13 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
               const retTotal = ret?.total ?? ZERO;
               const pieces = sum(r.items.map((i) => i.quantity)).minus(retPieces);
               const sqft = sum(r.items.filter((i) => i.priceBasis === "SQFT").map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox))).minus(retSqft);
-              const netTotal = r.total.minus(retTotal);
+              const payDiscount = discountBySale.get(r.id) ?? ZERO;
+              const netTotal = r.total.minus(retTotal).minus(payDiscount);
               const due = r.status === "APPROVED" ? (pageDues.get(r.id) ?? ZERO) : null;
               // Money actually received: what is left of the invoice after returns, minus what is still due.
               const paid = due === null ? r.paidAmount : Decimal.max(netTotal.minus(due.gt(0) ? due : ZERO), ZERO);
               const pct = netTotal.gt(0) ? Math.min(100, Math.max(0, paid.div(netTotal).times(100).toNumber())) : 100;
-              const fullyReturned = retTotal.gt(0) && netTotal.lte(0);
+              const fullyReturned = retTotal.gt(0) && r.total.minus(retTotal).lte(0);
               const retail = r.customer.isWalkIn;
               const retailBadge = retail && RETAIL_SALES;
               const phone = retail ? r.buyerPhone : r.customer.phone;
@@ -285,6 +297,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                   <td className={`${tdNum} font-semibold ${live ? "text-slate-900" : muted}`}>
                     {money(netTotal)}
                     {!r.discount.isZero() && <span className="block text-xs font-normal text-slate-400">less {money(r.discount)}</span>}
+                    {payDiscount.gt(0) && <span className="block text-xs font-normal text-amber-700">after {money(payDiscount)} discount</span>}
                   </td>
                   <td className={td}>
                     {!live ? (

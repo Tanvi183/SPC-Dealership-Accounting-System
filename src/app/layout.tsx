@@ -24,7 +24,7 @@ export default function RootLayout({
 }>) {
   return (
     // suppressHydrationWarning: the script below may add the "dark" class before React loads.
-    <html lang="en" className={cn("font-sans", geist.variable)} suppressHydrationWarning>
+    <html lang="en" className={cn("font-sans", geist.variable)} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

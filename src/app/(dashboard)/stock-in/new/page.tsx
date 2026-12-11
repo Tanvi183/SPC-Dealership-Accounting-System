@@ -34,7 +34,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
     for (const s of suppliers) accounts[s.id] = { owed: balances.get(s.id)?.payable.toNumber() ?? 0, creditLimit: s.creditLimit.toNumber(), termsDays: s.paymentTermsDays };
     // Editing an approved delivery: the balance already counts it, so show it without this entry.
     if (editApproved && editDoc && accounts[editDoc.supplierId]) {
-      accounts[editDoc.supplierId]!.owed -= editDoc.subtotal.minus(editDoc.paidAmount).toNumber();
+      accounts[editDoc.supplierId]!.owed -= editDoc.subtotal.minus(editDoc.paidAmount).minus(editDoc.discount).toNumber();
     }
   }
 
@@ -45,6 +45,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
     supplierRef: "",
     costs: [],
     paidAmount: "",
+    discount: "",
     paymentMethod: "CASH",
     note: "",
     lines: [],
@@ -64,6 +65,7 @@ export default async function NewStockInPage({ searchParams }: { searchParams: P
         ...(doc.transportCost.isZero() ? [] : [{ ...newCost(), amount: doc.transportCost.toFixed(2) }]),
       ],
       paidAmount: doc.paidAmount.isZero() ? "" : doc.paidAmount.toFixed(2),
+      discount: doc.discount.isZero() ? "" : doc.discount.toFixed(2),
       paymentMethod: doc.paymentMethod,
       note: doc.note ?? "",
       // The Manager typed these prices, so showing them back is fine.

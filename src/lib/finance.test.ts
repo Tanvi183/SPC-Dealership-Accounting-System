@@ -16,6 +16,11 @@ describe("computeProfit", () => {
     expect(r.grossProfit.toString()).toBe("4000");
     expect(r.netProfit.toString()).toBe("2750");
   });
+
+  it("adds a discount received from the company to the profit", () => {
+    const r = computeProfit({ sales: "10000", returnsValue: "0", costOfGoodsSold: "6000", returnedCost: "0", adjustments: "0", expenses: "0", discountsReceived: "401.60" });
+    expect(r.netProfit.toString()).toBe("4401.6");
+  });
 });
 
 describe("computeCustomerDue", () => {

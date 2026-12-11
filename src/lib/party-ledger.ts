@@ -91,7 +91,7 @@ export async function supplierLedger(supplierId: string, opening: Decimal): Prom
   const [stockIns, payments] = await Promise.all([
     prisma.stockIn.findMany({
       where: { supplierId, status: "APPROVED" },
-      select: { id: true, documentNo: true, supplierRef: true, entryDate: true, subtotal: true, paidAmount: true, paymentMethod: true },
+      select: { id: true, documentNo: true, supplierRef: true, entryDate: true, subtotal: true, paidAmount: true, discount: true, paymentMethod: true },
     }),
     prisma.payment.findMany({
       where: { supplierId, status: "APPROVED", type: "SUPPLIER_OUT" },
@@ -110,6 +110,9 @@ export async function supplierLedger(supplierId: string, opening: Decimal): Prom
         debit: ZERO,
         credit: s.paidAmount,
       });
+    }
+    if (s.discount.gt(0)) {
+      rows.push({ date: s.entryDate, label: `Discount from company on ${s.documentNo ?? "purchase"}`, href: `/stock-in/${s.id}`, debit: ZERO, credit: s.discount });
     }
   }
   for (const p of payments) {

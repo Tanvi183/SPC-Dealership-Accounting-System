@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
     const b = balances?.get(sid);
     if (!b) continue;
     const list = allPurchases.filter((x) => x.supplierId === sid).map((x) => ({ id: x.id, date: x.entryDate, amount: x.subtotal }));
-    for (const [id, left] of unpaidByPurchase(b.opening, list, b.paid)) unpaid.set(id, left);
+    for (const [id, left] of unpaidByPurchase(b.opening, list, b.paid.plus(b.discounts))) unpaid.set(id, left);
   }
 
   const business = setting?.businessName ?? "STONEXT";
@@ -135,7 +135,7 @@ export async function GET(req: NextRequest) {
 
   const data = rows.map((r) => {
     const live = r.status === "APPROVED" || r.status === "PENDING";
-    const left = unpaid.get(r.id) ?? r.subtotal.minus(r.paidAmount);
+    const left = unpaid.get(r.id) ?? r.subtotal.minus(r.paidAmount).minus(r.discount);
     const leftN = left.gt(0) ? n(left) : 0;
     return {
       date: formatDate(r.entryDate),

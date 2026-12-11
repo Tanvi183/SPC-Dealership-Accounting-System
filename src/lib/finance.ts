@@ -53,10 +53,12 @@ export interface ProfitAndLoss {
   expenses: Decimal;
   /** Discounts forgiven when customers paid their dues (Admin). Reduces profit like an expense. */
   settlementDiscounts: Decimal;
+  /** Discounts the company gave on deliveries: not paid and not owed, so a gain. */
+  discountsReceived: Decimal;
   netProfit: Decimal;
 }
 
-/** Net profit = (sales - returns) - (COGS - returned cost) + adjustments - expenses - settlement discounts. */
+/** Net profit = (sales - returns) - (COGS - returned cost) + adjustments - expenses - settlement discounts + discounts received. */
 export function computeProfit(parts: {
   sales: DecimalLike;
   costOfGoodsSold: DecimalLike;
@@ -65,20 +67,22 @@ export function computeProfit(parts: {
   adjustments: DecimalLike;
   expenses: DecimalLike;
   settlementDiscounts?: DecimalLike;
+  discountsReceived?: DecimalLike;
 }): Pick<ProfitAndLoss, "netSales" | "netCost" | "grossProfit" | "netProfit"> {
   const netSales = roundMoney(dec(parts.sales).minus(dec(parts.returnsValue)));
   const netCost = roundMoney(dec(parts.costOfGoodsSold).minus(dec(parts.returnedCost)));
   const grossProfit = netSales.minus(netCost);
-  const netProfit = roundMoney(grossProfit.plus(dec(parts.adjustments)).minus(dec(parts.expenses)).minus(dec(parts.settlementDiscounts ?? 0)));
+  const netProfit = roundMoney(grossProfit.plus(dec(parts.adjustments)).minus(dec(parts.expenses)).minus(dec(parts.settlementDiscounts ?? 0)).plus(dec(parts.discountsReceived ?? 0)));
   return { netSales, netCost, grossProfit, netProfit };
 }
 
 export async function profitAndLoss(range?: DateRange, db: Db = prisma): Promise<ProfitAndLoss> {
-  const [salesAgg, returnsAgg, expensesAgg, discountAgg, cogsRows, returnedCostRows, adjustmentRows] = await Promise.all([
+  const [salesAgg, returnsAgg, expensesAgg, discountAgg, receivedAgg, cogsRows, returnedCostRows, adjustmentRows] = await Promise.all([
     db.sale.aggregate({ where: { status: APPROVED, ...rangeWhere(range) }, _sum: { total: true }, _count: true }),
     db.saleReturn.aggregate({ where: { status: APPROVED, ...rangeWhere(range) }, _sum: { total: true } }),
     db.expense.aggregate({ where: { status: APPROVED, ...rangeWhere(range) }, _sum: { amount: true } }),
     db.payment.aggregate({ where: { status: APPROVED, type: "CUSTOMER_IN", ...rangeWhere(range) }, _sum: { discount: true } }),
+    db.stockIn.aggregate({ where: { status: APPROVED, ...rangeWhere(range) }, _sum: { discount: true } }),
     db.$queryRaw<Array<{ v: Prisma.Decimal | null }>>`
       SELECT SUM(i."quantity" * COALESCE(i."cost_at_sale", 0)) AS v
       FROM "sale_items" i JOIN "sales" s ON s."id" = i."sale_id"
@@ -101,6 +105,7 @@ export async function profitAndLoss(range?: DateRange, db: Db = prisma): Promise
     adjustments: roundMoney(d(adjustmentRows[0]?.v)),
     expenses: d(expensesAgg._sum.amount),
     settlementDiscounts: d(discountAgg._sum.discount),
+    discountsReceived: d(receivedAgg._sum.discount),
   };
   return { ...parts, invoiceCount: salesAgg._count, ...computeProfit(parts) };
 }
@@ -171,6 +176,8 @@ export interface SupplierBalance {
   opening: Decimal;
   purchased: Decimal;
   paid: Decimal;
+  /** Discounts the company gave on deliveries. */
+  discounts: Decimal;
   payable: Decimal;
 }
 
@@ -179,7 +186,7 @@ export async function supplierBalances(supplierIds?: string[], db: Db = prisma):
   const idFilter = supplierIds ? { supplierId: { in: supplierIds } } : {};
   const [suppliers, stockIns, payments] = await Promise.all([
     db.supplier.findMany({ where: supplierIds ? { id: { in: supplierIds } } : {}, select: { id: true, openingBalance: true } }),
-    db.stockIn.groupBy({ by: ["supplierId"], where: { status: APPROVED, ...idFilter }, _sum: { subtotal: true, paidAmount: true } }),
+    db.stockIn.groupBy({ by: ["supplierId"], where: { status: APPROVED, ...idFilter }, _sum: { subtotal: true, paidAmount: true, discount: true } }),
     db.payment.groupBy({
       by: ["supplierId"],
       where: { status: APPROVED, type: "SUPPLIER_OUT", ...(supplierIds ? { supplierId: { in: supplierIds } } : {}) },
@@ -193,11 +200,13 @@ export async function supplierBalances(supplierIds?: string[], db: Db = prisma):
     const agg = inBy.get(s.id);
     const purchased = d(agg?.subtotal);
     const paid = d(agg?.paidAmount).plus(payBy.get(s.id) ?? ZERO);
+    const discounts = d(agg?.discount);
     out.set(s.id, {
       opening: s.openingBalance,
       purchased,
       paid,
-      payable: roundMoney(s.openingBalance.plus(purchased).minus(paid)),
+      discounts,
+      payable: roundMoney(s.openingBalance.plus(purchased).minus(paid).minus(discounts)),
     });
   }
   return out;

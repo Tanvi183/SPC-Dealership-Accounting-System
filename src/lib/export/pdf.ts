@@ -317,15 +317,29 @@ export function buildInvoicePdf(v: InvoiceView): Uint8Array {
     vlines(tableTop + 22, y);
   };
   head();
-  const rows = [...v.rows, ...Array.from({ length: Math.max(0, INVOICE_MIN_ROWS - v.rows.length) }, () => null)];
-  for (const r of rows) {
-    if (y + ROW > doc.height - 290 - ROW && r) {
+  // Everything under the table: total-quantity row, totals beside "In words" + bank details,
+  // signing space, signature lines with the signatory, and the footer. Blank rows fill the rest
+  // of the first page, so the invoice ends neatly at the bottom with no empty bands.
+  const totalsRows = 3 + (v.subtotal ? 1 : 0) + (v.discount ? 1 : 0);
+  const leftW = xs[3]! - M - 16;
+  const wordsLines = Math.min(wrap(v.inWords, leftW, 9).length, 3);
+  const leftH = 27 + wordsLines * 12 + (v.note ? Math.min(wrap(`Note: ${v.note}`, leftW, 8.5).length, 2) * 11 : 0) + (v.bank.length ? 18 + 14 + Math.min(v.bank.length, 5) * 12 : 0);
+  const blockH = Math.max(totalsRows * 20, leftH);
+  const SIGN_SPACE = 40;
+  const reserve = ROW + blockH + SIGN_SPACE + 60 + 26;
+  // Blank rows (as in a printed invoice book) fill the first page down to the reserved footer.
+  const rows = [...v.rows, ...Array.from({ length: Math.max(INVOICE_MIN_ROWS, 40) }, () => null)];
+  const lastReal = v.rows.length - 1;
+  for (const [idx, r] of rows.entries()) {
+    // Product rows run to the bottom of a page; only the last one must leave room for the footer.
+    const limit = r && idx < lastReal ? doc.height - 50 : doc.height - reserve;
+    if (y + ROW > limit && r) {
       closeTable();
       doc.text(R, y + 14, "Continued on next page", { size: 8, align: "right", gray: 0.45 });
       doc.addPage();
       y = 50;
       head();
-    } else if (y + ROW > doc.height - 290 - ROW) {
+    } else if (!r && y + ROW > doc.height - reserve) {
       break; // padding rows only fill the first page
     }
     if (r) {
@@ -370,22 +384,36 @@ export function buildInvoicePdf(v: InvoiceView): Uint8Array {
   doc.box(labelX, tTop, R - labelX, y - tTop, { gray: 0.4, width: 0.8 });
   doc.line(xs[4]!, tTop, xs[4]!, y, { gray: 0.55, width: 0.6 });
 
-  // Amount in words, beside the totals.
+  // Amount in words, then the note and bank details, in the space beside the totals.
   doc.text(M, tTop + 14, "In words:", { size: 8.5, bold: true, gray: 0.3 });
-  wrap(v.inWords, labelX - M - 16, 9).slice(0, 3).forEach((l, i) => doc.text(M, tTop + 27 + i * 12, l, { size: 9 }));
-  if (v.note) wrap(`Note: ${v.note}`, labelX - M - 16, 8.5).slice(0, 2).forEach((l, i) => doc.text(M, tTop + 70 + i * 11, l, { size: 8.5, gray: 0.4 }));
+  let ly = tTop + 27;
+  wrap(v.inWords, labelX - M - 16, 9).slice(0, 3).forEach((l) => {
+    doc.text(M, ly, l, { size: 9 });
+    ly += 12;
+  });
+  if (v.note) {
+    wrap(`Note: ${v.note}`, labelX - M - 16, 8.5).slice(0, 2).forEach((l) => {
+      doc.text(M, ly + 2, l, { size: 8.5, gray: 0.4 });
+      ly += 11;
+    });
+  }
+  if (v.bank.length) {
+    ly += 14;
+    doc.text(M, ly, "Bank Details", { size: 9.5, bold: true, rgb: BRAND });
+    v.bank.slice(0, 5).forEach((l, i) => doc.text(M, ly + 14 + i * 12, fitText(l, labelX - M - 16, 9), { size: 9, gray: 0.2 }));
+    ly += 14 + Math.min(v.bank.length, 5) * 12;
+  }
 
   if (v.cancelled) {
     doc.text(mid, tTop - 120, "CANCELLED", { size: 40, bold: true, align: "center", rgb: [0.8, 0.15, 0.15] });
   }
 
-  // ---- Bank details + signatures (anchored to the bottom of the last page) ----
-  let by = Math.max(y + 24, doc.height - 205);
-  if (v.bank.length) {
-    doc.text(M, by, "Bank Details", { size: 9.5, bold: true, rgb: BRAND });
-    v.bank.slice(0, 5).forEach((l, i) => doc.text(M, by + 14 + i * 12, fitText(l, 260, 9), { size: 9, gray: 0.2 }));
+  // ---- Signatures: right after the totals block, with room to sign above the lines ----
+  let by = Math.max(y, ly) + SIGN_SPACE;
+  if (by + 60 > doc.height - 24) {
+    doc.addPage();
+    by = 50 + SIGN_SPACE;
   }
-  by = doc.height - 95;
   const sigW = 140;
   const sigs: Array<[number, "left" | "center" | "right", string]> = [
     [M, "left", "Received by"],

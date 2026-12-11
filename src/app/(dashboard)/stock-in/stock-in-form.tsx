@@ -37,6 +37,8 @@ export interface StockInFormValues {
   supplierRef: string;
   costs: CostRow[];
   paidAmount: string;
+  /** Discount the company gave on this delivery. */
+  discount: string;
   paymentMethod: "CASH" | "BANK" | "MOBILE";
   note: string;
   lines: LineState[];
@@ -118,7 +120,8 @@ export function StockInForm({
   const costsReady = usedCosts.every((c) => c.categoryId && Number(c.amount) > 0);
   const setCost = (key: string, patch: Partial<CostRow>) => set({ costs: v.costs.map((c) => (c.key === key ? { ...c, ...patch } : c)) });
   const paid = Number(v.paidAmount) || 0;
-  const payable = Math.round((goods - paid) * 100) / 100;
+  const discount = Number(v.discount) || 0;
+  const payable = Math.round((goods - paid - discount) * 100) / 100;
   const supplier = suppliers.find((s) => s.value === v.supplierId);
   const account = v.supplierId ? accounts?.[v.supplierId] : undefined;
   const owedAfter = account ? account.owed + Math.max(payable, 0) : null;
@@ -163,7 +166,7 @@ export function StockInForm({
     linesReady &&
     dups.size === 0 &&
     costsReady &&
-    paid <= goods + 0.001 &&
+    paid + discount <= goods + 0.001 &&
     reasonOk;
 
   async function submit(e: React.FormEvent) {
@@ -177,6 +180,7 @@ export function StockInForm({
         supplierRef: v.supplierRef,
         costs: usedCosts.map((c) => ({ categoryId: c.categoryId, amount: c.amount, method: c.method, payee: c.payee })),
         paidAmount: v.paidAmount,
+        discount: v.discount,
         paymentMethod: v.paymentMethod,
         note: v.note,
         lines: serializeLines("stock-in", v.lines),
@@ -309,6 +313,34 @@ export function StockInForm({
               Nothing now
             </QuickButton>
           </div>
+          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+            <p className="text-sm font-semibold text-emerald-900">Discount from the {who} (optional)</p>
+            <p className="mt-0.5 text-xs text-emerald-800/80">
+              When the {who} lets you off part of the bill. It lowers what you owe, is not paid, and counts as a gain in profit.
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Field label={`Discount (${currency})`}>
+                <input
+                  inputMode="decimal"
+                  value={v.discount}
+                  onChange={(e) => set({ discount: e.target.value })}
+                  placeholder="0.00"
+                  className={inputCls}
+                />
+              </Field>
+              <div className="flex flex-wrap items-end gap-2 pb-0.5">
+                {stillToPay > 0 && (
+                  <QuickButton onClick={() => set({ discount: (Math.round((discount + stillToPay) * 100) / 100).toFixed(2) })}>
+                    Discount what is left {money(stillToPay)}
+                  </QuickButton>
+                )}
+                {discount > 0 && <QuickButton onClick={() => set({ discount: "" })}>No discount</QuickButton>}
+              </div>
+            </div>
+            {paid + discount > goods + 0.001 && (
+              <p className="mt-2 text-xs font-medium text-red-700">Paid now plus the discount is more than the goods value.</p>
+            )}
+          </div>
           <div className="mt-5 border-t border-slate-100 pt-4">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -438,6 +470,11 @@ export function StockInForm({
                 >
                   <span className="text-emerald-700">{money(paid)}</span>
                 </Row>
+                {discount > 0 && (
+                  <Row label={`Discount from ${who}`}>
+                    <span className="text-emerald-700">{money(discount)}</span>
+                  </Row>
+                )}
                 {advanceUsed > 0 && (
                   <Row label="Taken from advance">
                     <span className="text-emerald-700">

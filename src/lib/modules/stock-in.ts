@@ -43,6 +43,8 @@ export const stockInSchema = z.object({
   supplierRef: optionalText(60),
   costs: z.array(deliveryCostSchema).max(10, "At most 10 delivery costs per stock in").default([]),
   paidAmount: optionalMoneySchema,
+  // Discount the company gave on this delivery (not paid, not owed).
+  discount: optionalMoneySchema,
   paymentMethod: paymentMethodSchema.default("CASH"),
   note: optionalText(500),
   lines: z
@@ -89,6 +91,9 @@ async function buildStockIn(ctx: EntryContext, data: StockInData) {
   if (data.paidAmount.gt(subtotal)) {
     throw new UserFacingError("Paid amount cannot be more than the goods total.");
   }
+  if (data.paidAmount.plus(data.discount).gt(subtotal)) {
+    throw new UserFacingError("Paid now plus the company's discount cannot be more than the goods total.");
+  }
 
   // Delivery costs: every category must be an active one.
   const categoryIds = [...new Set(data.costs.map((c) => c.categoryId))];
@@ -132,6 +137,7 @@ export async function saveStockIn(actor: EntryActor, input: unknown, existingId?
       // Delivery costs are expenses now, not spread into the product cost.
       transportCost: ZERO,
       paidAmount: data.paidAmount,
+      discount: data.discount,
       paymentMethod: data.paymentMethod,
       note: data.note ?? null,
       entryDate,
@@ -182,6 +188,7 @@ export async function editApprovedStockIn(actor: EntryActor, id: string, input: 
         subtotal,
         transportCost: ZERO,
         paidAmount: data.paidAmount,
+        discount: data.discount,
         paymentMethod: data.paymentMethod,
         note: data.note ?? null,
         entryDate,

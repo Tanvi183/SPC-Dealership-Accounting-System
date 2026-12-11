@@ -176,7 +176,7 @@ export async function customerDue(db: Db, customerId: string, excludePaymentId?:
 export async function supplierPayable(db: Db, supplierId: string, excludePaymentId?: string): Promise<Decimal> {
   const [supplier, stockIns, payments] = await Promise.all([
     db.supplier.findUnique({ where: { id: supplierId }, select: { openingBalance: true } }),
-    db.stockIn.aggregate({ where: { supplierId, status: "APPROVED" }, _sum: { subtotal: true, paidAmount: true } }),
+    db.stockIn.aggregate({ where: { supplierId, status: "APPROVED" }, _sum: { subtotal: true, paidAmount: true, discount: true } }),
     db.payment.aggregate({
       where: { supplierId, status: "APPROVED", type: "SUPPLIER_OUT", ...(excludePaymentId ? { id: { not: excludePaymentId } } : {}) },
       _sum: { amount: true },
@@ -186,6 +186,7 @@ export async function supplierPayable(db: Db, supplierId: string, excludePayment
     (supplier?.openingBalance ?? ZERO)
       .plus(sumOf(stockIns._sum.subtotal))
       .minus(sumOf(stockIns._sum.paidAmount))
+      .minus(sumOf(stockIns._sum.discount))
       .minus(sumOf(payments._sum.amount))
   );
 }

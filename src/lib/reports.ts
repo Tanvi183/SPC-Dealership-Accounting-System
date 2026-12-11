@@ -94,6 +94,7 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           ["Stock adjustments (gain / loss)", n(pl.adjustments)],
           ["Expenses", -n(pl.expenses)],
           ["Discounts given on payments", -n(pl.settlementDiscounts)],
+          ["Discounts received from the company", n(pl.discountsReceived)],
           ["Net profit", n(pl.netProfit)],
         ],
       };

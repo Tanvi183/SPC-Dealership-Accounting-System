@@ -519,6 +519,8 @@ model StockIn {
   transportCost Decimal       @default(0) @map("transport_cost") @db.Decimal(14, 2)
   // Paid to the supplier with this purchase (the rest becomes payable).
   paidAmount    Decimal       @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  // Discount the company gave on this delivery: lowers what is owed, counts as a gain in profit.
+  discount      Decimal       @default(0) @db.Decimal(14, 2)
   paymentMethod PaymentMethod @default(CASH) @map("payment_method")
 
   status        EntryStatus @default(PENDING)

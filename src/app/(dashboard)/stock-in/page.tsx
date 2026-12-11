@@ -69,7 +69,7 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
     const b = balances?.get(sid);
     if (!b) continue;
     const list = allPurchases.filter((x) => x.supplierId === sid).map((x) => ({ id: x.id, date: x.entryDate, amount: x.subtotal }));
-    for (const [id, left] of unpaidByPurchase(b.opening, list, b.paid)) unpaid.set(id, left);
+    for (const [id, left] of unpaidByPurchase(b.opening, list, b.paid.plus(b.discounts))) unpaid.set(id, left);
   }
 
   const single = suppliers.length <= 1;
@@ -179,7 +179,7 @@ export default async function StockInListPage({ searchParams }: { searchParams: 
             {rows.map((r) => {
               const showCost = canSeeCostOf(viewer, r);
               const live = r.status === "APPROVED" || r.status === "PENDING";
-              const left = unpaid.get(r.id) ?? r.subtotal.minus(r.paidAmount);
+              const left = unpaid.get(r.id) ?? r.subtotal.minus(r.paidAmount).minus(r.discount);
               const muted = live ? "" : "text-slate-400";
               return (
                 <tr key={r.id} className={`hover:bg-slate-50 ${live ? "" : "bg-slate-50/40"}`}>
