@@ -281,20 +281,9 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                     ) : (
                       <span className={live ? "font-medium text-slate-800" : ""}>{pieces.toNumber().toLocaleString("en-US")} pcs</span>
                     )}
-                    {retPieces.gt(0) && (
-                      <span className="block text-xs font-medium text-amber-700">
-                        − {retPieces.toNumber().toLocaleString("en-US")} pcs returned
-                      </span>
-                    )}
                   </td>
                   <td className={`${tdNum} font-semibold ${live ? "text-slate-900" : muted}`}>
                     {money(netTotal)}
-                    {retTotal.gt(0) && (
-                      <>
-                        <span className="block text-xs font-normal text-slate-400">Invoice {money(r.total)}</span>
-                        <span className="block text-xs font-medium text-amber-700">− {money(retTotal)} returned</span>
-                      </>
-                    )}
                     {!r.discount.isZero() && <span className="block text-xs font-normal text-slate-400">less {money(r.discount)}</span>}
                   </td>
                   <td className={td}>
@@ -317,11 +306,6 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                           <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
                         </div>
                       </div>
-                    )}
-                    {ret && retTotal.gt(0) && (
-                      <Link href={`/sales/${r.id}`} className="mt-1 block text-xs text-slate-400 hover:text-indigo-700 hover:underline">
-                        {ret.count} return{ret.count === 1 ? "" : "s"} · see history
-                      </Link>
                     )}
                   </td>
                   <td className={td}>

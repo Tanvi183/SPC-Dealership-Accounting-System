@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   AlertTriangle,
+  BadgePercent,
   Banknote,
   CheckCircle2,
   CircleDot,
@@ -14,6 +15,7 @@ import {
   StickyNote,
   Store,
   TrendingUp,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
@@ -77,6 +79,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const profit = sale.total.minus(cogs);
   const priceChanged = sale.items.some((i) => !i.unitPrice.equals(i.listUnitPrice) || !i.discount.isZero());
   const totalPieces = sum(kept.items.map((i) => i.quantity));
+  const returnedPieces = sum([...kept.returnedQty.values()]);
   const totalSqft = sum(kept.items.filter((i) => hasSqftSize(i.unitsPerBox, i.sqftPerBox)).map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)));
   const due = balance ? balance.due : sale.total.minus(sale.paidAmount);
   // Includes account payments applied here (oldest invoice first).
@@ -90,19 +93,21 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const address = retail ? sale.buyerAddress : sale.customer.address;
 
   // Money in and out on this invoice, oldest first.
-  const moneyEvents = [
+  type Kind = "paid" | "payment" | "discount" | "return" | "account";
+  const moneyEvents: Array<{ key: string; kind: Kind; date: Date; label: string; sub: string; amount: typeof sale.total; sign: "+" | "−"; done: boolean; href?: string }> = [
     ...(!sale.paidAmount.isZero()
-      ? [{ key: "at-sale", date: sale.entryDate, label: "Paid at sale", sub: PAYMENT_METHOD_LABEL[sale.paymentMethod], amount: sale.paidAmount, sign: "+", done: true, href: undefined as string | undefined }]
+      ? [{ key: "at-sale", kind: "paid" as const, date: sale.entryDate, label: "Paid at sale", sub: PAYMENT_METHOD_LABEL[sale.paymentMethod], amount: sale.paidAmount, sign: "+" as const, done: true }]
       : []),
     ...sale.payments
       .filter((p) => p.amount.gt(0))
       .map((p) => ({
         key: p.id,
+        kind: "payment" as const,
         date: p.entryDate,
-        label: "Payment",
+        label: "Payment received",
         sub: `${PAYMENT_METHOD_LABEL[p.method]}${p.status !== "APPROVED" ? ` · ${p.status.toLowerCase()}` : ""}`,
         amount: p.amount,
-        sign: "+",
+        sign: "+" as const,
         done: p.status === "APPROVED",
         href: `/payments/${p.id}`,
       })),
@@ -111,21 +116,24 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
       .filter((p) => p.discount.gt(0))
       .map((p) => ({
         key: `${p.id}-discount`,
+        kind: "discount" as const,
         date: p.entryDate,
         label: "Discount given",
         sub: `${p.discountReason ?? "On payment"}${p.status !== "APPROVED" ? ` · ${p.status.toLowerCase()}` : ""}`,
         amount: p.discount,
-        sign: "−",
+        sign: "−" as const,
         done: p.status === "APPROVED",
         href: `/payments/${p.id}`,
       })),
     ...sale.returns.map((r) => ({
       key: r.id,
+      kind: "return" as const,
       date: r.entryDate,
-      label: `Return ${r.documentNo ?? ""}`.trim(),
-      sub: `${r.refundType === "CASH_REFUND" ? "Cash refund" : r.refundType === "CREDIT_NOTE" ? "Credit note" : "Reduces due"}${r.status !== "APPROVED" ? ` · ${r.status.toLowerCase()}` : ""}`,
+      label: "Goods returned",
+      // "Goods returned" already says the due went down; only a refund or credit note is spelled out.
+      sub: `${r.documentNo ?? "Return"}${r.refundType === "CASH_REFUND" ? " · Cash refund" : r.refundType === "CREDIT_NOTE" ? " · Credit note" : ""}${r.status !== "APPROVED" ? ` · ${r.status.toLowerCase()}` : ""}`,
       amount: r.total,
-      sign: "−",
+      sign: "−" as const,
       done: r.status === "APPROVED",
       href: `/returns/${r.id}`,
     })),
@@ -134,23 +142,39 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
       ? [
           {
             key: "account",
+            kind: "account" as const,
             date: sale.entryDate,
             label: "From account payments",
             sub: "Applied oldest invoice first",
             amount: balance.allocated,
-            sign: "+",
+            sign: "+" as const,
             done: true,
-            href: `/customers/${sale.customerId}` as string | undefined,
+            href: `/customers/${sale.customerId}`,
           },
         ]
       : []),
   ].sort((a, b) => a.date.getTime() - b.date.getTime());
+
+  const EVENT_STYLE: Record<Kind, { icon: typeof Banknote; tone: string }> = {
+    paid: { icon: Banknote, tone: "bg-emerald-50 text-emerald-600 ring-emerald-200" },
+    payment: { icon: Banknote, tone: "bg-emerald-50 text-emerald-600 ring-emerald-200" },
+    account: { icon: Wallet, tone: "bg-emerald-50 text-emerald-600 ring-emerald-200" },
+    discount: { icon: BadgePercent, tone: "bg-amber-50 text-amber-600 ring-amber-200" },
+    return: { icon: RotateCcw, tone: "bg-amber-50 text-amber-600 ring-amber-200" },
+  };
 
   const activity = [
     { label: "Entered", who: sale.createdBy.name, at: sale.createdAt, icon: CircleDot, tone: "text-slate-400" },
     ...(sale.approvedBy && sale.approvedAt ? [{ label: "Approved", who: sale.approvedBy.name, at: sale.approvedAt, icon: CheckCircle2, tone: "text-emerald-600" }] : []),
     ...(sale.cancelledBy && sale.cancelledAt ? [{ label: "Cancelled", who: sale.cancelledBy.name, at: sale.cancelledAt, icon: XCircle, tone: "text-red-600" }] : []),
   ];
+
+  // Profit on what the customer kept (returned goods went back into stock at their cost).
+  const keptCogs = sum(kept.items.map((i) => i.quantity.times(i.costAtSale ?? 0)));
+  const keptProfit = kept.total.minus(keptCogs);
+  const approvedReturns = sale.returns.filter((r) => r.status === "APPROVED").length;
+  const canReceive = sale.status === "APPROVED" && canEnter && due.gt(0) && !retail;
+  const btn2 = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50";
 
   return (
     <div className="max-w-6xl space-y-5">
@@ -162,23 +186,20 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
           <>
             {sale.invoiceNo && (
               <>
-                <LinkButton href={`/sales/${sale.id}/invoice`} variant="secondary">
+                <Link href={`/sales/${sale.id}/invoice`} className={btn2}>
                   <Printer className="h-4 w-4" /> Print
-                </LinkButton>
-                <a
-                  href={`/api/sales/${sale.id}/invoice-pdf`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                >
+                </Link>
+                <a href={`/api/sales/${sale.id}/invoice-pdf`} className={btn2}>
                   <FileDown className="h-4 w-4" /> PDF
                 </a>
               </>
             )}
             {sale.status === "APPROVED" && canEnter && (
-              <LinkButton href={`/returns/new?saleId=${sale.id}`} variant="secondary">
+              <Link href={`/returns/new?saleId=${sale.id}`} className={btn2}>
                 <RotateCcw className="h-4 w-4" /> Return goods
-              </LinkButton>
+              </Link>
             )}
-            {sale.status === "APPROVED" && canEnter && due.gt(0) && !retail && (
+            {canReceive && (
               <LinkButton href={`/payments/new?type=CUSTOMER_IN&partyId=${sale.customerId}&saleId=${sale.id}`}>
                 <Banknote className="h-4 w-4" /> Receive payment
               </LinkButton>
@@ -210,7 +231,41 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
         cancelReason={sale.cancelReason}
       />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      {/* ---------------- Summary ---------------- */}
+      {live && (
+        <div className={`grid grid-cols-2 gap-3 ${kept.hasReturns ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
+          <Kpi label={kept.hasReturns ? "Invoice total" : "Total"} value={money(sale.total)} hint={`${sale.items.length} product${sale.items.length === 1 ? "" : "s"}`} />
+          {kept.hasReturns && (
+            <Kpi
+              label="Returned"
+              value={`− ${money(kept.returnedValue)}`}
+              hint={`${formatPieces(returnedPieces)} · ${approvedReturns} return${approvedReturns === 1 ? "" : "s"}`}
+              tone="amber"
+              icon={<RotateCcw className="h-4 w-4" />}
+            />
+          )}
+          <Kpi
+            label="Received"
+            value={money(received)}
+            hint={received.gt(0) ? `${Math.round(pct)}% of ${money(net)}` : "Nothing received yet"}
+            tone={received.gt(0) ? "green" : undefined}
+            icon={<Banknote className="h-4 w-4" />}
+          />
+          <div className={`rounded-xl border p-3.5 shadow-2xs sm:p-4 ${kept.hasReturns ? "" : "col-span-2 xl:col-span-1"} ${due.gt(0) ? "border-amber-200 bg-amber-50/60" : "border-emerald-200 bg-emerald-50/60"}`}>
+            <p className={`text-xs font-semibold uppercase tracking-wide ${due.gt(0) ? "text-amber-700" : "text-emerald-700"}`}>{due.gt(0) ? "Balance due" : "Fully paid"}</p>
+            <p className={`mt-1 text-lg font-bold tabular-nums sm:text-2xl ${due.gt(0) ? "text-amber-800" : "text-emerald-800"}`}>{money(due.gt(0) ? due : ZERO)}</p>
+            {received.gt(0) ? (
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/80">
+                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+              </div>
+            ) : (
+              <p className="mt-0.5 text-xs text-amber-700/80">{sale.status === "PENDING" ? "Counts once approved" : "Of " + money(net)}</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         {/* ---------------- Invoice ---------------- */}
         <div className="min-w-0 space-y-5">
           <section className={card}>
@@ -243,13 +298,16 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                     {!phone && !address && <span className="text-slate-400">No contact details</span>}
                   </div>
                   {account && account.due.gt(0) && (
-                    <p className="mt-2 inline-flex rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                    <Link
+                      href={`/customers/${sale.customerId}`}
+                      className="mt-2 inline-flex rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100"
+                    >
                       Account due (all invoices): {money(account.due)}
-                    </p>
+                    </Link>
                   )}
                 </div>
               </div>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:text-right">
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:text-right">
                 <div>
                   <dt className="text-xs text-slate-500">Invoice no.</dt>
                   <dd className="font-mono font-semibold text-slate-900">{sale.invoiceNo ?? "On approval"}</dd>
@@ -278,7 +336,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
-                  <tr className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <tr className="border-b border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="w-10 px-5 py-2.5">#</th>
                     <th className="px-3 py-2.5">Product</th>
                     <th className="px-3 py-2.5 text-right">Quantity</th>
@@ -288,36 +346,46 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {kept.items.map((i, idx) => {
+                  {sale.items.map((orig, idx) => {
+                    // What the customer kept; a line returned in full shows as 0 with its return tag.
+                    const i = kept.items.find((k) => k.id === orig.id) ?? { ...orig, quantity: ZERO, lineTotal: ZERO, discount: ZERO };
+                    const back = kept.returnedQty.get(orig.id) ?? ZERO;
+                    const gone = back.gt(0) && i.quantity.lte(0);
                     const changed = !i.unitPrice.equals(i.listUnitPrice);
                     const boxes = boxNote(i.quantity, { unitsPerBox: i.unitsPerBox });
                     const area = hasSqftSize(i.unitsPerBox, i.sqftPerBox) ? sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox).toDecimalPlaces(2).toNumber() : null;
                     const sqft = i.priceBasis === "SQFT" ? sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox).toDecimalPlaces(2).toNumber() : null;
                     return (
-                      <tr key={i.id} className="align-top">
-                        <td className="px-5 py-3 text-slate-400">{idx + 1}</td>
-                        <td className="px-3 py-3">
-                          <span className="block font-medium text-slate-900">{i.variant.product.name}</span>
+                      <tr key={orig.id} className={`align-top ${gone ? "bg-slate-50/60 text-slate-400" : ""}`}>
+                        <td className="px-5 py-3.5 text-slate-400">{idx + 1}</td>
+                        <td className="px-3 py-3.5">
+                          <span className={`block font-medium ${gone ? "text-slate-500" : "text-slate-900"}`}>{i.variant.product.name}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                             <span className="font-mono">{i.variant.sku}</span>
                             {i.batch && <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">Batch {i.batch}</span>}
                           </span>
+                          {back.gt(0) && (
+                            <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                              <RotateCcw className="h-3 w-3" />
+                              {gone ? "Returned in full" : `${formatPieces(back)} returned`} · {money(orig.lineTotal.minus(i.lineTotal))}
+                            </span>
+                          )}
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">
+                        <td className="px-3 py-3.5 text-right tabular-nums">
                           {sqft !== null ? (
                             <>
-                              <span className="font-semibold text-slate-900">{num(sqft)} sq ft</span>
+                              <span className={`font-semibold ${gone ? "" : "text-slate-900"}`}>{num(sqft)} sq ft</span>
                               <span className="block text-xs text-slate-500">{formatPieces(i.quantity)}</span>
                             </>
                           ) : (
                             <>
-                              <span className="font-semibold text-slate-900">{formatPieces(i.quantity)}</span>
+                              <span className={`font-semibold ${gone ? "" : "text-slate-900"}`}>{formatPieces(i.quantity)}</span>
                               {area !== null && <span className="block text-xs text-slate-500">{num(area)} sq ft</span>}
                             </>
                           )}
                           {boxes && <span className="block text-xs text-slate-400">{boxes}</span>}
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">
+                        <td className="px-3 py-3.5 text-right tabular-nums">
                           <span className={changed ? "font-semibold text-amber-700" : "text-slate-800"}>
                             {money(i.unitPrice)}
                             <span className="text-xs font-normal text-slate-400">{perLabel(i.priceBasis)}</span>
@@ -325,12 +393,12 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                           {changed && <span className="block text-xs text-slate-400 line-through">{money(i.listUnitPrice)}</span>}
                         </td>
                         {canCost && (
-                          <td className="px-3 py-3 text-right tabular-nums text-slate-600">
+                          <td className="px-3 py-3.5 text-right tabular-nums text-slate-600">
                             {i.costAtSale ? money(i.costAtSale) : <span className="text-xs text-slate-400">on approval</span>}
                           </td>
                         )}
-                        <td className="px-5 py-3 text-right tabular-nums">
-                          <span className="font-semibold text-slate-900">{money(i.lineTotal)}</span>
+                        <td className="px-5 py-3.5 text-right tabular-nums">
+                          <span className={`font-semibold ${gone ? "" : "text-slate-900"}`}>{money(i.lineTotal)}</span>
                           {!i.discount.isZero() && <span className="block text-xs text-amber-700">less {money(i.discount)}</span>}
                         </td>
                       </tr>
@@ -341,7 +409,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
             </div>
 
             {/* Totals + note */}
-            <div className="grid gap-5 border-t border-slate-100 bg-slate-50/60 p-5 sm:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="grid gap-5 border-t border-slate-100 bg-slate-50/60 p-5 sm:grid-cols-[minmax(0,1fr)_300px]">
               <div>
                 {sale.note && (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -352,14 +420,29 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                   </div>
                 )}
               </div>
-              <dl className="space-y-1.5 text-sm">
-                <Line label="Subtotal">{money(kept.subtotal)}</Line>
-                {!kept.discount.isZero() && <Line label="Discount">− {money(kept.discount)}</Line>}
+              <dl className="space-y-2 text-sm">
+                {kept.hasReturns ? (
+                  <>
+                    <Line label="Invoice total">{money(sale.total)}</Line>
+                    <Line label="Returned">
+                      <span className="text-amber-700">− {money(kept.returnedValue)}</span>
+                    </Line>
+                  </>
+                ) : (
+                  <>
+                    <Line label="Subtotal">{money(sale.subtotal)}</Line>
+                    {!sale.discount.isZero() && <Line label="Discount">− {money(sale.discount)}</Line>}
+                  </>
+                )}
                 <div className="flex items-baseline justify-between border-t border-slate-200 pt-2">
-                  <dt className="font-semibold text-slate-900">Total</dt>
+                  <dt className="font-semibold text-slate-900">{kept.hasReturns ? "Total after returns" : "Total"}</dt>
                   <dd className="text-xl font-bold tabular-nums text-slate-900">{money(kept.total)}</dd>
                 </div>
-                {live && <Line label="Received">{money(received)}</Line>}
+                {live && (
+                  <Line label="Received">
+                    <span className={received.gt(0) ? "text-emerald-700" : ""}>{money(received)}</span>
+                  </Line>
+                )}
                 {live && (
                   <div className={`flex items-baseline justify-between rounded-lg px-3 py-2 ${due.gt(0) ? "bg-amber-100/70" : "bg-emerald-100/70"}`}>
                     <dt className={`font-semibold ${due.gt(0) ? "text-amber-900" : "text-emerald-900"}`}>{due.gt(0) ? "Balance due" : "Fully paid"}</dt>
@@ -374,65 +457,46 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
         {/* ---------------- Sidebar ---------------- */}
         <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
           <section className={card}>
-            <p className={cardHead}>Payment</p>
+            <p className={cardHead}>Payments &amp; returns</p>
             <div className="px-5 py-4">
-              {!live ? (
-                <p className="text-sm text-slate-500">{sale.status === "CANCELLED" ? "Cancelled: nothing is owed on this invoice." : "Not counted: this sale was rejected."}</p>
-              ) : (
-                <>
-                  <div className="flex items-baseline justify-between">
-                    <span className={`text-2xl font-bold tabular-nums ${due.gt(0) ? "text-amber-700" : "text-emerald-700"}`}>{due.gt(0) ? money(due) : "Paid"}</span>
-                    {received.gt(0) && <span className="text-xs text-slate-500">{Math.round(pct)}% paid</span>}
-                  </div>
-                  {received.gt(0) && (
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
-                    </div>
-                  )}
-                  <p className="mt-1.5 text-xs text-slate-500">
-                    {money(received)} received of {money(net)}
-                    {sale.status === "PENDING" ? " · counts once approved" : ""}
-                  </p>
-                </>
+              {!live && (
+                <p className="mb-3 text-sm text-slate-500">{sale.status === "CANCELLED" ? "Cancelled: nothing is owed on this invoice." : "Not counted: this sale was rejected."}</p>
               )}
-
-              <ol className="mt-4 space-y-3 border-t border-slate-100 pt-4">
-                {moneyEvents.length === 0 && <li className="text-sm text-slate-500">No payments or returns yet.</li>}
-                {moneyEvents.map((e) => {
-                  const body = (
-                    <>
-                      <span className="min-w-0">
-                        <span className={`block text-sm font-medium ${e.done ? "text-slate-800" : "text-slate-400"}`}>{e.label}</span>
-                        <span className="block text-xs text-slate-400">
-                          {formatDate(e.date)} · {e.sub}
+              {moneyEvents.length === 0 ? (
+                <p className="text-sm text-slate-500">No payments or returns yet.</p>
+              ) : (
+                <ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[15px] before:top-3 before:w-px before:bg-slate-200">
+                  {moneyEvents.map((e) => {
+                    const st = EVENT_STYLE[e.kind];
+                    const body = (
+                      <>
+                        <span className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ${e.done ? st.tone : "bg-white text-slate-300 ring-slate-200"}`}>
+                          <st.icon className="h-4 w-4" />
                         </span>
-                      </span>
-                      <span className={`shrink-0 text-sm font-semibold tabular-nums ${!e.done ? "text-slate-400" : e.sign === "+" ? "text-emerald-700" : "text-amber-700"}`}>
-                        {e.sign} {money(e.amount)}
-                      </span>
-                    </>
-                  );
-                  return (
-                    <li key={e.key}>
-                      {e.href ? (
-                        <Link href={e.href} className="-mx-2 flex items-start justify-between gap-3 rounded-lg px-2 py-1 hover:bg-slate-50">
-                          {body}
-                        </Link>
-                      ) : (
-                        <div className="flex items-start justify-between gap-3 py-1">{body}</div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-
-              {sale.status === "APPROVED" && canEnter && due.gt(0) && !retail && (
-                <Link
-                  href={`/payments/new?type=CUSTOMER_IN&partyId=${sale.customerId}&saleId=${sale.id}`}
-                  className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                >
-                  <Banknote className="h-4 w-4" /> Receive payment
-                </Link>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block text-sm font-medium ${e.done ? "text-slate-800" : "text-slate-400"}`}>{e.label}</span>
+                          <span className="block truncate text-xs text-slate-400">
+                            {formatDate(e.date)} · {e.sub}
+                          </span>
+                        </span>
+                        <span className={`shrink-0 pt-0.5 text-sm font-semibold tabular-nums ${!e.done ? "text-slate-400" : e.sign === "+" ? "text-emerald-700" : "text-amber-700"}`}>
+                          {e.sign} {money(e.amount)}
+                        </span>
+                      </>
+                    );
+                    return (
+                      <li key={e.key}>
+                        {e.href ? (
+                          <Link href={e.href} className="-mx-2 flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-slate-50">
+                            {body}
+                          </Link>
+                        ) : (
+                          <div className="flex items-start gap-3 py-1.5">{body}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
               )}
             </div>
           </section>
@@ -443,13 +507,18 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                 <TrendingUp className="h-3.5 w-3.5" /> Profit
               </p>
               <dl className="space-y-1.5 px-5 py-4 text-sm">
-                <Line label="Sales">{money(sale.total)}</Line>
-                <Line label="Cost of goods">− {money(cogs)}</Line>
+                <Line label={kept.hasReturns ? "Sales after returns" : "Sales"}>{money(kept.total)}</Line>
+                <Line label="Cost of goods">− {money(keptCogs)}</Line>
                 <div className="flex items-baseline justify-between border-t border-slate-100 pt-2">
                   <dt className="font-semibold text-slate-900">Gross profit</dt>
-                  <dd className={`text-lg font-bold tabular-nums ${profit.isNegative() ? "text-red-700" : "text-emerald-700"}`}>{money(profit)}</dd>
+                  <dd className={`text-lg font-bold tabular-nums ${keptProfit.isNegative() ? "text-red-700" : "text-emerald-700"}`}>{money(keptProfit)}</dd>
                 </div>
-                {!sale.total.isZero() && <p className="text-right text-xs text-slate-500">{profit.div(sale.total).times(100).toFixed(1)}% margin · before returns</p>}
+                {kept.total.gt(0) && <p className="text-right text-xs text-slate-500">{keptProfit.div(kept.total).times(100).toFixed(1)}% margin</p>}
+                {kept.hasReturns && (
+                  <p className="text-right text-xs text-slate-400">
+                    Before returns: {money(profit)} on {money(sale.total)}
+                  </p>
+                )}
               </dl>
             </section>
           )}
@@ -485,6 +554,20 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
     <div className="flex items-baseline justify-between gap-3">
       <dt className="text-slate-500">{label}</dt>
       <dd className="tabular-nums text-slate-800">{children}</dd>
+    </div>
+  );
+}
+
+function Kpi({ label, value, hint, tone, icon }: { label: string; value: string; hint?: string; tone?: "green" | "amber"; icon?: React.ReactNode }) {
+  const color = tone === "green" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : "text-slate-900";
+  return (
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:p-4">
+      <p className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {label}
+        {icon && <span className={tone === "green" ? "text-emerald-500" : tone === "amber" ? "text-amber-500" : "text-slate-400"}>{icon}</span>}
+      </p>
+      <p className={`mt-1 truncate text-lg font-bold tabular-nums sm:text-2xl ${color}`}>{value}</p>
+      {hint && <p className="mt-0.5 truncate text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }

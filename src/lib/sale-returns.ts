@@ -29,19 +29,29 @@ export function netOfReturns<I extends NetLine>(items: I[], returned: Map<string
 export async function netOfApprovedReturns<S extends { id: string; items: NetLine[]; subtotal: Decimal; discount: Decimal; total: Decimal }>(
   db: Db,
   sale: S
-): Promise<{ items: S["items"]; subtotal: Decimal; discount: Decimal; total: Decimal; returnedValue: Decimal; hasReturns: boolean }> {
+): Promise<{
+  items: S["items"];
+  subtotal: Decimal;
+  discount: Decimal;
+  total: Decimal;
+  returnedValue: Decimal;
+  hasReturns: boolean;
+  /** Pieces returned per sale line (approved returns). */
+  returnedQty: Map<string, Decimal>;
+}> {
   const [lines, totals] = await Promise.all([
     db.saleReturnItem.groupBy({ by: ["saleItemId"], where: { saleReturn: { saleId: sale.id, status: "APPROVED" } }, _sum: { quantity: true } }),
     db.saleReturn.aggregate({ where: { saleId: sale.id, status: "APPROVED" }, _sum: { total: true } }),
   ]);
   const returnedValue = totals._sum.total ?? ZERO;
+  const returnedQty = new Map(lines.map((l) => [l.saleItemId, l._sum.quantity ?? ZERO]));
   if (lines.length === 0) {
-    return { items: sale.items, subtotal: sale.subtotal, discount: sale.discount, total: sale.total, returnedValue, hasReturns: false };
+    return { items: sale.items, subtotal: sale.subtotal, discount: sale.discount, total: sale.total, returnedValue, hasReturns: false, returnedQty };
   }
-  const items = netOfReturns(sale.items, new Map(lines.map((l) => [l.saleItemId, l._sum.quantity ?? ZERO])));
+  const items = netOfReturns(sale.items, returnedQty);
   const subtotal = sum(items.map((i) => i.lineTotal));
   const total = roundMoney(sale.total.minus(returnedValue));
   // Whatever separates the kept lines from the net total is shown as the discount.
   const discount = Decimal.max(roundMoney(subtotal.minus(total)), ZERO);
-  return { items, subtotal, discount, total, returnedValue, hasReturns: true };
+  return { items, subtotal, discount, total, returnedValue, hasReturns: true, returnedQty };
 }
