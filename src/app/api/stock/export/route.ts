@@ -115,9 +115,11 @@ export async function GET(req: NextRequest) {
     ? buildBrandedPdf({
         business,
         title,
-        subtitle,
+        // The PDF is just the product list: no summary cards, and only the filters if any are set
+        // (the date is already in the header).
+        subtitle: filters.slice(1).join("  |  ") || undefined,
         generated,
-        cards: cards.map((c) => ({ label: c.label, value: typeof c.value === "number" ? money(c.value) : c.value })),
+        cards: [],
         section: "Products",
         columns: cost
           ? [
