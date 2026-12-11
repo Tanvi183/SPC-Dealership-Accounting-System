@@ -320,7 +320,7 @@ export function buildInvoicePdf(v: InvoiceView): Uint8Array {
   // Everything under the table: total-quantity row, totals beside "In words" + bank details,
   // signing space, signature lines with the signatory, and the footer. Blank rows fill the rest
   // of the first page, so the invoice ends neatly at the bottom with no empty bands.
-  const totalsRows = 3 + (v.subtotal ? 1 : 0) + (v.discount ? 1 : 0);
+  const totalsRows = 3 + (v.subtotal ? 1 : 0) + (v.discount ? 1 : 0) + (v.paymentDiscount ? 1 : 0);
   const leftW = xs[3]! - M - 16;
   const wordsLines = Math.min(wrap(v.inWords, leftW, 9).length, 3);
   const leftH = 27 + wordsLines * 12 + (v.note ? Math.min(wrap(`Note: ${v.note}`, leftW, 8.5).length, 2) * 11 : 0) + (v.bank.length ? 18 + 14 + Math.min(v.bank.length, 5) * 12 : 0);
@@ -370,7 +370,8 @@ export function buildInvoicePdf(v: InvoiceView): Uint8Array {
     ...(v.subtotal ? ([[`Subtotal ${v.cur}`, v.subtotal, false]] as Array<[string, string, boolean]>) : []),
     ...(v.discount ? ([[`Discount ${v.cur}`, `- ${v.discount}`, false]] as Array<[string, string, boolean]>) : []),
     [`Total ${v.cur}`, v.total, true],
-    [`Advance ${v.cur}`, v.paid, false],
+    [`${v.paidLabel} ${v.cur}`, v.paid, false],
+    ...(v.paymentDiscount ? ([[`Discount ${v.cur}`, `- ${v.paymentDiscount}`, false]] as Array<[string, string, boolean]>) : []),
     [`Balance ${v.cur}`, v.balance, true],
   ];
   const tTop = y;

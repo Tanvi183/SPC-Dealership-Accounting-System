@@ -245,3 +245,22 @@ export async function invoiceDues(db: Db, sales: Array<{ id: string }>): Promise
     })
   );
 }
+
+/**
+ * What settled an invoice, for the printed copy: cash paid (at sale, later and from account
+ * payments, less cash refunds), the discount the Admin gave when the customer paid, and what is still due.
+ */
+export async function invoiceSettlement(
+  db: Db,
+  saleId: string
+): Promise<{ paid: Decimal; paymentDiscount: Decimal; due: Decimal; paidLater: boolean } | null> {
+  const [balance, payments] = await Promise.all([
+    invoiceBalance(db, saleId),
+    db.payment.aggregate({ where: { saleId, status: "APPROVED" }, _sum: { amount: true, discount: true } }),
+  ]);
+  if (!balance) return null;
+  const paymentDiscount = sumOf(payments._sum.discount);
+  const paid = roundMoney(balance.paid.minus(paymentDiscount).minus(balance.cashRefunded).plus(balance.allocated));
+  const paidLater = sumOf(payments._sum.amount).gt(0) || balance.allocated.gt(0) || balance.cashRefunded.gt(0);
+  return { paid, paymentDiscount, due: Decimal.max(balance.due, ZERO), paidLater };
+}

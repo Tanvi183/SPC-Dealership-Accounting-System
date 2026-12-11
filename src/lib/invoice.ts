@@ -37,7 +37,11 @@ export interface InvoiceView {
   subtotal: string | null;
   discount: string | null;
   total: string;
+  /** "Advance" when only money taken at sale counts; "Paid" once later payments come in. */
+  paidLabel: string;
   paid: string;
+  /** Discount given when the customer paid: shown only when there is one. */
+  paymentDiscount: string | null;
   balance: string;
   inWords: string;
   bank: string[];
@@ -59,6 +63,8 @@ export interface InvoiceSource {
   discount: Dec;
   total: Dec;
   paidAmount: Dec;
+  /** What actually settled the invoice (see invoiceSettlement); without it only the at-sale advance counts. */
+  settlement?: { paid: Dec; paymentDiscount: Dec; due: Dec; paidLater: boolean } | null;
   customer: { name: string; phone: string | null; address: string | null; isWalkIn?: boolean };
   /** Retail (walk-in) buyer, printed instead of the built-in walk-in customer. */
   buyerName?: string | null;
@@ -96,7 +102,9 @@ export function buildInvoiceView(sale: InvoiceSource, s: InvoiceSettings | null)
   const num = (d: Dec | number) =>
     Number(d).toLocaleString(usd ? "en-US" : "en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const count = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-  const balance = sale.total.minus(sale.paidAmount);
+  const st = sale.status === "CANCELLED" ? null : (sale.settlement ?? null);
+  const paid = st ? st.paid : sale.paidAmount;
+  const balance = st ? st.due : sale.total.minus(sale.paidAmount);
   const hasDiscount = !sale.discount.isZero();
   const sqftOfLine = (i: InvoiceSource["items"][number]) =>
     hasSqftSize(i.unitsPerBox, i.sqftPerBox) ? sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox).toDecimalPlaces(2).toNumber() : null;
@@ -138,7 +146,9 @@ export function buildInvoiceView(sale: InvoiceSource, s: InvoiceSettings | null)
     subtotal: hasDiscount ? num(sale.subtotal) : null,
     discount: hasDiscount ? num(sale.discount) : null,
     total: num(sale.total),
-    paid: num(sale.paidAmount),
+    paidLabel: st?.paidLater ? "Paid" : "Advance",
+    paid: num(paid),
+    paymentDiscount: st && st.paymentDiscount.gt(0) ? num(st.paymentDiscount) : null,
     balance: num(balance),
     inWords: amountInWords(sale.total.toNumber(), usd),
     bank: (s?.bankDetails ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean),

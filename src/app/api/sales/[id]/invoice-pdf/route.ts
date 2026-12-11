@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/format";
 import { buildInvoicePdf } from "@/lib/export/pdf";
 import { netOfApprovedReturns } from "@/lib/sale-returns";
 import { buildInvoiceView } from "@/lib/invoice";
+import { invoiceSettlement } from "@/lib/balances";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const net = await netOfApprovedReturns(prisma, sale);
-  const pdf = buildInvoicePdf(buildInvoiceView({ ...sale, ...net, invoiceNo: sale.invoiceNo, date: formatDate(sale.entryDate) }, setting));
+  const settlement = await invoiceSettlement(prisma, sale.id);
+  const pdf = buildInvoicePdf(buildInvoiceView({ ...sale, ...net, settlement, invoiceNo: sale.invoiceNo, date: formatDate(sale.entryDate) }, setting));
   return new NextResponse(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",

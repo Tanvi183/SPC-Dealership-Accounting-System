@@ -5,6 +5,7 @@ import { formatDate } from "@/lib/format";
 import { canSeeEntry } from "@/lib/entries/access";
 import { netOfApprovedReturns } from "@/lib/sale-returns";
 import { buildInvoiceView, INVOICE_MIN_ROWS } from "@/lib/invoice";
+import { invoiceSettlement } from "@/lib/balances";
 import { PrintButton } from "@/components/entries/print-button";
 
 /**
@@ -27,7 +28,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!sale || !sale.invoiceNo || !canSeeEntry({ id: session.user.id, role: session.user.role }, sale)) notFound();
   // The customer's copy lists only what was kept: returned goods come off the lines and the total.
   const net = await netOfApprovedReturns(prisma, sale);
-  const v = buildInvoiceView({ ...sale, ...net, invoiceNo: sale.invoiceNo, date: formatDate(sale.entryDate) }, setting);
+  const settlement = await invoiceSettlement(prisma, sale.id);
+  const v = buildInvoiceView({ ...sale, ...net, settlement, invoiceNo: sale.invoiceNo, date: formatDate(sale.entryDate) }, setting);
   const blanks = Math.max(0, INVOICE_MIN_ROWS - v.rows.length);
   const brand = "text-[#0f4d5c]";
 
@@ -154,7 +156,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 {v.subtotal && <TotalRow label={`Subtotal ${v.cur}`} value={v.subtotal} />}
                 {v.discount && <TotalRow label={`Discount ${v.cur}`} value={`- ${v.discount}`} />}
                 <TotalRow label={`Total ${v.cur}`} value={v.total} strong />
-                <TotalRow label={`Advance ${v.cur}`} value={v.paid} />
+                <TotalRow label={`${v.paidLabel} ${v.cur}`} value={v.paid} />
+                {v.paymentDiscount && <TotalRow label={`Discount ${v.cur}`} value={`- ${v.paymentDiscount}`} />}
                 <TotalRow label={`Balance ${v.cur}`} value={v.balance} strong shade />
               </tbody>
             </table>
