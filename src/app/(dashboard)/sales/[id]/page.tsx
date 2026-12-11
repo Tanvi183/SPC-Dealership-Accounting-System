@@ -24,6 +24,7 @@ import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 import { boxNote, formatPieces } from "@/lib/ledger";
 import { ZERO, roundMoney, sum } from "@/lib/money";
 import { canSeeEntry } from "@/lib/entries/access";
+import { netOfApprovedReturns } from "@/lib/sale-returns";
 import { invoiceBalance } from "@/lib/balances";
 import { customerBalances } from "@/lib/finance";
 import { PAYMENT_METHOD_LABEL, hasSqftSize, perLabel, sqftOf } from "@/lib/entries/lines";
@@ -60,10 +61,12 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const retail = sale.customer.isWalkIn;
   // Retail selling is off (lib/features): an old walk-in sale is shown like any other customer.
   const retailBadge = retail && RETAIL_SALES;
-  const [currency, balance, account] = await Promise.all([
+  // Lines as kept after returns: returned goods are not listed again (the history shows them).
+  const [currency, balance, account, kept] = await Promise.all([
     getCurrency(),
     sale.status === "APPROVED" ? invoiceBalance(prisma, sale.id) : Promise.resolve(null),
     retail ? Promise.resolve(null) : customerBalances([sale.customerId]).then((m) => m.get(sale.customerId) ?? null),
+    netOfApprovedReturns(prisma, sale),
   ]);
   const role = session.user.role;
   const canCost = hasPermission(role, "catalog:view_cost");
@@ -73,8 +76,8 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
   const cogs = sale.items.reduce((a, i) => a.plus(i.quantity.times(i.costAtSale ?? 0)), roundMoney(0));
   const profit = sale.total.minus(cogs);
   const priceChanged = sale.items.some((i) => !i.unitPrice.equals(i.listUnitPrice) || !i.discount.isZero());
-  const totalPieces = sum(sale.items.map((i) => i.quantity));
-  const totalSqft = sum(sale.items.filter((i) => hasSqftSize(i.unitsPerBox, i.sqftPerBox)).map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)));
+  const totalPieces = sum(kept.items.map((i) => i.quantity));
+  const totalSqft = sum(kept.items.filter((i) => hasSqftSize(i.unitsPerBox, i.sqftPerBox)).map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)));
   const due = balance ? balance.due : sale.total.minus(sale.paidAmount);
   // Includes account payments applied here (oldest invoice first).
   const received = balance ? balance.paid.minus(balance.cashRefunded).plus(balance.allocated) : sale.paidAmount;
@@ -285,7 +288,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {sale.items.map((i, idx) => {
+                  {kept.items.map((i, idx) => {
                     const changed = !i.unitPrice.equals(i.listUnitPrice);
                     const boxes = boxNote(i.quantity, { unitsPerBox: i.unitsPerBox });
                     const area = hasSqftSize(i.unitsPerBox, i.sqftPerBox) ? sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox).toDecimalPlaces(2).toNumber() : null;
@@ -350,13 +353,12 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                 )}
               </div>
               <dl className="space-y-1.5 text-sm">
-                <Line label="Subtotal">{money(sale.subtotal)}</Line>
-                {!sale.discount.isZero() && <Line label="Discount">− {money(sale.discount)}</Line>}
+                <Line label="Subtotal">{money(kept.subtotal)}</Line>
+                {!kept.discount.isZero() && <Line label="Discount">− {money(kept.discount)}</Line>}
                 <div className="flex items-baseline justify-between border-t border-slate-200 pt-2">
                   <dt className="font-semibold text-slate-900">Total</dt>
-                  <dd className="text-xl font-bold tabular-nums text-slate-900">{money(sale.total)}</dd>
+                  <dd className="text-xl font-bold tabular-nums text-slate-900">{money(kept.total)}</dd>
                 </div>
-                {!returned.isZero() && <Line label="Returned">− {money(returned)}</Line>}
                 {live && <Line label="Received">{money(received)}</Line>}
                 {live && (
                   <div className={`flex items-baseline justify-between rounded-lg px-3 py-2 ${due.gt(0) ? "bg-amber-100/70" : "bg-emerald-100/70"}`}>
@@ -380,11 +382,13 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                 <>
                   <div className="flex items-baseline justify-between">
                     <span className={`text-2xl font-bold tabular-nums ${due.gt(0) ? "text-amber-700" : "text-emerald-700"}`}>{due.gt(0) ? money(due) : "Paid"}</span>
-                    <span className="text-xs text-slate-500">{Math.round(pct)}% paid</span>
+                    {received.gt(0) && <span className="text-xs text-slate-500">{Math.round(pct)}% paid</span>}
                   </div>
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-                    <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
-                  </div>
+                  {received.gt(0) && (
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                    </div>
+                  )}
                   <p className="mt-1.5 text-xs text-slate-500">
                     {money(received)} received of {money(net)}
                     {sale.status === "PENDING" ? " · counts once approved" : ""}

@@ -6,7 +6,7 @@ import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { ZERO, sum } from "@/lib/money";
+import { Decimal, ZERO, sum } from "@/lib/money";
 import { invoiceDues } from "@/lib/balances";
 import { sqftOf } from "@/lib/entries/lines";
 import { visibleEntriesWhere } from "@/lib/entries/access";
@@ -59,7 +59,7 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
       include: {
         customer: { select: { name: true, phone: true, isWalkIn: true } },
         createdBy: { select: { name: true } },
-        items: { select: { quantity: true, priceBasis: true, unitsPerBox: true, sqftPerBox: true } },
+        items: { select: { id: true, quantity: true, priceBasis: true, unitsPerBox: true, sqftPerBox: true } },
       },
     }),
     prisma.sale.count({ where }),
@@ -76,7 +76,23 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
 
   // True remaining due per invoice: after later payments and returns, not just what was paid at sale.
   const [dues, pageDues] = await Promise.all([invoiceDues(prisma, approvedRows), invoiceDues(prisma, rows.filter((r) => r.status === "APPROVED"))]);
-  const salesValue = sum(approvedRows.map((r) => r.total));
+  // Approved returns per invoice on this page: what came back (pieces, sq ft) and its value.
+  const approvedIds = rows.filter((r) => r.status === "APPROVED").map((r) => r.id);
+  const [returnTotals, returnLines] = await Promise.all([
+    approvedIds.length
+      ? prisma.saleReturn.groupBy({ by: ["saleId"], where: { saleId: { in: approvedIds }, status: "APPROVED" }, _sum: { total: true }, _count: true })
+      : Promise.resolve([]),
+    approvedIds.length
+      ? prisma.saleReturnItem.findMany({
+          where: { saleReturn: { saleId: { in: approvedIds }, status: "APPROVED" } },
+          select: { saleItemId: true, quantity: true, saleReturn: { select: { saleId: true } } },
+        })
+      : Promise.resolve([]),
+  ]);
+  const returnedValue = new Map(returnTotals.map((t) => [t.saleId, { total: t._sum.total ?? ZERO, count: t._count }]));
+  // Sales value is net of returns, so goods that came back are not counted as money received.
+  const returnsAll = await prisma.saleReturn.aggregate({ where: { status: "APPROVED", sale: { ...base, status: "APPROVED" } }, _sum: { total: true } });
+  const salesValue = sum(approvedRows.map((r) => r.total)).minus(returnsAll._sum.total ?? ZERO);
   const outstanding = sum([...dues.values()].filter((d) => d.gt(0)));
   const received = salesValue.minus(outstanding);
   const owingCount = [...dues.values()].filter((d) => d.gt(0)).length;
@@ -197,11 +213,25 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
             {rows.map((r) => {
               const live = r.status === "APPROVED" || r.status === "PENDING";
               const muted = live ? "" : "text-slate-400";
-              const pieces = sum(r.items.map((i) => i.quantity));
-              const sqft = sum(r.items.filter((i) => i.priceBasis === "SQFT").map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)));
+              // Returned goods leave the invoice: quantity and total show what the customer kept.
+              const back = returnLines.filter((l) => l.saleReturn.saleId === r.id);
+              const retPieces = sum(back.map((l) => l.quantity));
+              const retSqft = sum(
+                back.flatMap((l) => {
+                  const it = r.items.find((i) => i.id === l.saleItemId);
+                  return it && it.priceBasis === "SQFT" ? [sqftOf(l.quantity, it.unitsPerBox, it.sqftPerBox)] : [];
+                })
+              );
+              const ret = returnedValue.get(r.id);
+              const retTotal = ret?.total ?? ZERO;
+              const pieces = sum(r.items.map((i) => i.quantity)).minus(retPieces);
+              const sqft = sum(r.items.filter((i) => i.priceBasis === "SQFT").map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox))).minus(retSqft);
+              const netTotal = r.total.minus(retTotal);
               const due = r.status === "APPROVED" ? (pageDues.get(r.id) ?? ZERO) : null;
-              const paid = due === null ? r.paidAmount : r.total.minus(due.gt(0) ? due : ZERO);
-              const pct = r.total.gt(0) ? Math.min(100, Math.max(0, paid.div(r.total).times(100).toNumber())) : 100;
+              // Money actually received: what is left of the invoice after returns, minus what is still due.
+              const paid = due === null ? r.paidAmount : Decimal.max(netTotal.minus(due.gt(0) ? due : ZERO), ZERO);
+              const pct = netTotal.gt(0) ? Math.min(100, Math.max(0, paid.div(netTotal).times(100).toNumber())) : 100;
+              const fullyReturned = retTotal.gt(0) && netTotal.lte(0);
               const retail = r.customer.isWalkIn;
               const retailBadge = retail && RETAIL_SALES;
               const phone = retail ? r.buyerPhone : r.customer.phone;
@@ -251,16 +281,32 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                     ) : (
                       <span className={live ? "font-medium text-slate-800" : ""}>{pieces.toNumber().toLocaleString("en-US")} pcs</span>
                     )}
+                    {retPieces.gt(0) && (
+                      <span className="block text-xs font-medium text-amber-700">
+                        − {retPieces.toNumber().toLocaleString("en-US")} pcs returned
+                      </span>
+                    )}
                   </td>
                   <td className={`${tdNum} font-semibold ${live ? "text-slate-900" : muted}`}>
-                    {money(r.total)}
+                    {money(netTotal)}
+                    {retTotal.gt(0) && (
+                      <>
+                        <span className="block text-xs font-normal text-slate-400">Invoice {money(r.total)}</span>
+                        <span className="block text-xs font-medium text-amber-700">− {money(retTotal)} returned</span>
+                      </>
+                    )}
                     {!r.discount.isZero() && <span className="block text-xs font-normal text-slate-400">less {money(r.discount)}</span>}
                   </td>
                   <td className={td}>
                     {!live ? (
                       <span className="text-slate-300">—</span>
+                    ) : fullyReturned ? (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">Fully returned</span>
                     ) : due !== null && due.lte(0) ? (
                       <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">Paid</span>
+                    ) : paid.lte(0) ? (
+                      // Nothing received yet: no percentage or bar, just what is owed.
+                      <span className="text-xs font-semibold text-amber-700">{money(due ?? netTotal.minus(r.paidAmount))} due</span>
                     ) : (
                       <div>
                         <div className="flex items-baseline justify-between gap-2 text-xs">
@@ -271,6 +317,11 @@ export default async function SalesListPage({ searchParams }: { searchParams: Pr
                           <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
                         </div>
                       </div>
+                    )}
+                    {ret && retTotal.gt(0) && (
+                      <Link href={`/sales/${r.id}`} className="mt-1 block text-xs text-slate-400 hover:text-indigo-700 hover:underline">
+                        {ret.count} return{ret.count === 1 ? "" : "s"} · see history
+                      </Link>
                     )}
                   </td>
                   <td className={td}>

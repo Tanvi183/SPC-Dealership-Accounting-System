@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { canSeeEntry } from "@/lib/entries/access";
 import { formatDate } from "@/lib/format";
 import { buildInvoicePdf } from "@/lib/export/pdf";
+import { netOfApprovedReturns } from "@/lib/sale-returns";
 import { buildInvoiceView } from "@/lib/invoice";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
   }
 
-  const pdf = buildInvoicePdf(buildInvoiceView({ ...sale, invoiceNo: sale.invoiceNo, date: formatDate(sale.entryDate) }, setting));
+  const net = await netOfApprovedReturns(prisma, sale);
+  const pdf = buildInvoicePdf(buildInvoiceView({ ...sale, ...net, invoiceNo: sale.invoiceNo, date: formatDate(sale.entryDate) }, setting));
   return new NextResponse(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",
