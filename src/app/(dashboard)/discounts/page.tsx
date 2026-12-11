@@ -1,181 +1,58 @@
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
+import { FileDown, FileSpreadsheet } from "lucide-react";
 import { requirePagePermission } from "@/lib/auth-guards";
 import { hasPermission } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { sum, type Decimal } from "@/lib/money";
-import { PAGE_SIZE, entryDateWhere, pageHref, readListParams } from "@/lib/entries/list-query";
-import { buyerLabel } from "@/lib/walk-in";
-import { RETAIL_SALES } from "@/lib/features";
+import { PAGE_SIZE, pageHref, readListParams } from "@/lib/entries/list-query";
+import { DISCOUNT_KIND_LABEL, discountTabCounts, loadDiscounts, readDiscountShow, type DiscountKind, type DiscountShow } from "@/lib/discounts";
 import { PageHeader } from "@/components/page-header";
 import { FilterBar, Pager, Table, td, tdNum, th } from "@/components/entries/ui";
 import { StatTile } from "@/components/entries/list-kit";
 
-/** How many of each kind are read before merging; far more than this shop gives in any filter. */
-const CAP = 2000;
-
-type Kind = "INVOICE" | "PAYMENT" | "RECEIVED";
-
-const KIND: Record<Kind, { label: string; badge: string }> = {
-  INVOICE: { label: "On invoice", badge: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
-  PAYMENT: { label: "On payment", badge: "bg-amber-50 text-amber-800 ring-amber-200" },
-  RECEIVED: { label: "From company", badge: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+const BADGE: Record<DiscountKind, string> = {
+  INVOICE: "bg-indigo-50 text-indigo-700 ring-indigo-200",
+  PAYMENT: "bg-amber-50 text-amber-800 ring-amber-200",
+  RECEIVED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
 };
-
-interface Row {
-  key: string;
-  date: Date;
-  createdAt: Date;
-  kind: Kind;
-  /** Invoice no. (given) or GRN no. (received), with its page. */
-  docNo: string | null;
-  docHref: string | null;
-  party: string;
-  partyHref: string | null;
-  detail: string;
-  href: string;
-  discount: Decimal;
-}
 
 /**
  * Every discount in one list, each with its document number: discounts given to customers (on the
  * invoice, or when they paid) and, for roles that see purchase prices, discounts the company gave
- * on a delivery (with its GRN).
+ * on a delivery (with its GRN). Tabs pick given or received; PDF / Excel follow the same filters.
  */
 export default async function DiscountsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await requirePagePermission("catalog:view");
   const canCost = hasPermission(session.user.role, "catalog:view_cost");
   const p = readListParams(await searchParams);
-  const dateWhere = await entryDateWhere(p);
-  const q = p.q ? { contains: p.q, mode: "insensitive" as const } : null;
-
-  const saleWhere: Prisma.SaleWhereInput = {
-    status: "APPROVED",
-    discount: { gt: 0 },
-    // Retail selling is off (lib/features): only shop customers' invoices are listed.
-    ...(RETAIL_SALES ? {} : { customer: { isWalkIn: false } }),
-    ...dateWhere,
-    ...(q ? { OR: [{ invoiceNo: q }, { customer: { name: q } }, { buyerName: q }] } : {}),
-  };
-  const payWhere: Prisma.PaymentWhereInput = {
-    status: "APPROVED",
-    type: "CUSTOMER_IN",
-    discount: { gt: 0 },
-    ...dateWhere,
-    ...(q ? { OR: [{ customer: { name: q } }, { sale: { invoiceNo: q } }, { discountReason: q }] } : {}),
-  };
-  const stockInWhere: Prisma.StockInWhereInput = {
-    status: "APPROVED",
-    discount: { gt: 0 },
-    ...dateWhere,
-    ...(q ? { OR: [{ documentNo: q }, { supplierRef: q }, { supplier: { name: q } }] } : {}),
-  };
-
-  const [sales, payments, stockIns, currency] = await Promise.all([
-    prisma.sale.findMany({
-      where: saleWhere,
-      orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }],
-      take: CAP,
-      select: {
-        id: true,
-        invoiceNo: true,
-        entryDate: true,
-        createdAt: true,
-        subtotal: true,
-        discount: true,
-        buyerName: true,
-        customerId: true,
-        customer: { select: { name: true, isWalkIn: true } },
-      },
-    }),
-    prisma.payment.findMany({
-      where: payWhere,
-      orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }],
-      take: CAP,
-      select: {
-        id: true,
-        entryDate: true,
-        createdAt: true,
-        amount: true,
-        discount: true,
-        discountReason: true,
-        customerId: true,
-        customer: { select: { name: true } },
-        sale: { select: { id: true, invoiceNo: true } },
-      },
-    }),
-    canCost
-      ? prisma.stockIn.findMany({
-          where: stockInWhere,
-          orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }],
-          take: CAP,
-          select: {
-            id: true,
-            documentNo: true,
-            supplierRef: true,
-            entryDate: true,
-            createdAt: true,
-            subtotal: true,
-            discount: true,
-            supplier: { select: { name: true } },
-          },
-        })
-      : Promise.resolve([]),
-    getCurrency(),
-  ]);
+  const show = readDiscountShow(p.raw.show, canCost);
+  const currency = await getCurrency();
+  const [{ rows, totals }, tabCounts] = await Promise.all([loadDiscounts({ p, canCost, show, currency }), discountTabCounts(p, canCost)]);
   const money = (v: Parameters<typeof formatCurrency>[0]) => formatCurrency(v, currency);
 
-  const rows: Row[] = [
-    ...sales.map((s) => ({
-      key: `s-${s.id}`,
-      date: s.entryDate,
-      createdAt: s.createdAt,
-      kind: "INVOICE" as const,
-      docNo: s.invoiceNo,
-      docHref: `/sales/${s.id}`,
-      party: s.customer.isWalkIn ? buyerLabel(s) : s.customer.name,
-      partyHref: s.customer.isWalkIn ? null : `/customers/${s.customerId}`,
-      detail: `Before discount ${money(s.subtotal)}`,
-      href: `/sales/${s.id}`,
-      discount: s.discount,
-    })),
-    ...payments.map((pm) => ({
-      key: `p-${pm.id}`,
-      date: pm.entryDate,
-      createdAt: pm.createdAt,
-      kind: "PAYMENT" as const,
-      docNo: pm.sale?.invoiceNo ?? null,
-      docHref: pm.sale ? `/sales/${pm.sale.id}` : null,
-      party: pm.customer?.name ?? "-",
-      partyHref: pm.customerId ? `/customers/${pm.customerId}` : null,
-      detail: `${pm.discountReason ?? "On payment"} · cash received ${money(pm.amount)}`,
-      href: `/payments/${pm.id}`,
-      discount: pm.discount,
-    })),
-    ...stockIns.map((si) => ({
-      key: `i-${si.id}`,
-      date: si.entryDate,
-      createdAt: si.createdAt,
-      kind: "RECEIVED" as const,
-      docNo: si.documentNo,
-      docHref: `/stock-in/${si.id}`,
-      party: si.supplier.name,
-      partyHref: "/company",
-      detail: `${si.supplierRef ? `Bill ${si.supplierRef} · ` : ""}goods ${money(si.subtotal)}`,
-      href: `/stock-in/${si.id}`,
-      discount: si.discount,
-    })),
-  ].sort((a, b) => b.date.getTime() - a.date.getTime() || b.createdAt.getTime() - a.createdAt.getTime());
-
-  const onInvoices = sum(sales.map((s) => s.discount));
-  const onPayments = sum(payments.map((pm) => pm.discount));
-  const received = sum(stockIns.map((si) => si.discount));
-  const given = onInvoices.plus(onPayments);
   const page = rows.slice((p.page - 1) * PAGE_SIZE, p.page * PAGE_SIZE);
-  const filtered = Boolean(p.q || p.from || p.to);
+  const filtered = Boolean(p.q || p.from || p.to || show !== "all");
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  // Links keep the search and dates; the tab sets "show".
+  const qsWith = (extra: Record<string, string>) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(p.raw)) if (v && ["q", "from", "to", "show"].includes(k)) q.set(k, v);
+    for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v); else q.delete(k);
+    return q.toString();
+  };
+  const tabHref = (t: DiscountShow) => {
+    const qs = qsWith({ show: t === "all" ? "" : t });
+    return `/discounts${qs ? `?${qs}` : ""}`;
+  };
+  const tabs: Array<{ key: DiscountShow; label: string; n: number }> = canCost
+    ? [
+        { key: "all", label: "All", n: tabCounts.all },
+        { key: "given", label: "Given to customers", n: tabCounts.given },
+        { key: "received", label: "Received from company", n: tabCounts.received },
+      ]
+    : [];
+  const exportBtn = "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
+  const exportQs = qsWith({});
 
   return (
     <div className="space-y-5">
@@ -186,16 +63,51 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
             ? "Every discount with its document: given to customers on an invoice or when they paid, and received from the company on a delivery."
             : "Every discount given to customers, with its invoice: on the invoice itself, or when the customer paid their due."
         }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <a href={`/api/discounts/export?${exportQs ? `${exportQs}&` : ""}format=pdf`} className={exportBtn}>
+              <FileDown className="h-4 w-4" /> PDF
+            </a>
+            <a href={`/api/discounts/export${exportQs ? `?${exportQs}` : ""}`} className={exportBtn}>
+              <FileSpreadsheet className="h-4 w-4" /> Excel
+            </a>
+          </div>
+        }
       />
 
-      <div className={`grid gap-4 sm:grid-cols-2 ${canCost ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
-        <StatTile label="Total given" value={money(given)} hint={count(sales.length + payments.length, "discount")} tone={given.gt(0) ? "amber" : undefined} />
-        <StatTile label="On invoices" value={money(onInvoices)} hint={count(sales.length, "invoice")} />
-        <StatTile label="When customers paid" value={money(onPayments)} hint={count(payments.length, "payment")} />
-        {canCost && <StatTile label="Received from company" value={money(received)} hint={count(stockIns.length, "delivery")} tone={received.gt(0) ? "green" : undefined} />}
+      <div className={`grid gap-4 sm:grid-cols-2 ${canCost && show === "all" ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
+        {show !== "received" && (
+          <>
+            <StatTile label="Total given" value={money(totals.given)} hint={count(totals.givenCount, "discount")} tone={totals.given.gt(0) ? "amber" : undefined} />
+            <StatTile label="On invoices" value={money(totals.onInvoices)} hint={count(totals.invoiceCount, "invoice")} />
+            <StatTile label="When customers paid" value={money(totals.onPayments)} hint={count(totals.paymentCount, "payment")} />
+          </>
+        )}
+        {canCost && show !== "given" && (
+          <StatTile label="Received from company" value={money(totals.received)} hint={count(totals.receivedCount, "delivery")} tone={totals.received.gt(0) ? "green" : undefined} />
+        )}
       </div>
 
-      <FilterBar action="/discounts" values={p.raw} statuses={false} search={canCost ? "Invoice / GRN no., name or reason" : "Invoice no., customer or reason"} />
+      {tabs.length > 0 && (
+        <nav className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs" aria-label="Filter by kind">
+          {tabs.map((t) => {
+            const active = show === t.key;
+            return (
+              <Link
+                key={t.key}
+                href={tabHref(t.key)}
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium ${active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              >
+                {t.label}
+                <span className={`rounded-full px-1.5 text-xs tabular-nums ${active ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{t.n}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+
+      <FilterBar action="/discounts" values={p.raw} statuses={false} keep={["show"]} search={canCost ? "Invoice / GRN no., name or reason" : "Invoice no., customer or reason"} />
 
       <Table
         head={
@@ -232,7 +144,7 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
               )}
             </td>
             <td className={td}>
-              <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${KIND[r.kind].badge}`}>{KIND[r.kind].label}</span>
+              <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[r.kind]}`}>{DISCOUNT_KIND_LABEL[r.kind]}</span>
             </td>
             <td className={`${td} text-slate-600`}>
               <Link href={r.href} className="hover:text-indigo-700 hover:underline">
