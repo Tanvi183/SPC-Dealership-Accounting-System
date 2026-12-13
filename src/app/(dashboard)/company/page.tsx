@@ -119,7 +119,7 @@ export default async function CompanyPage() {
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card title="Company details" className="lg:col-span-1">
           <dl>
             <DetailRow label="Contact person">{company.contactPerson ?? "—"}</DetailRow>

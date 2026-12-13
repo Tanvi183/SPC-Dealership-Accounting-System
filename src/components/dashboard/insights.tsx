@@ -12,8 +12,8 @@ export function RankedCard({ title, rows, currency, empty, unit }: { title: stri
         <p className="px-4 py-6 text-center text-sm text-slate-500">{empty}</p>
       ) : (
         <ul className="space-y-3 p-4">
-          {rows.map((r) => (
-            <li key={r.label}>
+          {rows.map((r, i) => (
+            <li key={`${i}-${r.label}`}>
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="truncate font-medium text-slate-800">{r.label}</span>
                 <span className="shrink-0 tabular-nums text-slate-700">
@@ -79,15 +79,30 @@ export function DamagedStockCard({ rows, currency, canCost }: { rows: Array<{ id
   );
 }
 
-export function ActivityCard({ rows }: { rows: Array<{ id: string; action: string; entity: string; createdAt: Date; user: { name: string } | null }> }) {
+export function ActivityCard({ rows }: { rows: Array<{ id: string; createdAt: Date; who: string; what: string; record: string; ref: { label: string; href?: string } | null }> }) {
   return (
-    <Card title="Recent activity">
+    <Card title="Recent activity" actions={<Link href="/audit-log" className="text-xs font-medium text-indigo-700 hover:underline">See all</Link>}>
       <ul className="divide-y divide-slate-100">
         {rows.length === 0 && <li className="px-4 py-6 text-center text-sm text-slate-500">No activity yet.</li>}
         {rows.map((a) => (
           <li key={a.id} className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm">
             <span className="truncate text-slate-700">
-              <span className="font-medium">{a.user?.name ?? "System"}</span> · {a.action.toLowerCase().replace(/_/g, " ")} <span className="text-slate-400">{a.entity}</span>
+              <span className="font-medium">{a.who}</span> · {a.what}{" "}
+              <span className="text-slate-500">
+                {a.record}
+                {a.ref && (
+                  <>
+                    {" "}
+                    {a.ref.href ? (
+                      <Link href={a.ref.href} className="text-indigo-700 hover:underline">
+                        {a.ref.label}
+                      </Link>
+                    ) : (
+                      a.ref.label
+                    )}
+                  </>
+                )}
+              </span>
             </span>
             <span className="shrink-0 text-xs text-slate-400">{formatDateTime(a.createdAt)}</span>
           </li>

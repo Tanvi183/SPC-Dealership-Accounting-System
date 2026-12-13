@@ -205,7 +205,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         )}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card title={isAdmin || role === "SHAREHOLDER" ? "Recent sales" : "My recent sales"}>
           <Table
             head={
@@ -260,7 +260,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <RankedCard title="Top products" rows={tops.products} currency={currency} empty="No sales in this period." unit="pcs" />
         <RankedCard title="Top debtors" rows={debtors} currency={currency} empty="No customer owes anything." />
         <ReturnsCard good={byReturns.good} damaged={byReturns.damaged} currency={currency} />

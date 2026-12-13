@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { LoadErrorBanner } from "@/components/load-error-banner";
+import { actionLabel, actionOptionLabel, describeChanges, entityLabel, roleLabel } from "@/lib/audit-labels";
+import { auditRefKey, auditRefs, type AuditRef } from "@/lib/audit-refs";
 
 const PAGE_SIZE = 50;
 
@@ -34,16 +36,19 @@ export default async function AuditLogPage({
     before: unknown;
     after: unknown;
     ip: string | null;
+    userId: string | null;
     createdAt: Date;
     user: { name: string; email: string; role: string } | null;
   }> = [];
   let totalCount = 0;
   let actors: Array<{ id: string; name: string; role: string }> = [];
   let distinctEntities: string[] = [];
+  let distinctActions: string[] = [];
+  let refs = new Map<string, AuditRef>();
 
   let loadError = false;
   try {
-    const [fetchedLogs, count, dbActors, dbEntities] = await Promise.all([
+    const [fetchedLogs, count, dbActors, dbEntities, dbActions] = await Promise.all([
       prisma.auditLog.findMany({
         where,
         skip: (currentPage - 1) * PAGE_SIZE,
@@ -65,12 +70,15 @@ export default async function AuditLogPage({
         select: { entity: true },
         orderBy: { entity: "asc" },
       }),
+      prisma.auditLog.findMany({ distinct: ["action"], select: { action: true }, orderBy: { action: "asc" } }),
     ]);
 
     logs = fetchedLogs;
     totalCount = count;
     actors = dbActors;
     distinctEntities = dbEntities.map((e) => e.entity);
+    distinctActions = dbActions.map((a) => a.action);
+    refs = await auditRefs(logs);
   } catch (error) {
     loadError = true;
     console.error("Failed to load audit log entries:", error);
@@ -92,7 +100,7 @@ export default async function AuditLogPage({
     <div className="space-y-5">
       <PageHeader
         title="Audit Log"
-        description="Immutable security & activity log recording logins, user management, catalog updates, approvals, and settings."
+        description="Who did what, and when: sign-ins, entries, approvals, catalog and settings changes, and downloads. Entries can never be edited or removed."
       />
       {loadError && <LoadErrorBanner what="audit log entries" />}
 
@@ -103,32 +111,42 @@ export default async function AuditLogPage({
         className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-4"
       >
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">Action contains</label>
-          <input
-            name="action"
-            defaultValue={actionFilter}
-            placeholder="e.g. LOGIN, USER, VARIANT"
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-          />
+          <label htmlFor="f-action" className="mb-1 block text-xs font-medium text-slate-700">What happened</label>
+          <select id="f-action" name="action" defaultValue={actionFilter} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+            <option value="">Anything</option>
+            {distinctActions
+              .map((a) => ({ a, label: actionOptionLabel(a) }))
+              .sort((x, y) => x.label.localeCompare(y.label) || x.a.localeCompare(y.a))
+              .map(({ a, label }) => (
+                <option key={a} value={a}>
+                  {label}
+                </option>
+              ))}
+          </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">Entity</label>
+          <label htmlFor="f-entity" className="mb-1 block text-xs font-medium text-slate-700">Record type</label>
           <select
+            id="f-entity"
             name="entity"
             defaultValue={entityFilter}
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
           >
-            <option value="">All entities</option>
-            {distinctEntities.map((ent) => (
-              <option key={ent} value={ent}>
-                {ent}
-              </option>
-            ))}
+            <option value="">All records</option>
+            {distinctEntities
+              .map((ent) => ({ ent, label: entityLabel(ent) }))
+              .sort((x, y) => x.label.localeCompare(y.label))
+              .map(({ ent, label }) => (
+                <option key={ent} value={ent}>
+                  {label}
+                </option>
+              ))}
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">Actor</label>
+          <label htmlFor="f-user" className="mb-1 block text-xs font-medium text-slate-700">Who</label>
           <select
+            id="f-user"
             name="userId"
             defaultValue={userIdFilter}
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
@@ -136,7 +154,7 @@ export default async function AuditLogPage({
             <option value="">All users</option>
             {actors.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} ({a.role})
+                {a.name} ({roleLabel(a.role)})
               </option>
             ))}
           </select>
@@ -167,66 +185,90 @@ export default async function AuditLogPage({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Timestamp</th>
-                  <th className="px-4 py-3">Actor</th>
-                  <th className="px-4 py-3">Action</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-4 py-3">IP</th>
-                  <th className="px-4 py-3">Before</th>
-                  <th className="px-4 py-3">After</th>
+                  <th className="px-4 py-3">When</th>
+                  <th className="px-4 py-3">Who</th>
+                  <th className="px-4 py-3">What happened</th>
+                  <th className="px-4 py-3">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 align-top">
-                {logs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                      {formatDateTime(log.createdAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      {log.user ? (
-                        <div>
-                          <p className="font-medium text-slate-900">{log.user.name}</p>
-                          <p className="text-slate-500">{log.user.role}</p>
-                        </div>
+                {logs.map((log) => {
+                  // Sign-ins and password changes are about the person in the "Who" column already.
+                  const self = log.entity === "User" && log.entityId !== null && log.entityId === log.userId;
+                  const ref = log.entityId && !self ? refs.get(auditRefKey(log.entity, log.entityId)) : undefined;
+                  const changes = describeChanges(log.before, log.after);
+                  const line = (c: (typeof changes)[number], i: number) => (
+                    <li key={i} className="leading-snug">
+                      <span className="text-slate-500">{c.field}:</span>{" "}
+                      {c.from !== undefined && c.to !== undefined ? (
+                        <>
+                          <span className="text-rose-700 line-through decoration-rose-300">{c.from}</span> <span className="text-slate-400">→</span>{" "}
+                          <span className="font-medium text-slate-900">{c.to}</span>
+                        </>
+                      ) : c.to !== undefined ? (
+                        <span className="text-slate-800">{c.to}</span>
                       ) : (
-                        <span className="text-slate-400">System / Anonymous</span>
+                        <span className="text-slate-800">{c.from}</span>
                       )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono font-semibold text-slate-800">
-                        {log.action}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                      {log.entity}
-                      {log.entityId ? ` (${log.entityId.slice(0, 8)}…)` : ""}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-500">
-                      {log.ip ?? "—"}
-                    </td>
-                    <td className="max-w-xs px-4 py-3">
-                      {log.before ? (
-                        <pre className="max-h-28 overflow-auto rounded bg-rose-50/70 p-2 font-mono text-[11px] text-rose-900">
-                          {JSON.stringify(log.before, null, 2)}
-                        </pre>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="max-w-xs px-4 py-3">
-                      {log.after ? (
-                        <pre className="max-h-28 overflow-auto rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
-                          {JSON.stringify(log.after, null, 2)}
-                        </pre>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                    </li>
+                  );
+                  return (
+                    <tr key={log.id}>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                        {formatDateTime(log.createdAt)}
+                        {log.ip && <span className="block font-mono text-[11px] text-slate-400">IP {log.ip}</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        {log.user ? (
+                          <div>
+                            <p className="font-medium text-slate-900">{log.user.name}</p>
+                            <p className="text-xs text-slate-500">{roleLabel(log.user.role)}</p>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">System</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-slate-900">{actionLabel(log.action)}</p>
+                        {!self && <p className="text-xs text-slate-500">
+                          {entityLabel(log.entity)}
+                          {ref ? (
+                            <>
+                              {" · "}
+                              {ref.href ? (
+                                <Link href={ref.href} className="font-medium text-indigo-700 hover:underline">
+                                  {ref.label}
+                                </Link>
+                              ) : (
+                                <span className="font-medium text-slate-700">{ref.label}</span>
+                              )}
+                            </>
+                          ) : log.entityId && log.entity !== "User" ? (
+                            <span className="text-slate-400"> · no longer exists</span>
+                          ) : null}
+                        </p>}
+                      </td>
+                      <td className="max-w-md px-4 py-3 text-xs">
+                        {changes.length === 0 ? (
+                          <span className="text-slate-400">—</span>
+                        ) : changes.length <= 4 ? (
+                          <ul className="space-y-0.5">{changes.map(line)}</ul>
+                        ) : (
+                          <>
+                            <ul className="space-y-0.5">{changes.slice(0, 3).map(line)}</ul>
+                            <details className="mt-1">
+                              <summary className="cursor-pointer text-indigo-700">{changes.length - 3} more</summary>
+                              <ul className="mt-1 space-y-0.5">{changes.slice(3).map((c, i) => line(c, i + 3))}</ul>
+                            </details>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

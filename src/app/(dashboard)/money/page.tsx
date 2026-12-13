@@ -63,7 +63,7 @@ export default async function MoneyPage() {
       </div>
 
       {canManage && (
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <AddDeductForm today={today} currency={currency} />
           <TransferForm today={today} currency={currency} />
         </div>

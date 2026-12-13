@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { actionLabel, entityLabel } from "@/lib/audit-labels";
+import { auditRefKey, auditRefs } from "@/lib/audit-refs";
 import type { DateRange } from "@/lib/finance";
 
 /** Extra dashboard breakdowns (System Design 4.10). Approved entries only; amounts as numbers for display. */
@@ -22,14 +24,15 @@ export async function topProductsAndCategories(r?: DateRange) {
     select: {
       quantity: true,
       lineTotal: true,
-      variant: { select: { product: { select: { id: true, name: true, category: { select: { id: true, name: true } } } } } },
+      variant: { select: { product: { select: { id: true, code: true, name: true, category: { select: { id: true, name: true } } } } } },
     },
   });
   const products = new Map<string, Ranked>();
   const categories = new Map<string, Ranked>();
   for (const i of items) {
     const p = i.variant.product;
-    const a = products.get(p.id) ?? { label: p.name, value: 0, extra: 0 };
+    // Many products share a name (one per design), so the code leads.
+    const a = products.get(p.id) ?? { label: `${p.code} · ${p.name}`, value: 0, extra: 0 };
     a.value += num(i.lineTotal);
     a.extra = (a.extra ?? 0) + num(i.quantity);
     products.set(p.id, a);
@@ -102,8 +105,14 @@ export async function topDebtors(dues: Map<string, { due: { gt(n: number): boole
 }
 
 export async function recentActivity() {
-  const rows = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8, select: { id: true, action: true, entity: true, createdAt: true, user: { select: { name: true } } } });
-  return rows;
+  const rows = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8, select: { id: true, action: true, entity: true, entityId: true, userId: true, createdAt: true, user: { select: { name: true } } } });
+  const refs = await auditRefs(rows);
+  return rows.map((r) => {
+    // "Signed in" needs no "User · <same person>" after it.
+    const self = r.entity === "User" && r.entityId === r.userId;
+    const ref = r.entityId && !self ? refs.get(auditRefKey(r.entity, r.entityId)) : undefined;
+    return { id: r.id, createdAt: r.createdAt, who: r.user?.name ?? "System", what: actionLabel(r.action), record: self ? "" : entityLabel(r.entity), ref: ref ?? null };
+  });
 }
 
 export async function damagedStock(values: Array<{ variantId: string; bucket: string; quantity: { gt(n: number): boolean; toNumber(): number }; value: { toNumber(): number } }>) {

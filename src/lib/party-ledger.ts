@@ -14,6 +14,8 @@ export interface LedgerRow {
   debit: Decimal;
   credit: Decimal;
   balance: Decimal;
+  /** A discount (not money paid): statements total it apart from payments. */
+  discount?: boolean;
 }
 
 function finish(opening: Decimal, rows: Omit<LedgerRow, "balance">[]): LedgerRow[] {
@@ -112,7 +114,7 @@ export async function supplierLedger(supplierId: string, opening: Decimal): Prom
       });
     }
     if (s.discount.gt(0)) {
-      rows.push({ date: s.entryDate, label: `Discount from company on ${s.documentNo ?? "purchase"}`, href: `/stock-in/${s.id}`, debit: ZERO, credit: s.discount });
+      rows.push({ date: s.entryDate, label: `Discount from company on ${s.documentNo ?? "purchase"}`, href: `/stock-in/${s.id}`, debit: ZERO, credit: s.discount, discount: true });
     }
   }
   for (const p of payments) {

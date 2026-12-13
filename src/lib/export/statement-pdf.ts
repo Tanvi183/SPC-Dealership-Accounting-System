@@ -75,8 +75,8 @@ export function buildStatementPdf(d: StatementData): Uint8Array {
 
   // ---- Transactions table -----------------------------------------------------------------
   const cols = [
-    { label: "Date", w: 64, align: "left" as const },
-    { label: "Particulars", w: W - 64 - 3 * 84, align: "left" as const },
+    { label: "Date", w: 70, align: "left" as const },
+    { label: "Particulars", w: W - 70 - 3 * 84, align: "left" as const },
     { label: "Purchase", w: 84, align: "right" as const },
     { label: "Paid", w: 84, align: "right" as const },
     { label: "Balance", w: 84, align: "right" as const },
@@ -109,7 +109,7 @@ export function buildStatementPdf(d: StatementData): Uint8Array {
     else if (n % 2 === 0) doc.rect(M, y, W, ROW, STRIPE);
     const cells = [r.date, r.detail, r.purchase, r.paid, r.balance];
     cells.forEach((v, i) =>
-      doc.text(cellX(i), y + 13, fitText(v, cols[i]!.w - 14, 8.5, i === 4 || r.opening), { size: 8.5, bold: i === 4 || r.opening, align: cols[i]!.align, gray: i === 0 ? 0.35 : 0.1 })
+      doc.text(cellX(i), y + 13, fitText(v, cols[i]!.w - 14, 8.5, i === 4 || (r.opening && i > 0)), { size: 8.5, bold: i === 4 || (r.opening && i > 0), align: cols[i]!.align, gray: i === 0 ? 0.35 : 0.1 })
     );
     y += ROW;
   });

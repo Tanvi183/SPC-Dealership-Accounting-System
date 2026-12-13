@@ -1,3 +1,4 @@
+import { Children } from "react";
 import Link from "next/link";
 import type { EntryStatus } from "@prisma/client";
 import { cn } from "@/lib/utils";
@@ -36,7 +37,9 @@ export function Card({ title, actions, children, className }: { title?: string; 
 }
 
 export function Table({ head, children, empty }: { head: React.ReactNode; children: React.ReactNode; empty?: string }) {
-  const hasRows = Array.isArray(children) ? children.length > 0 : Boolean(children);
+  // Children.toArray flattens row arrays and drops false/null, so an empty list (even beside a
+  // conditional totals row) counts as no rows.
+  const hasRows = Children.toArray(children).length > 0;
   return (
     <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
       <table className="w-full min-w-[640px] text-left text-sm">

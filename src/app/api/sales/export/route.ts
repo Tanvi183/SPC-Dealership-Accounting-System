@@ -6,12 +6,13 @@ import { getRequestIp } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { ZERO, sum } from "@/lib/money";
+import { Decimal, ZERO, sum } from "@/lib/money";
 import { invoiceDues } from "@/lib/balances";
 import { sqftOf } from "@/lib/entries/lines";
 import { visibleEntriesWhere } from "@/lib/entries/access";
 import { entryDateWhere, readListParams, todayKey } from "@/lib/entries/list-query";
 import { buyerLabel } from "@/lib/walk-in";
+import { saleDeductionsById } from "@/lib/sale-returns";
 import { buildBrandedPdf, type Tone } from "@/lib/export/branded-pdf";
 import { buildBrandedXlsx } from "@/lib/export/branded-xlsx";
 
@@ -73,7 +74,7 @@ export async function GET(req: NextRequest) {
       include: {
         customer: { select: { name: true, isWalkIn: true } },
         createdBy: { select: { name: true } },
-        items: { select: { quantity: true, priceBasis: true, unitsPerBox: true, sqftPerBox: true } },
+        items: { select: { id: true, quantity: true, priceBasis: true, unitsPerBox: true, sqftPerBox: true } },
       },
     }),
     getCurrency(),
@@ -85,13 +86,27 @@ export async function GET(req: NextRequest) {
   const approved = rows.filter((r) => r.status === "APPROVED");
   const pending = rows.filter((r) => r.status === "PENDING");
   // True remaining due per invoice: after later payments and returns.
-  const dues = await invoiceDues(prisma, approved);
+  const approvedIds = approved.map((r) => r.id);
+  const [dues, deductions, returnLines] = await Promise.all([
+    invoiceDues(prisma, approved),
+    // Returns and payment discounts come off each invoice, as on the Sales page.
+    saleDeductionsById(prisma, approvedIds),
+    approvedIds.length
+      ? prisma.saleReturnItem.findMany({
+          where: { saleReturn: { saleId: { in: approvedIds }, status: "APPROVED" } },
+          select: { saleItemId: true, quantity: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  const returnedQty = new Map<string, Decimal>();
+  for (const l of returnLines) returnedQty.set(l.saleItemId, (returnedQty.get(l.saleItemId) ?? ZERO).plus(l.quantity));
+  const netTotal = (r: (typeof rows)[number]) => (r.status === "APPROVED" ? r.total.minus(deductions.get(r.id) ?? ZERO) : r.total);
 
   const business = setting?.businessName ?? "STONEXT";
   const generated = formatDate(today);
   const money = (v: number) => formatCurrency(v, currency);
   const n = (v: { toNumber(): number }) => Number(v.toNumber().toFixed(2));
-  const salesValue = n(sum(approved.map((r) => r.total)));
+  const salesValue = n(sum(approved.map(netTotal)));
   const stillDue = n(sum([...dues.values()].filter((d) => d.gt(0))));
   const received = Number((salesValue - stillDue).toFixed(2));
   const owing = [...dues.values()].filter((d) => d.gt(0)).length;
@@ -120,8 +135,10 @@ export async function GET(req: NextRequest) {
     ...(pending.length ? [{ label: `Waiting for approval (${pending.length})`, value: pendingTotal }] : []),
   ];
   const data = rows.map((r) => {
-    const pieces = sum(r.items.map((i) => i.quantity)).toNumber();
-    const sqft = sum(r.items.filter((i) => i.priceBasis === "SQFT").map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)))
+    // What the customer kept: returned pieces come off.
+    const kept = r.items.map((i) => ({ ...i, quantity: Decimal.max(i.quantity.minus(returnedQty.get(i.id) ?? ZERO), ZERO) }));
+    const pieces = sum(kept.map((i) => i.quantity)).toNumber();
+    const sqft = sum(kept.filter((i) => i.priceBasis === "SQFT").map((i) => sqftOf(i.quantity, i.unitsPerBox, i.sqftPerBox)))
       .toDecimalPlaces(2)
       .toNumber();
     const due = r.status === "APPROVED" ? (dues.get(r.id) ?? ZERO) : null;
@@ -135,7 +152,7 @@ export async function GET(req: NextRequest) {
       qtyShort: sqft > 0 ? `${sqft.toLocaleString("en-US")} sq ft` : `${pieces.toLocaleString("en-US")} pcs`,
       by: r.createdBy.name,
       status: STATUS[r.status],
-      total: n(r.total),
+      total: n(netTotal(r)),
       due: dueN,
       dueText: due === null ? "-" : dueN > 0 ? money(dueN) : "Paid",
     };
@@ -150,13 +167,13 @@ export async function GET(req: NextRequest) {
         cards: cards.map((c) => ({ label: c.label, value: c.money ? money(c.value) : String(c.value) })),
         section: "Invoices",
         columns: [
-          { label: "Date", weight: 72 },
+          { label: "Date", weight: 70 },
           { label: "Invoice", weight: 100, bold: true },
-          { label: "Customer", weight: 112 },
-          { label: "Quantity", weight: 66, muted: true },
-          { label: "Status", weight: 66 },
-          { label: "Total", weight: 76, align: "right" },
-          { label: "Due", weight: 76, align: "right" },
+          { label: "Customer", weight: 96 },
+          { label: "Quantity", weight: 64, muted: true },
+          { label: "Status", weight: 68 },
+          { label: "Total", weight: 90, align: "right" },
+          { label: "Due", weight: 80, align: "right" },
         ],
         rows: data.map((r) => ({
           cells: [r.date, r.invoice, r.customer, r.qtyShort, r.status.label, money(r.total), r.dueText],

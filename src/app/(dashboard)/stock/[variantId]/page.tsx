@@ -31,6 +31,33 @@ const TYPE_LABEL: Record<string, string> = {
   REVERSAL: "Reversal",
 };
 
+/** What each kind of document is called in reversal notes. */
+const SOURCE_NOUN: Record<string, string> = {
+  StockIn: "Delivery",
+  Sale: "Invoice",
+  SaleReturn: "Return",
+  StockAdjustment: "Adjustment",
+};
+
+type SourceDoc = { no: string | null; status: string };
+
+/** Document number and status of every entry the movements came from (missing = deleted). */
+async function sourceDocs(movements: Array<{ sourceType: string; sourceId: string }>): Promise<Map<string, SourceDoc>> {
+  const ids = (t: string) => [...new Set(movements.filter((m) => m.sourceType === t).map((m) => m.sourceId))];
+  const [stockIns, sales, returns, adjustments] = await Promise.all([
+    prisma.stockIn.findMany({ where: { id: { in: ids("StockIn") } }, select: { id: true, documentNo: true, status: true } }),
+    prisma.sale.findMany({ where: { id: { in: ids("Sale") } }, select: { id: true, invoiceNo: true, status: true } }),
+    prisma.saleReturn.findMany({ where: { id: { in: ids("SaleReturn") } }, select: { id: true, documentNo: true, status: true } }),
+    prisma.stockAdjustment.findMany({ where: { id: { in: ids("StockAdjustment") } }, select: { id: true, documentNo: true, status: true } }),
+  ]);
+  const out = new Map<string, SourceDoc>();
+  for (const d of stockIns) out.set(d.id, { no: d.documentNo, status: d.status });
+  for (const d of sales) out.set(d.id, { no: d.invoiceNo, status: d.status });
+  for (const d of returns) out.set(d.id, { no: d.documentNo, status: d.status });
+  for (const d of adjustments) out.set(d.id, { no: d.documentNo, status: d.status });
+  return out;
+}
+
 /** Movement ledger for one variant, oldest first with a running balance per bucket. */
 export default async function VariantLedgerPage({
   params,
@@ -64,11 +91,24 @@ export default async function VariantLedgerPage({
     prisma.stockMovement.findMany({
       where: { variantId, bucket },
       orderBy: [{ movementDate: "asc" }, { createdAt: "asc" }],
-      select: { id: true, type: true, batch: true, quantity: true, unitCost: true, sourceType: true, sourceId: true, movementDate: true },
+      select: { id: true, type: true, batch: true, quantity: true, unitCost: true, sourceType: true, sourceId: true, movementDate: true, createdAt: true },
     }),
     prisma.stockMovement.groupBy({ by: ["batch", "bucket"], where: { variantId }, _sum: { quantity: true } }),
     getCurrency(),
   ]);
+
+  const docs = await sourceDocs(movements);
+  // The last reversal of a cancelled entry is the cancellation; earlier ones (and any on a live
+  // entry) undid an edit. A reversal whose entry no longer exists belongs to a deleted entry.
+  const lastReversal = new Map<string, number>();
+  for (const m of movements) if (m.type === "REVERSAL") lastReversal.set(m.sourceId, Math.max(lastReversal.get(m.sourceId) ?? 0, m.createdAt.getTime()));
+  const reversalNote = (m: (typeof movements)[number]) => {
+    const noun = SOURCE_NOUN[m.sourceType] ?? "Entry";
+    const doc = docs.get(m.sourceId);
+    if (!doc) return `${noun} deleted`;
+    if (doc.status === "CANCELLED" && lastReversal.get(m.sourceId) === m.createdAt.getTime()) return `${noun} cancelled`;
+    return `${noun} edited: old quantity undone`;
+  };
 
   let running = ZERO;
   const withBalance = movements.map((m) => {
@@ -83,6 +123,7 @@ export default async function VariantLedgerPage({
 
   // Batches are optional: show the column only when a line has one.
   const hasBatch = movements.some((x) => Boolean(x.batch));
+  const held = batches.filter((b) => !dec(b._sum.quantity ?? 0).isZero());
   const size = { sqftPerBox: Number(variant.sqftPerBox), unitsPerBox: Number(variant.unitsPerBox) };
   const sqftOfPcs = (pcs: { toNumber(): number }) => (usesSqft(size) ? piecesToSqft(pcs.toNumber(), size) : null);
   const sellSqft = sqftOfPcs(sellable);
@@ -103,24 +144,26 @@ export default async function VariantLedgerPage({
         />
         <Stat label="Pieces per box" value={variant.unitsPerBox.toString()} />
       </div>
-      <Card title="By batch">
-        <div className="flex flex-wrap gap-2 text-sm">
-          {batches.filter((b) => !dec(b._sum.quantity ?? 0).isZero()).length === 0 && <span className="text-slate-500">No stock.</span>}
-          {batches
-            .filter((b) => !dec(b._sum.quantity ?? 0).isZero())
-            .map((b) => {
+      {/* Batches are optional: the breakdown only means something once a batch is used. */}
+      {hasBatch && (
+        <Card title="By batch">
+          <div className="flex flex-wrap gap-2 text-sm">
+            {held.length === 0 && <span className="text-slate-500">No stock.</span>}
+            {held.map((b) => {
               const qty = dec(b._sum.quantity ?? 0);
               const sq = sqftOfPcs(qty);
               return (
-                <span key={`${b.batch}|${b.bucket}`} className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-1">
-                  {b.batch || "no batch"} · {b.bucket === "SELLABLE" ? "sellable" : "damaged"}:&nbsp;
+                <span key={`${b.batch}|${b.bucket}`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1">
+                  <span className="font-medium text-slate-700">{b.batch ? `Batch ${b.batch}` : "No batch"}</span>
+                  <span className={b.bucket === "SELLABLE" ? "text-emerald-700" : "text-red-700"}>{b.bucket === "SELLABLE" ? "sellable" : "damaged"}</span>
                   <span className="font-semibold">{formatPieces(qty)}</span>
                   {sq !== null && <SqftBadge sqft={sq} inline />}
                 </span>
               );
             })}
-        </div>
-      </Card>
+          </div>
+        </Card>
+      )}
       <div className="flex gap-2 text-sm">
         {(["SELLABLE", "DAMAGED"] as const).map((b) => (
           <Link
@@ -149,7 +192,10 @@ export default async function VariantLedgerPage({
         {shown.map((m) => (
           <tr key={m.id}>
             <td className={td}>{formatDate(m.movementDate)}</td>
-            <td className={td}>{TYPE_LABEL[m.type] ?? m.type}</td>
+            <td className={td}>
+              {TYPE_LABEL[m.type] ?? m.type}
+              {m.type === "REVERSAL" && <span className="block text-xs text-slate-500">{reversalNote(m)}</span>}
+            </td>
             {hasBatch && <td className={td}>{m.batch || "—"}</td>}
             <td className={`${tdNum} ${m.quantity.isNegative() ? "text-red-700" : "text-emerald-700"}`}>
               {m.quantity.isNegative() ? "−" : "+"}
@@ -158,13 +204,18 @@ export default async function VariantLedgerPage({
             {canCost && <td className={tdNum}>{formatCurrency(m.unitCost, currency)}</td>}
             <td className={tdNum}>{formatPieces(m.balance)}</td>
             <td className={td}>
-              {SOURCE_HREF[m.sourceType] ? (
-                <Link href={`${SOURCE_HREF[m.sourceType]}/${m.sourceId}`} className="text-indigo-700 hover:underline">
-                  Open
-                </Link>
-              ) : (
-                m.sourceType
-              )}
+              {(() => {
+                const doc = docs.get(m.sourceId);
+                const label = doc?.no ?? (doc ? `${SOURCE_NOUN[m.sourceType] ?? "Entry"} (no number)` : null);
+                if (!doc) return <span className="text-xs text-slate-400">Deleted {(SOURCE_NOUN[m.sourceType] ?? "entry").toLowerCase()}</span>;
+                return SOURCE_HREF[m.sourceType] ? (
+                  <Link href={`${SOURCE_HREF[m.sourceType]}/${m.sourceId}`} className="font-mono text-xs font-semibold text-indigo-700 hover:underline">
+                    {label}
+                  </Link>
+                ) : (
+                  label
+                );
+              })()}
             </td>
           </tr>
         ))}

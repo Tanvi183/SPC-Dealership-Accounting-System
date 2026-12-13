@@ -25,6 +25,8 @@ export async function closeMonthAction(month: string): Promise<{ ok: boolean; er
       grossProfit: pl.grossProfit.toString(),
       adjustments: pl.adjustments.toString(),
       expenses: pl.expenses.toString(),
+      settlementDiscounts: pl.settlementDiscounts.toString(),
+      discountsReceived: pl.discountsReceived.toString(),
       netProfit: pl.netProfit.toString(),
       invoiceCount: pl.invoiceCount,
       stockValueAtClose: sum(values.filter((v) => v.bucket === "SELLABLE").map((v) => v.value)).toString(),

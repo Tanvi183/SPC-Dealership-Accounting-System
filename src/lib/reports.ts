@@ -106,7 +106,18 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
         include: { customer: { select: { name: true, isWalkIn: true } } },
       });
       // Due now: after later payments (oldest invoice first) and returns.
-      const dues = await invoiceDues(prisma, rows);
+      const ids = rows.map((s) => s.id);
+      const [dues, returned, payDisc] = await Promise.all([
+        invoiceDues(prisma, rows),
+        prisma.saleReturn.groupBy({ by: ["saleId"], where: { status: "APPROVED", saleId: { in: ids } }, _sum: { total: true } }),
+        prisma.payment.groupBy({ by: ["saleId"], where: { status: "APPROVED", type: "CUSTOMER_IN", saleId: { in: ids } }, _sum: { discount: true } }),
+      ]);
+      // Returns and discounts given when paying come off each invoice, as on the Sales page.
+      const returnedOf = new Map(returned.map((g) => [g.saleId, g._sum.total ?? ZERO]));
+      const discOf = new Map(payDisc.map((g) => [g.saleId, g._sum.discount ?? ZERO]));
+      const ret = (id: string) => returnedOf.get(id) ?? ZERO;
+      const pd = (id: string) => discOf.get(id) ?? ZERO;
+      const net = (s: (typeof rows)[number]) => s.total.minus(ret(s.id)).minus(pd(s.id));
       const dueNow = (id: string) => {
         const d = dues.get(id) ?? ZERO;
         return d.gt(0) ? d : ZERO;
@@ -114,7 +125,20 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
       return {
         key,
         title,
-        columns: [text("Date"), text("Invoice"), text("Customer"), money("Subtotal"), money("Discount"), money("Total"), money("Paid at sale"), money("Due now"), text("Method")],
+        columns: [
+          text("Date"),
+          text("Invoice"),
+          text("Customer"),
+          money("Subtotal"),
+          money("Discount"),
+          money("Total"),
+          money("Returned"),
+          money("Discount on payment"),
+          money("Net total"),
+          money("Paid at sale"),
+          money("Due now"),
+          text("Method"),
+        ],
         rows: rows.map((s) => [
           day(s.entryDate),
           s.invoiceNo,
@@ -122,6 +146,9 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           n(s.subtotal),
           n(s.discount),
           n(s.total),
+          n(ret(s.id)),
+          n(pd(s.id)),
+          n(net(s)),
           n(s.paidAmount),
           n(dueNow(s.id)),
           PAYMENT_METHOD_LABEL[s.paymentMethod],
@@ -133,6 +160,9 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
           n(sum(rows.map((s) => s.subtotal))),
           n(sum(rows.map((s) => s.discount))),
           n(sum(rows.map((s) => s.total))),
+          n(sum(rows.map((s) => ret(s.id)))),
+          n(sum(rows.map((s) => pd(s.id)))),
+          n(sum(rows.map(net))),
           n(sum(rows.map((s) => s.paidAmount))),
           n(sum(rows.map((s) => dueNow(s.id)))),
           null,
@@ -153,7 +183,20 @@ export async function buildReport(key: ReportKey, range: DateRange | undefined, 
         cur.cost = cur.cost.plus(i.quantity.times(i.costAtSale ?? 0));
         by.set(i.variantId, cur);
       }
-      const list = [...by.values()].sort((a, b) => b.value.cmp(a.value));
+      // Goods returned from these invoices come off what was sold.
+      const backs = await prisma.saleReturnItem.findMany({
+        where: { saleReturn: { status: "APPROVED", sale: approved } },
+        select: { variantId: true, quantity: true, lineTotal: true, saleItem: { select: { costAtSale: true, unitsPerBox: true } } },
+      });
+      for (const b of backs) {
+        const cur = by.get(b.variantId);
+        if (!cur) continue;
+        cur.pcs = cur.pcs.minus(b.quantity);
+        cur.boxes = cur.boxes.minus(b.saleItem.unitsPerBox.isZero() ? 0 : b.quantity.div(b.saleItem.unitsPerBox));
+        cur.value = cur.value.minus(b.lineTotal);
+        cur.cost = cur.cost.minus(b.quantity.times(b.saleItem.costAtSale ?? 0));
+      }
+      const list = [...by.values()].filter((r) => r.pcs.gt(0)).sort((a, b) => b.value.cmp(a.value));
       return {
         key,
         title,

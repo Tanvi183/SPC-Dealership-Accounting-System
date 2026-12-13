@@ -36,7 +36,10 @@ export async function GET(req: NextRequest) {
 
   let file: Uint8Array;
   const purchases = sum(summary.rows.map((r) => r.debit));
-  const paid = sum(summary.rows.map((r) => r.credit));
+  // The column total counts the company's discounts with payments; the summary shows them apart.
+  const credited = sum(summary.rows.map((r) => r.credit));
+  const discounts = sum(summary.rows.filter((r) => r.discount).map((r) => r.credit));
+  const paid = credited.minus(discounts);
   const advance = summary.owed.lt(0);
   if (asPdf) {
     const bal = (v: Decimal) => (v.lt(0) ? `${money(v.negated())} adv.` : money(v));
@@ -50,6 +53,7 @@ export async function GET(req: NextRequest) {
         { label: company.openingBalance.lt(0) ? "Opening advance" : "Opening balance", value: money(company.openingBalance.abs()) },
         { label: "Total purchases", value: money(purchases) },
         { label: "Total paid", value: money(paid) },
+        ...(discounts.gt(0) ? [{ label: "Discount from company", value: money(discounts) }] : []),
         { label: "Credit limit", value: company.creditLimit.gt(0) ? money(company.creditLimit) : "Not set" },
         { label: "Payment terms", value: company.paymentTermsDays > 0 ? `${company.paymentTermsDays} days` : "Not set" },
         { label: advance ? "Advance with company" : "Closing balance", value: money(summary.owed.abs()), strong: true },
@@ -58,7 +62,7 @@ export async function GET(req: NextRequest) {
         { date: formatDate(summary.openingDate), detail: "Opening balance", purchase: "", paid: "", balance: bal(company.openingBalance), opening: true },
         ...summary.rows.map((r) => ({ date: formatDate(r.date), detail: r.label, purchase: r.debit.isZero() ? "" : money(r.debit), paid: r.credit.isZero() ? "" : money(r.credit), balance: bal(r.balance) })),
       ],
-      totals: { purchase: money(purchases), paid: money(paid) },
+      totals: { purchase: money(purchases), paid: money(credited) },
       closing: advance
         ? { label: "Advance with company", value: money(summary.owed.negated()), advance: true }
         : { label: "Closing balance - you owe", value: money(summary.owed), advance: false },
@@ -75,13 +79,14 @@ export async function GET(req: NextRequest) {
         { label: company.openingBalance.lt(0) ? "Opening advance" : "Opening balance", value: company.openingBalance.abs().toNumber() },
         { label: "Total purchases", value: purchases.toNumber() },
         { label: "Total paid", value: paid.toNumber() },
+        ...(discounts.gt(0) ? [{ label: "Discount from company", value: discounts.toNumber() }] : []),
         { label: "Credit limit", value: company.creditLimit.gt(0) ? company.creditLimit.toNumber() : "Not set" },
         { label: "Payment terms", value: company.paymentTermsDays > 0 ? `${company.paymentTermsDays} days` : "Not set" },
         { label: advance ? "Advance with company" : "Closing balance (you owe)", value: summary.owed.abs().toNumber() },
       ],
       opening: { date: formatDate(summary.openingDate), balance: company.openingBalance.toNumber() },
       rows: summary.rows.map((r) => ({ date: formatDate(r.date), detail: r.label, purchase: r.debit.isZero() ? null : r.debit.toNumber(), paid: r.credit.isZero() ? null : r.credit.toNumber(), balance: r.balance.toNumber() })),
-      totals: { purchase: purchases.toNumber(), paid: paid.toNumber() },
+      totals: { purchase: purchases.toNumber(), paid: credited.toNumber() },
       closing: summary.owed.toNumber(),
     });
   }

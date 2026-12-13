@@ -4,7 +4,7 @@ import { requirePagePermission } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { getCurrency } from "@/lib/settings";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { dec } from "@/lib/money";
+import { Decimal, ZERO, dec } from "@/lib/money";
 import { todayKey } from "@/lib/entries/list-query";
 import { assertEditable, dateKeyOf } from "@/lib/entries/prefill";
 import { PageHeader } from "@/components/page-header";
@@ -49,6 +49,11 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
       take: 30,
       include: { customer: { select: { name: true, isWalkIn: true } } },
     });
+    // What is left on each invoice after earlier approved returns.
+    const returnedTotals = sales.length
+      ? await prisma.saleReturn.groupBy({ by: ["saleId"], where: { status: "APPROVED", saleId: { in: sales.map((s) => s.id) } }, _sum: { total: true } })
+      : [];
+    const returnedOf = new Map(returnedTotals.map((g) => [g.saleId, g._sum.total ?? ZERO]));
     return (
       <div className="max-w-4xl">
         <PageHeader back={{ href: "/returns", label: "Back to Returns" }} title="New return" description="Choose the approved invoice the goods were sold on." />
@@ -62,25 +67,40 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
               <th className={th}>Date</th>
               <th className={th}>Invoice</th>
               <th className={th}>Customer</th>
-              <th className={`${th} text-right`}>Total</th>
+              <th className={`${th} text-right`}>Left after returns</th>
               <th className={th}></th>
             </tr>
           }
           empty="No approved invoices found."
         >
-          {sales.map((s) => (
+          {sales.map((s) => {
+            const returned = returnedOf.get(s.id) ?? ZERO;
+            const left = Decimal.max(s.total.minus(returned), ZERO);
+            return (
             <tr key={s.id}>
               <td className={td}>{formatDate(s.entryDate)}</td>
               <td className={`${td} font-mono`}>{s.invoiceNo}</td>
               <td className={td}>{s.customer.isWalkIn ? `${buyerLabel(s)}${RETAIL_SALES ? " (retail)" : ""}` : s.customer.name}</td>
-              <td className={tdNum}>{formatCurrency(s.total, currency)}</td>
+              <td className={tdNum}>
+                {formatCurrency(left, currency)}
+                {returned.gt(0) && (
+                  <span className="block text-xs font-normal text-slate-400">
+                    of {formatCurrency(s.total, currency)} · {formatCurrency(returned, currency)} returned
+                  </span>
+                )}
+              </td>
               <td className={td}>
-                <Link href={`/returns/new?saleId=${s.id}`} className="font-medium text-indigo-700 hover:underline">
-                  Return items
-                </Link>
+                {left.gt(0) ? (
+                  <Link href={`/returns/new?saleId=${s.id}`} className="font-medium text-indigo-700 hover:underline">
+                    Return items
+                  </Link>
+                ) : (
+                  <span className="text-xs text-slate-400">All returned</span>
+                )}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </Table>
       </div>
     );

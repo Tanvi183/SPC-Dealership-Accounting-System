@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getBusinessTimeZone, getCurrency } from "@/lib/settings";
 import { businessMonthRange, toBusinessMonthKey } from "@/lib/business-time";
 import { profitAndLoss } from "@/lib/finance";
+import { Decimal } from "@/lib/money";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { StatTile } from "@/components/entries/list-kit";
@@ -51,13 +52,23 @@ export default async function MonthClosingPage() {
   const rows = months.map((m, i) => {
     const lock = byMonth.get(m);
     const locked = Boolean(lock?.isLocked);
-    const snap = (lock?.snapshot ?? null) as { sales?: string; expenses?: string; netProfit?: string; invoiceCount?: number } | null;
+    const snap = (lock?.snapshot ?? null) as {
+      sales?: string;
+      returns?: string;
+      settlementDiscounts?: string;
+      expenses?: string;
+      netProfit?: string;
+      invoiceCount?: number;
+    } | null;
     const live = data[i]!;
     // A closed month shows the figures it was closed with; any other month shows today's figures.
     const fig: Figures =
       locked && snap?.netProfit !== undefined
-        ? { sales: snap.sales ?? "0", expenses: snap.expenses ?? "0", netProfit: snap.netProfit, invoices: snap.invoiceCount ?? 0 }
-        : { sales: live.pl.sales.toString(), expenses: live.pl.expenses.toString(), netProfit: live.pl.netProfit.toString(), invoices: live.pl.invoiceCount };
+        ? {
+            // Sales after returns and payment discounts, as on the dashboard (older snapshots have no discounts).
+            sales: new Decimal(snap.sales ?? 0).minus(snap.returns ?? 0).minus(snap.settlementDiscounts ?? 0).toString(),
+            expenses: snap.expenses ?? "0", netProfit: snap.netProfit, invoices: snap.invoiceCount ?? 0 }
+        : { sales: live.pl.netSales.minus(live.pl.settlementDiscounts).toString(), expenses: live.pl.expenses.toString(), netProfit: live.pl.netProfit.toString(), invoices: live.pl.invoiceCount };
     const active = locked || Boolean(lock?.reopenedAt) || live.pending > 0 || fig.invoices > 0 || Number(fig.expenses) > 0 || Number(fig.sales) > 0;
     return { month: m, label: monthName(m), lock, locked, pending: live.pending, fig, active, isCurrent: m === current };
   });
@@ -100,7 +111,7 @@ export default async function MonthClosingPage() {
           </div>
         </div>
         <div className="flex gap-6 text-sm">
-          <Figure label="Sales" value={money(thisMonth.fig.sales)} />
+          <Figure label="Net sales" value={money(thisMonth.fig.sales)} />
           <Figure label="Expenses" value={money(thisMonth.fig.expenses)} />
           <Figure label="Net profit" value={money(thisMonth.fig.netProfit)} tone={profitTone(thisMonth.fig.netProfit)} />
         </div>
@@ -132,7 +143,7 @@ export default async function MonthClosingPage() {
                   </div>
 
                   <div className="flex flex-1 flex-wrap justify-start gap-x-8 gap-y-2 text-sm sm:justify-center">
-                    <Figure label="Sales" value={money(r.fig.sales)} />
+                    <Figure label="Net sales" value={money(r.fig.sales)} />
                     <Figure label="Expenses" value={money(r.fig.expenses)} />
                     <Figure label={r.locked ? "Net profit at close" : "Net profit"} value={money(r.fig.netProfit)} tone={profitTone(r.fig.netProfit)} />
                   </div>
