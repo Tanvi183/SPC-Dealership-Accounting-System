@@ -74,7 +74,9 @@ export async function auditRefs(logs: Array<{ entity: string; entityId: string |
   // Downloads: the entity id is the report or list name.
   for (const id of ids("Report")) {
     const r = (REPORTS as Record<string, { title: string } | undefined>)[id];
-    put("Report", id, r ? `${r.title} report` : id === "all" ? "All reports" : (LIST_EXPORTS[id] ?? fieldLabel(id)));
+    // "All reports" downloads log every report key, comma-separated.
+    const many = id.includes(",") ? `All reports (${id.split(",").length})` : null;
+    put("Report", id, many ?? (r ? `${r.title} report` : id === "all" ? "All reports" : (LIST_EXPORTS[id] ?? fieldLabel(id))));
   }
   // Months are logged by their key (2026-12).
   for (const id of ids("PeriodLock")) if (/^\d{4}-\d{2}$/.test(id)) put("PeriodLock", id, id, "/month-closing");

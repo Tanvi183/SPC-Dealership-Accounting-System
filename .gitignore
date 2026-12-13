@@ -20,8 +20,6 @@ yarn-debug.log*
 yarn-error.log*
 
 # Environment variables
-.env
-.env.local
 .env.*.local
 
 # TypeScript
@@ -31,3 +29,4 @@ next-env.d.ts
 # Prisma
 prisma/*.db
 prisma/*.db-journal
+config.bat

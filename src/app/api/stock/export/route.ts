@@ -93,6 +93,10 @@ export async function GET(req: NextRequest) {
     };
   });
 
+  // Excel: quantities as real numbers (right-aligned, 1,190), pieces whole unless any has decimals.
+  const pcsKind = data.some((r) => !Number.isInteger(r.sellPcs) || !Number.isInteger(r.dmgPcs)) ? ("decimal" as const) : ("int" as const);
+  const sum = (xs: Array<number | null>) => Number(xs.reduce<number>((a, x) => a + (x ?? 0), 0).toFixed(2));
+
   const file = asPdf
     ? buildBrandedPdf({
         business,
@@ -133,19 +137,30 @@ export async function GET(req: NextRequest) {
           { label: "Product", width: 26 },
           { label: "Category", width: 18, kind: "muted" },
           { label: "Details", width: 16, kind: "muted" },
-          { label: "Sellable (pcs)", width: 14 },
-          { label: "Sellable (sq ft)", width: 15 },
-          { label: "Damaged (pcs)", width: 14 },
+          { label: "Sellable (pcs)", width: 15, kind: pcsKind },
+          { label: "Sellable (sq ft)", width: 16, kind: "decimal" },
+          { label: "Damaged (pcs)", width: 15, kind: pcsKind },
           { label: "Low stock alert", width: 16, kind: "muted" },
           { label: "Status", width: 13 },
         ],
         rows: data.map((r) => ({
-          cells: [r.sku, r.product, r.category, r.details, r.sellPcs, r.sellSqft, r.dmgPcs || null, r.low, r.status.label],
+          cells: [r.sku, r.product, r.category, r.details, r.sellPcs, r.sellSqft, r.dmgPcs, r.low, r.status.label],
           tag: { col: 8, tone: r.status.tone },
           amountTone: "ink" as Tone,
         })),
         empty,
         totals: [],
+        totalsRow: [
+          "Total",
+          `${data.length} ${data.length === 1 ? "product" : "products"}`,
+          null,
+          null,
+          sum(data.map((r) => r.sellPcs)),
+          totals.hasSqft ? sum(data.map((r) => r.sellSqft)) : null,
+          sum(data.map((r) => r.dmgPcs)),
+          null,
+          null,
+        ],
       });
 
   await prisma.auditLog.create({

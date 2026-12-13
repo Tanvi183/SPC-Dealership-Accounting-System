@@ -86,6 +86,17 @@ export const XS = {
   rowMoneyGreen: 58,
   rowMoneyRed: 60,
   rowMoneyMuted: 62,
+  /** Report tables (add 1 for striped): whole numbers, 2-decimal numbers, money in regular weight. */
+  rowInt: 64,
+  rowDec: 66,
+  rowAmount: 68,
+  /** Report total row: label, money, whole number, decimal number. */
+  totRowText: 70,
+  totRowAmount: 71,
+  totRowInt: 72,
+  totRowDec: 73,
+  /** Report dates (real Excel dates shown as 05 Dec 2026); add 1 for striped. */
+  rowDate: 74,
 } as const;
 
 const CRC_TABLE = (() => {
@@ -273,7 +284,8 @@ const BORDERS = [
   '<border><left/><right/><top/><bottom style="thin"><color rgb="FFD5E3E6"/></bottom><diagonal/></border>',
 ];
 // 164 money, 165 balance (negative shown as an advance)
-const NUMFMTS = '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.00;#,##0.00&quot; advance&quot;;0.00"/></numFmts>';
+// 166 whole number, 167 money with negatives in red
+const NUMFMTS = '<numFmts count="5"><numFmt numFmtId="168" formatCode="dd mmm yyyy"/><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.00;#,##0.00&quot; advance&quot;;0.00"/><numFmt numFmtId="166" formatCode="#,##0;[Red]-#,##0"/><numFmt numFmtId="167" formatCode="#,##0.00;[Red]-#,##0.00"/></numFmts>';
 // Order matches XS.
 const XFS = [
   xf(0, 0, 0, 0), xf(0, 1, 0, 0), xf(0, 2, 0, 0), xf(0, 3, 0, 0),
@@ -300,6 +312,12 @@ const XFS = [
   ...([[0, 0], [0, 3], [0, 1], [164, 1], [164, 9], [164, 10], [164, 16]] as const).flatMap(([fmt, fnt]) =>
     [0, 14].map((fl) => xf(fmt, fnt, fl, 1, fmt ? "right" : "left", fmt ? { indent: 1 } : { wrap: true, indent: 1 }))
   ),
+  // 64-69 report body numbers: [plain, striped] for whole, decimal, money
+  ...[166, 167, 167].flatMap((fmt) => [0, 14].map((fl) => xf(fmt, 0, fl, 1, "right", { indent: 1 }))),
+  // 70-73 report total row: label, money, whole, decimal
+  xf(0, 1, 8, 2, "left", { indent: 1 }), xf(167, 1, 8, 2, "right", { indent: 1 }), xf(166, 1, 8, 2, "right", { indent: 1 }), xf(167, 1, 8, 2, "right", { indent: 1 }),
+  // 74-75 report dates
+  ...[0, 14].map((fl) => xf(168, 0, fl, 1, "left", { indent: 1 })),
 ];
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${NUMFMTS}<fonts count="${FONTS.length}">${FONTS.join("")}</fonts><fills count="${FILLS.length}">${FILLS.join("")}</fills><borders count="${BORDERS.length}">${BORDERS.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${XFS.length}">${XFS.join("")}</cellXfs></styleSheet>`;
 

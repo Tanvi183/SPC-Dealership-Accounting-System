@@ -1,4 +1,4 @@
-import { XS, buildXlsx, type Cell } from "./xlsx";
+import { XS, buildXlsx, type Cell, type Sheet } from "./xlsx";
 import type { Tone } from "./branded-pdf";
 
 /** Branded list report as one Excel sheet (same layout as branded-pdf). Amounts stay real numbers. */
@@ -12,13 +12,23 @@ export interface BrandedSheet {
   cards: Array<{ label: string; value: number | string }>;
   /** Table heading above the rows (defaults to the title). */
   section?: string;
-  columns: Array<{ label: string; width: number; kind?: "text" | "muted" | "bold" | "money" }>;
-  rows: Array<{ cells: Array<string | number | null>; tag?: { col: number; tone: Tone }; amountTone?: Tone }>;
+  /** money: bold amount; amount: regular-weight money (reports); int / decimal: quantities. */
+  columns: Array<{ label: string; width: number; kind?: "text" | "muted" | "bold" | "money" | "amount" | "int" | "decimal" | "date" }>;
+  /** strong: a key line (e.g. Net profit), shown like the total row. Date cells are Excel date serials. */
+  rows: Array<{ cells: Array<string | number | null>; tag?: { col: number; tone: Tone }; amountTone?: Tone; strong?: boolean }>;
+  /** Show "N entries" above the table (default true; off for statements like Profit & loss). */
+  showCount?: boolean;
   empty: string;
   /** More tables after the first one, with the same columns (e.g. the dashboard summary). */
   more?: Array<{ section: string; rows: BrandedSheet["rows"]; empty: string }>;
   totals: Array<{ label: string; value: number; strong?: boolean }>;
+  /** A bold total row right under the table, one value per column (reports). */
+  totalsRow?: Array<string | number | null>;
 }
+
+const NUMERIC = new Set(["money", "amount", "int", "decimal"]);
+const NUM_STYLE = { amount: XS.rowAmount, int: XS.rowInt, decimal: XS.rowDec, date: XS.rowDate } as const;
+const TOT_STYLE = { amount: XS.totRowAmount, money: XS.totRowAmount, int: XS.totRowInt, decimal: XS.totRowDec } as const;
 
 const TAG: Record<Tone, number> = {
   green: XS.tagAdded,
@@ -61,6 +71,11 @@ function spans(widths: number[], k: number): Array<[number, number]> {
 }
 
 export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
+  return buildXlsx([brandedSheet(d)]);
+}
+
+/** The branded layout as one sheet, so several can go in one workbook (e.g. all reports). */
+export function brandedSheet(d: BrandedSheet): Sheet {
   const n = d.columns.length;
   const c = (v: string | number | null, s: number): Cell => ({ v, s });
   const rows: Cell[][] = [];
@@ -76,18 +91,33 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
   };
 
   // Letterhead: business + report title, then filters on the left and the date on the right.
-  const split = Math.max(1, n <= 3 ? n - 1 : n - 2);
   let r = push(
     Array.from({ length: n }, (_, i) => c(i === 0 ? `${d.business}  ·  ${d.title}` : null, XS.band)),
     34
   );
   merge(0, n - 1, r);
-  r = push(
-    Array.from({ length: n }, (_, i) => (i === 0 ? c(d.subtitle ?? "", XS.bandMuted) : i === split ? c(`Generated ${d.generated}`, XS.bandRight) : c(null, i < split ? XS.bandMuted : XS.bandRight))),
-    22
-  );
-  merge(0, split - 1, r);
-  merge(split, n - 1, r);
+  // The date takes as many right-hand columns as it needs (10pt text is ~0.85 of a width unit).
+  const generated = `Generated ${d.generated}`;
+  const widths = d.columns.map((col) => col.width);
+  const fits = (text: string, w: number) => w >= text.length * 0.85 + 3;
+  let split = n;
+  let right = 0;
+  while (split > 1 && !fits(generated, right)) right += widths[--split]!;
+  const left = widths.slice(0, split).reduce((a, w) => a + w, 0);
+  if (fits(generated, right) && fits(d.subtitle ?? "", left)) {
+    r = push(
+      Array.from({ length: n }, (_, i) => (i === 0 ? c(d.subtitle ?? "", XS.bandMuted) : i === split ? c(generated, XS.bandRight) : c(null, i < split ? XS.bandMuted : XS.bandRight))),
+      22
+    );
+    merge(0, split - 1, r);
+    merge(split, n - 1, r);
+  } else {
+    // Narrow sheet: filters and date on their own lines, so neither is cut off.
+    for (const [text, h] of [[d.subtitle ?? "", 20], [generated, 20]] as const) {
+      r = push(Array.from({ length: n }, (_, i) => c(i === 0 ? text : null, XS.bandMuted)), h);
+      merge(0, n - 1, r);
+    }
+  }
   push([], 12);
 
   // Summary cards, four to a row: each spans a run of columns, label on top and a big value under it.
@@ -122,13 +152,13 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
   sections.forEach((s, si) => {
     if (si > 0) push([], 16);
     // Section heading, with the entry count on single-table reports.
-    const count = d.more ? null : `${s.rows.length} ${s.rows.length === 1 ? "entry" : "entries"}`;
+    const count = d.more || d.showCount === false ? null : `${s.rows.length} ${s.rows.length === 1 ? "entry" : "entries"}`;
     r = push(
       Array.from({ length: n }, (_, i) => (i === 0 ? c(s.section, XS.sectionTitle) : i === n - 1 && count ? c(count, XS.sectionMeta) : null)),
       24
     );
     merge(0, Math.max(0, n - 2), r);
-    push(d.columns.map((col) => c(col.label, col.kind === "money" ? XS.brandHeadRight : XS.brandHead)), 24);
+    push(d.columns.map((col) => c(col.label, NUMERIC.has(col.kind ?? "text") ? XS.brandHeadRight : XS.brandHead)), 24);
     if (si === 0) headerRow = rows.length;
     addRows(s.rows, s.empty);
   });
@@ -141,7 +171,9 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
       const cells = d.columns.map((col, i) => {
         const v = row.cells[i] ?? null;
         if (row.tag?.col === i) return c(v ?? "", TAG[row.tag.tone]);
+        if (row.strong) return c(v ?? "", col.kind && col.kind in TOT_STYLE ? TOT_STYLE[col.kind as keyof typeof TOT_STYLE] : XS.totRowText);
         if (col.kind === "money") return c(v, MONEY[row.amountTone ?? "ink"] + zebra);
+        if (col.kind === "amount" || col.kind === "int" || col.kind === "decimal" || col.kind === "date") return c(typeof v === "number" && Object.is(v, -0) ? 0 : v, NUM_STYLE[col.kind] + zebra);
         // Muted text is a smaller font, so more of it fits on a line.
         if (typeof v === "string") lines = Math.max(lines, Math.ceil((v.length * (col.kind === "muted" ? 0.85 : 1)) / Math.max(4, col.width - 1)));
         return c(v ?? "", TEXT[col.kind ?? "text"] + zebra);
@@ -151,6 +183,16 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
     if (list.length === 0) {
       const er = push(Array.from({ length: n }, (_, i) => c(i === 0 ? empty : null, XS.rowMuted)), 26);
       merge(0, n - 1, er);
+    }
+    if (d.totalsRow && list.length && list === d.rows) {
+      push(
+        d.columns.map((col, i) => {
+          const v = d.totalsRow![i] ?? null;
+          const kind = col.kind ?? "text";
+          return kind in TOT_STYLE ? c(v, TOT_STYLE[kind as keyof typeof TOT_STYLE]) : c(v ?? "", XS.totRowText);
+        }),
+        26
+      );
     }
   }
 
@@ -168,7 +210,5 @@ export function buildBrandedXlsx(d: BrandedSheet): Uint8Array {
     });
   }
 
-  return buildXlsx([
-    { name: d.sheetName.slice(0, 31), styled: true, rows, merges, heights, landscape: true, cols: d.columns.map((col) => col.width), freezeAt: d.more ? 0 : headerRow + 1 },
-  ]);
+  return { name: d.sheetName.slice(0, 31), styled: true, rows, merges, heights, landscape: true, cols: d.columns.map((col) => col.width), freezeAt: d.more ? 0 : headerRow + 1 };
 }
